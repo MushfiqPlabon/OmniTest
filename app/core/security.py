@@ -53,11 +53,16 @@ async def hash_password_async(password: str) -> str:
     return await asyncio.to_thread(hash_password, password)
 
 
+def _verify_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
+    """Run Argon2id verification synchronously against the real or cached dummy hash."""
+    target_hash = hashed_password if hashed_password is not None else _get_dummy_hash()
+    verified = verify_password(plain_password, target_hash)
+    return hashed_password is not None and verified
+
+
 async def verify_password_async(plain_password: str, hashed_password: str | None) -> bool:
     """Verify a password off the event loop in constant time even when user is missing."""
-    target_hash = hashed_password if hashed_password is not None else _get_dummy_hash()
-    verified = await asyncio.to_thread(verify_password, plain_password, target_hash)
-    return hashed_password is not None and verified
+    return await asyncio.to_thread(_verify_or_dummy, plain_password, hashed_password)
 
 
 def create_access_token(

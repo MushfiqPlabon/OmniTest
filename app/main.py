@@ -2,7 +2,7 @@
 
 How requests flow through OmniTest:
 1. Client sends HTTP request -> security headers & CORS middleware run first.
-2. FastAPI matches `/health`, `/mcp` (Bearer-protected FastMCP), or `/api/v1/*`.
+2. FastAPI matches `/api/v1/health`, `/mcp` (Bearer-protected FastMCP), or `/api/v1/*`.
 3. Global exception handlers (`app.core.exceptions`) return uniform `ErrorResponse` JSON.
 """
 

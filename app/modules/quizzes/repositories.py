@@ -8,7 +8,7 @@ so `selectinload(...)` fetches related rows in a single batched SELECT.
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Float, case, cast, func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
@@ -55,3 +55,12 @@ class QuizRepository(BaseRepository[Quiz]):
         stmt = stmt.order_by(QuizAttempt.completed_at.desc()).limit(limit).offset(offset)
         res = await self.session.execute(stmt)
         return list(res.scalars().all())
+
+    async def get_progress_stats(self, user_id: int, subject: str | None = None) -> tuple[int, float]:
+        """Compute total attempt count and mean percentage directly in PostgreSQL."""
+        pct_expr = case((QuizAttempt.max_score > 0, (cast(QuizAttempt.score, Float) / QuizAttempt.max_score) * 100.0), else_=0.0)
+        stmt = select(func.count(QuizAttempt.id), func.avg(pct_expr)).where(QuizAttempt.user_id == user_id)
+        if subject is not None:
+            stmt = stmt.join(QuizAttempt.quiz).where(Quiz.subject == subject.strip().lower())
+        count, avg_pct = (await self.session.execute(stmt)).one()
+        return int(count or 0), round(float(avg_pct or 0.0), 1)

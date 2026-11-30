@@ -54,22 +54,33 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHU
 
     pieces = _split_segment(cleaned, chunk_size, _SEPARATORS)
     chunks: list[str] = []
-    current = ""
+    buf: list[str] = []
+    buf_len = 0
 
-    for piece in pieces:
-        candidate = f"{current} {piece}".strip() if current else piece
-        if len(candidate) <= chunk_size:
-            current = candidate
+    for raw_piece in pieces:
+        piece = raw_piece.strip()
+        if not piece:
             continue
-        if current:
-            chunks.append(current)
-            tail = current[-chunk_overlap:].lstrip() if chunk_overlap > 0 else ""
-            current = f"{tail} {piece}".strip() if tail and len(tail) + 1 + len(piece) <= chunk_size else piece
-        else:
-            current = piece
+        added_len = len(piece) + (1 if buf else 0)
+        if buf_len + added_len <= chunk_size:
+            buf.append(piece)
+            buf_len += added_len
+            continue
 
-    if current:
-        chunks.append(current)
+        if buf:
+            finished = " ".join(buf)
+            chunks.append(finished)
+            tail = finished[-chunk_overlap:].lstrip() if chunk_overlap > 0 else ""
+            if tail and len(tail) + 1 + len(piece) <= chunk_size:
+                buf = [tail, piece]
+                buf_len = len(tail) + 1 + len(piece)
+                continue
+
+        buf = [piece]
+        buf_len = len(piece)
+
+    if buf:
+        chunks.append(" ".join(buf))
     return chunks
 
 
@@ -78,13 +89,3 @@ def calculate_percentage(score: int | float, max_score: int | float) -> float:
     if max_score <= 0:
         return 0.0
     return round((float(score) / float(max_score)) * 100.0, 1)
-
-
-def average_percentage(pairs: Sequence[tuple[int | float, int | float]]) -> float:
-    """Compute the mean percentage across `(score, max_score)` pairs."""
-    if not pairs:
-        return 0.0
-    total = 0.0
-    for score, max_score in pairs:
-        total += calculate_percentage(score, max_score)
-    return round(total / len(pairs), 1)
