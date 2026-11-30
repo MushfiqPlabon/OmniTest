@@ -48,10 +48,11 @@ async def _update_existing_document(
     if existing.content == content and chunk_count > 0:
         print(f"  [skip] Unchanged '{title}' ({filename}) -> {chunk_count} chunk(s)")
         return
+    mat_id = existing.id
     existing.content = content
     await session.commit()
-    await service.try_ingest_chunks(existing.id, content)
-    print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {existing.id}")
+    await service.try_ingest_chunks(mat_id, content)
+    print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {mat_id}")
 
 
 async def _create_new_document(
@@ -71,8 +72,9 @@ async def _create_new_document(
         source=file_path.name,
     )
     saved = await repo.create(material)
-    await service.try_ingest_chunks(saved.id, saved.content)
-    print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {saved.id}")
+    mat_id = saved.id
+    await service.try_ingest_chunks(mat_id, saved.content)
+    print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {mat_id}")
 
 
 async def _upsert_document(
