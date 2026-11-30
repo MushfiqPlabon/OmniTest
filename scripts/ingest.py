@@ -1,16 +1,12 @@
 """Idempotent study material ingestion CLI for chunking and pgvector indexing.
 
-When it runs: Executes on Docker container boot (`docker-compose.yml`) or manually.
+When it runs: Executes on container boot (`docker-compose.yml`) or manually (`python -m scripts.ingest`).
 How & why: Reads `data/materials/*.md`, skips unchanged files that already have stored
-chunks, and only embeds new or edited guides so repeated runs save API quota.
+chunks, and reuses `MaterialService.try_ingest_chunks` so repeated runs save API quota.
 """
 
 import asyncio
-import sys
 from pathlib import Path
-
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,14 +34,6 @@ def _extract_title(content: str, fallback_stem: str) -> str:
     return lines[0].replace("#", "").strip() if lines else fallback_stem
 
 
-async def _try_ingest(service: MaterialService, material_id: int, content: str, label: str) -> None:
-    """Embed chunks best-effort so transient Gemini failures do not abort container boot."""
-    try:
-        await service.ingest_material_chunks(material_id, content)
-    except Exception as exc:
-        print(f"  [warn] Skipping embedding for '{label}': {exc}")
-
-
 async def _update_existing_document(
     session: AsyncSession,
     service: MaterialService,
@@ -62,7 +50,7 @@ async def _update_existing_document(
         return
     existing.content = content
     await session.commit()
-    await _try_ingest(service, existing.id, content, filename)
+    await service.try_ingest_chunks(existing.id, content)
     print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {existing.id}")
 
 
@@ -83,7 +71,7 @@ async def _create_new_document(
         source=file_path.name,
     )
     saved = await repo.create(material)
-    await _try_ingest(service, saved.id, saved.content, file_path.name)
+    await service.try_ingest_chunks(saved.id, saved.content)
     print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {saved.id}")
 
 

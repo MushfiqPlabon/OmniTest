@@ -1,9 +1,11 @@
-"""Shared pure utility helpers for vectors and percentage math."""
+"""Shared pure utility helpers for vector normalization, text chunking, and score math."""
 
 import math
 from collections.abc import Sequence
 
-from app.core.constants import EMBEDDING_DIM
+from app.core.constants import CHUNK_OVERLAP, CHUNK_SIZE, EMBEDDING_DIM
+
+_SEPARATORS = ("\n\n", "\n", ". ", " ")
 
 
 def _l2_norm(values: Sequence[float]) -> float:
@@ -14,14 +16,61 @@ def _l2_norm(values: Sequence[float]) -> float:
     return math.sqrt(sq_sum) or 1.0
 
 
-def normalize_vector(raw_values: Sequence[float], dims: int | None = None) -> list[float]:
-    """L2-normalize a vector to a fixed dimension count."""
-    target_dims = dims if dims is not None else EMBEDDING_DIM
-    vec = list(raw_values[:target_dims])
-    padding = max(0, target_dims - len(vec))
-    vec.extend([0.0] * padding)
-    norm = _l2_norm(vec)
-    return [x / norm for x in vec]
+def normalize_vector(raw_values: Sequence[float]) -> list[float]:
+    """L2-normalize an embedding vector and fail fast if its dimension mismatches `EMBEDDING_DIM`."""
+    if len(raw_values) != EMBEDDING_DIM:
+        raise ValueError(f"Expected {EMBEDDING_DIM}-dimensional embedding vector, got {len(raw_values)}")
+    norm = _l2_norm(raw_values)
+    return [float(x) / norm for x in raw_values]
+
+
+def _split_segment(text: str, chunk_size: int, separators: tuple[str, ...]) -> list[str]:
+    """Break one oversized segment along natural boundaries without cutting words mid-token."""
+    if len(text) <= chunk_size:
+        return [text]
+    if not separators:
+        return [text[i : i + chunk_size] for i in range(0, len(text), chunk_size)]
+
+    sep, rest = separators[0], separators[1:]
+    parts = [p for p in text.split(sep) if p]
+    if len(parts) == 1:
+        return _split_segment(text, chunk_size, rest)
+
+    pieces: list[str] = []
+    for part in parts:
+        pieces.extend(_split_segment(part, chunk_size, rest))
+    return pieces
+
+
+def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHUNK_OVERLAP) -> list[str]:
+    """Split study material text into overlapping chunks without external splitter libraries.
+
+    Why this exists: Keeps math formulas and sentences intact near boundaries (`overlap` chars
+    carried into the next chunk) using plain Python string splitting.
+    """
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+
+    pieces = _split_segment(cleaned, chunk_size, _SEPARATORS)
+    chunks: list[str] = []
+    current = ""
+
+    for piece in pieces:
+        candidate = f"{current} {piece}".strip() if current else piece
+        if len(candidate) <= chunk_size:
+            current = candidate
+            continue
+        if current:
+            chunks.append(current)
+            tail = current[-chunk_overlap:].lstrip() if chunk_overlap > 0 else ""
+            current = f"{tail} {piece}".strip() if tail and len(tail) + 1 + len(piece) <= chunk_size else piece
+        else:
+            current = piece
+
+    if current:
+        chunks.append(current)
+    return chunks
 
 
 def calculate_percentage(score: int | float, max_score: int | float) -> float:
