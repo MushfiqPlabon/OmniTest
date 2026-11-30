@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, CheckSquare, MessageSquare, PenTool, Shield } from "@lucide/solid";
+import { BarChart3, BookOpen, CheckSquare, LayoutDashboard, MessageSquare, PenTool, Users } from "@lucide/solid";
 import { createMemo, For } from "solid-js";
 
 const STUDENT_NAV = [
@@ -9,15 +9,20 @@ const STUDENT_NAV = [
   { path: "/analytics", label: "Analytics", icon: BarChart3 },
 ];
 
+const ADMIN_NAV = [
+  { path: "/admin", label: "Overview", icon: LayoutDashboard },
+  { path: "/admin/students", label: "Students", icon: Users },
+  { path: "/admin/curriculum", label: "Curriculum", icon: BookOpen },
+  { path: "/chat", label: "RAG Tutor", icon: MessageSquare },
+];
+
 export function NavLinks(props: {
   isAdmin: boolean;
   pathname: string;
   mobile?: boolean;
   onNavigate: (href: string) => void;
 }) {
-  const items = createMemo(() =>
-    props.isAdmin ? [{ path: "/admin", label: "Admin", icon: Shield }, ...STUDENT_NAV] : STUDENT_NAV,
-  );
+  const items = createMemo(() => (props.isAdmin ? ADMIN_NAV : STUDENT_NAV));
   const home = () => (props.isAdmin ? "/admin" : "/chat");
   const isActive = (path: string) => props.pathname === path || (props.pathname === "/" && path === home());
 
@@ -25,8 +30,9 @@ export function NavLinks(props: {
     <For each={items()}>
       {(item) => {
         const Icon = item.icon;
-        const activeCls =
-          item.path === "/admin" ? "bg-accent text-brand-ink shadow-sm" : "bg-brand text-brand-ink shadow-sm";
+        const activeCls = item.path.startsWith("/admin")
+          ? "bg-accent text-brand-ink shadow-sm underline decoration-2 underline-offset-4"
+          : "bg-brand text-brand-ink shadow-sm underline decoration-2 underline-offset-4";
         return (
           <a
             href={item.path}

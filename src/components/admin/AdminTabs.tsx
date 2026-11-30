@@ -11,6 +11,7 @@ export function AdminTabs(props: {
   materials: Schemas["MaterialResponse"][];
   quizzes: Schemas["QuizResponse"][];
   prompts: Schemas["PromptResponse"][];
+  userMap?: Map<number, Schemas["UserResponse"]>;
   onRefresh: () => void;
 }) {
   const toast = useToast();
@@ -54,7 +55,7 @@ export function AdminTabs(props: {
             role="tab"
             aria-selected={tab() === t ? "true" : "false"}
             class={[
-              "rounded-lg px-3.5 py-1.5 font-medium transition-colors",
+              "relative rounded-lg px-3.5 py-1.5 font-medium transition-colors",
               tab() === t ? "bg-accent text-brand-ink" : "text-muted hover:text-ink",
             ]}
             onClick={() => setTab(t)}
@@ -74,7 +75,7 @@ export function AdminTabs(props: {
         />
       </Show>
       <Show when={tab() === "quizzes"}>
-        <AdminQuizzesPanel items={props.quizzes} onChanged={() => props.onRefresh()} />
+        <AdminQuizzesPanel items={props.quizzes} userMap={props.userMap} onChanged={() => props.onRefresh()} />
       </Show>
       <Show when={tab() === "prompts"}>
         <AdminPromptsTable

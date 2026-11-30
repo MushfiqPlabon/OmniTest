@@ -5,7 +5,11 @@ import { QuizAttemptsDialog } from "@/components/admin/QuizAttemptsDialog";
 import { QuizEditDialog } from "@/components/admin/QuizEditDialog";
 import { useToast } from "@/state/toast";
 
-export function AdminQuizzesPanel(props: { items: Schemas["QuizResponse"][]; onChanged: () => void }) {
+export function AdminQuizzesPanel(props: {
+  items: Schemas["QuizResponse"][];
+  userMap?: Map<number, Schemas["UserResponse"]>;
+  onChanged: () => void;
+}) {
   const toast = useToast();
   const [editing, setEditing] = createSignal<Schemas["QuizResponse"] | null>(null);
   const [viewing, setViewing] = createSignal<Schemas["QuizResponse"] | null>(null);
@@ -107,6 +111,7 @@ export function AdminQuizzesPanel(props: { items: Schemas["QuizResponse"][]; onC
       <QuizAttemptsDialog
         quiz={viewing()}
         attempts={attempts()}
+        userMap={props.userMap}
         loading={loadingAttempts()}
         onClose={() => setViewing(null)}
       />

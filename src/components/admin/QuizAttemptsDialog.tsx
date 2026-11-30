@@ -7,6 +7,7 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 export function QuizAttemptsDialog(props: {
   quiz: Schemas["QuizResponse"] | null;
   attempts: Schemas["AttemptSummaryResponse"][];
+  userMap?: Map<number, Schemas["UserResponse"]>;
   loading: boolean;
   onClose: () => void;
 }) {
@@ -26,7 +27,7 @@ export function QuizAttemptsDialog(props: {
               <thead class="border-b border-edge uppercase tracking-wider text-muted">
                 <tr>
                   <th class="py-2 pr-3 font-semibold">Attempt</th>
-                  <th class="py-2 pr-3 font-semibold">User</th>
+                  <th class="py-2 pr-3 font-semibold">Student</th>
                   <th class="py-2 pr-3 font-semibold">Score</th>
                   <th class="py-2 font-semibold">Date</th>
                 </tr>
@@ -35,10 +36,16 @@ export function QuizAttemptsDialog(props: {
                 <For each={props.attempts}>
                   {(a) => {
                     const pct = a.max_score > 0 ? Math.round((a.score / a.max_score) * 100) : 0;
+                    const student = () => props.userMap?.get(a.user_id);
                     return (
                       <tr>
                         <td class="py-2 pr-3 font-mono text-ink tabular-nums">#{a.id}</td>
-                        <td class="py-2 pr-3 text-muted tabular-nums">User #{a.user_id}</td>
+                        <td class="py-2 pr-3">
+                          <div class="font-medium text-ink">{student()?.full_name ?? `User #${a.user_id}`}</div>
+                          <Show when={student()?.email}>
+                            <div class="text-[11px] text-muted">{student()?.email}</div>
+                          </Show>
+                        </td>
                         <td class="py-2 pr-3 font-mono font-semibold text-brand tabular-nums">
                           {a.score}/{a.max_score} ({pct}%)
                         </td>
