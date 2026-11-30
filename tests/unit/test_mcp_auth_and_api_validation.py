@@ -6,12 +6,16 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.database import get_db_session
+from app.core.exceptions import ValidationError
 from app.core.security import create_access_token
 from app.main import app
 import app.mcp.auth as mcp_auth
 from app.mcp.auth import MCPBearerAuthMiddleware, current_mcp_user_id
-from app.modules.auth.dependencies import get_current_user, require_admin
+from app.modules.auth.dependencies import get_auth_service, get_current_user, require_admin
+from app.modules.auth.services import AuthService
 from app.modules.chat.dependencies import get_chat_service
+from app.modules.essays.dependencies import get_essay_service
+from app.modules.quizzes.dependencies import get_quiz_service
 
 
 @pytest.mark.asyncio
@@ -124,3 +128,58 @@ async def test_pagination_bounds_and_upload_validation_return_422():
             assert r_bad_diff.status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
+    fake_student = SimpleNamespace(id=2, role=SimpleNamespace(name="student"), is_active=True)
+    fake_admin = SimpleNamespace(id=1, role=SimpleNamespace(name="admin"), is_active=True)
+    sample_user = {
+        "id": 2,
+        "email": "student@omnitest.com",
+        "full_name": "Demo Student",
+        "role": "student",
+        "is_active": True,
+        "created_at": "2026-11-23T08:00:00Z",
+    }
+
+    class _FakeAuthSvc:
+        async def list_users(self, **_kwargs):
+            return [sample_user]
+
+        async def set_user_active(self, user_id: int, is_active: bool, acting_admin_id: int):
+            return {**sample_user, "id": user_id, "is_active": is_active}
+
+    class _FakeQuizSvc:
+        async def get_attempts(self, **_kwargs):
+            return []
+
+    class _FakeEssaySvc:
+        async def get_student_essays(self, **_kwargs):
+            return []
+
+    app.dependency_overrides[get_current_user] = lambda: fake_student
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            assert (await client.get("/api/v1/auth/users")).status_code == 403
+            assert (await client.patch("/api/v1/auth/users/2", json={"is_active": False})).status_code == 403
+            assert (await client.get("/api/v1/quizzes/attempts")).status_code == 403
+            assert (await client.get("/api/v1/essays")).status_code == 403
+
+        app.dependency_overrides[get_current_user] = lambda: fake_admin
+        app.dependency_overrides[get_auth_service] = lambda: _FakeAuthSvc()
+        app.dependency_overrides[get_quiz_service] = lambda: _FakeQuizSvc()
+        app.dependency_overrides[get_essay_service] = lambda: _FakeEssaySvc()
+
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r_users = await client.get("/api/v1/auth/users")
+            assert r_users.status_code == 200 and r_users.json()[0]["email"] == "student@omnitest.com"
+            r_patch = await client.patch("/api/v1/auth/users/2", json={"is_active": False})
+            assert r_patch.status_code == 200 and r_patch.json()["is_active"] is False
+            assert (await client.get("/api/v1/quizzes/attempts")).status_code == 200
+            assert (await client.get("/api/v1/essays")).status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+
+    with pytest.raises(ValidationError, match="own admin account"):
+        await AuthService(SimpleNamespace()).set_user_active(1, False, acting_admin_id=1)

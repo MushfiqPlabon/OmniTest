@@ -19,13 +19,15 @@ class EssayRepository(BaseRepository[EssayPrompt]):
 
     async def get_user_essays(
         self,
-        user_id: int,
+        user_id: int | None = None,
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
     ) -> list[Essay]:
-        """Return one student's essay submissions, optionally filtered by subject, newest first."""
-        stmt = select(Essay).options(selectinload(Essay.prompt)).where(Essay.user_id == user_id)
+        """Return essay submissions filtered by student and/or subject, newest first."""
+        stmt = select(Essay).options(selectinload(Essay.prompt))
+        if user_id is not None:
+            stmt = stmt.where(Essay.user_id == user_id)
         if subject is not None:
             stmt = stmt.join(Essay.prompt).where(EssayPrompt.subject == subject.strip().lower())
         stmt = stmt.order_by(Essay.created_at.desc()).limit(limit).offset(offset)

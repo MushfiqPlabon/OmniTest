@@ -138,11 +138,11 @@ class EssayService:
 
     async def get_student_essays(
         self,
-        user_id: int,
+        user_id: int | None = None,
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
     ) -> list[EssayResponse]:
-        """Return essay evaluations for one student, optionally filtered by subject."""
-        essays = await self.repo.get_user_essays(user_id, subject=subject, limit=limit, offset=offset)
+        """Return essay evaluations filtered optionally by student or subject."""
+        essays = await self.repo.get_user_essays(user_id=user_id, subject=subject, limit=limit, offset=offset)
         return [_to_essay_response(essay) for essay in essays]

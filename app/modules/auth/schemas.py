@@ -64,3 +64,9 @@ class UserResponse(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class UserStatusUpdate(BaseModel):
+    """Admin `PATCH` payload for enabling or disabling a student account."""
+
+    is_active: bool
