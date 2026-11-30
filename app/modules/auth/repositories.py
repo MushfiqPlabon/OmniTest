@@ -7,6 +7,7 @@ logic easier to read and keeps DB access consistent across all modules.
 
 from sqlalchemy import select
 
+from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.repository import BaseRepository
 from app.modules.auth.models import Role, User
 
@@ -42,3 +43,17 @@ class AuthRepository(BaseRepository[User]):
             role_id=role_id,
         )
         return await self.create(user)
+
+    async def list_users(
+        self,
+        role: str | None = None,
+        limit: int = DEFAULT_HISTORY_LIMIT,
+        offset: int = 0,
+    ) -> list[User]:
+        """List registered accounts (optionally filtered by role name), newest first."""
+        stmt = select(User)
+        if role is not None:
+            stmt = stmt.join(User.role).where(Role.name == role.strip().lower())
+        stmt = stmt.order_by(User.created_at.desc()).limit(limit).offset(offset)
+        res = await self.session.execute(stmt)
+        return list(res.scalars().all())

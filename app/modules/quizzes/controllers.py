@@ -47,7 +47,19 @@ async def list_quizzes(
     return await service.list_quizzes(filters=filters, params=params)
 
 
-# `/attempts/my` stays above `/{quiz_id}` so `"attempts"` is never matched as an integer ID.
+# `/attempts` and `/attempts/my` stay above `/{quiz_id}` so `"attempts"` never parses as an ID.
+@router.get("/attempts", response_model=list[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
+async def list_all_quiz_attempts(
+    _: Annotated[User, Depends(require_admin)],
+    service: Annotated[QuizService, Depends(get_quiz_service)],
+    paging: Annotated[HistoryParams, Depends()],
+    user_id: int | None = None,
+    subject: str | None = None,
+) -> list[UserAttemptSummaryResponse]:
+    """Return quiz attempts across all students, optionally filtered by user or subject (admin only)."""
+    return await service.get_attempts(user_id=user_id, subject=subject, limit=paging.limit, offset=paging.offset)
+
+
 @router.get("/attempts/my", response_model=list[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
 async def list_my_quiz_attempts(
     current_user: Annotated[User, Depends(get_current_user)],

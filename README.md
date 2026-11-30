@@ -165,7 +165,7 @@ uv run uvicorn app.main:app --reload
 
 ## API & MCP Reference
 
-Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`30` `/api/v1` operations across `20` versioned paths plus `/mcp`, `40` schemas).
+Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`34` `/api/v1` operations across `24` versioned paths plus `/mcp`, `41` schemas).
 
 ### Authentication
 ```bash

@@ -80,6 +80,20 @@ async def submit_essay(
     return await service.evaluate_and_submit_essay(prompt_id, current_user.id, payload)
 
 
+@router.get("", response_model=list[EssayResponse], status_code=status.HTTP_200_OK)
+async def list_all_essays(
+    _: Annotated[User, Depends(require_admin)],
+    service: Annotated[EssayService, Depends(get_essay_service)],
+    paging: Annotated[HistoryParams, Depends()],
+    user_id: int | None = None,
+    subject: str | None = None,
+) -> list[EssayResponse]:
+    """List all graded essays for institutional oversight (admin only)."""
+    return await service.get_student_essays(
+        user_id=user_id, subject=subject, limit=paging.limit, offset=paging.offset
+    )
+
+
 @router.get("/my", response_model=list[EssayResponse], status_code=status.HTTP_200_OK)
 async def get_my_essays(
     current_user: Annotated[User, Depends(get_current_user)],
