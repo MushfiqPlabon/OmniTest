@@ -58,7 +58,12 @@ class SecurityHeadersMiddleware:
         await self.app(scope, receive, _send_with_headers)
 
 
-mcp_app = mcp.http_app(path="/mcp", middleware=[Middleware(MCPBearerAuthMiddleware)])
+mcp_app = mcp.http_app(
+    path="/mcp",
+    middleware=[Middleware(MCPBearerAuthMiddleware)],
+    stateless_http=True,
+    json_response=True,
+)
 
 
 @asynccontextmanager
@@ -130,12 +135,6 @@ app.openapi = _custom_openapi
 async def root() -> RedirectResponse:
     """Redirect root browser visits directly to interactive Swagger docs."""
     return RedirectResponse(url="/docs")
-
-
-@app.get("/health", response_model=HealthResponse, tags=["Health"])
-async def health_check() -> HealthResponse:
-    """Return service readiness at `/health` for container health probes."""
-    return _build_health_response()
 
 
 if __name__ == "__main__":

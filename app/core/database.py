@@ -1,19 +1,18 @@
-"""Async PostgreSQL database connection setup.
+"""Async PostgreSQL engine, session factory, and transaction helpers.
 
-Creates four building blocks shared across the backend:
+What it provides:
 1. `engine`: manages PostgreSQL connections using `asyncpg`.
-2. `AsyncSessionLocal`: opens fresh async database sessions on demand.
-3. `Base`: declarative base class inherited by all SQLAlchemy ORM models.
-4. `get_db_session()`: FastAPI dependency providing one request-scoped session.
+2. `AsyncSessionLocal`: opens fresh async sessions for requests and background tools.
+3. `release_transaction()`: ends read transactions before slow Gemini API network calls.
+4. `get_db_session()`: FastAPI `Depends` helper supplying one request-scoped session.
 """
 
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.orm import DeclarativeBase
 
+from app.core.base import Base, TimestampMixin, utc_now
 from app.core.config import settings
 
 # Recycle idle connections every 4 minutes and ping before checkout on cloud Postgres.
@@ -35,17 +34,8 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-class Base(DeclarativeBase):
-    """Typed SQLAlchemy 2.0 declarative base inherited by all ORM tables."""
-
-
-def utc_now() -> datetime:
-    """Return the current UTC timestamp for SQLAlchemy column defaults."""
-    return datetime.now(UTC)
-
-
 async def release_transaction(session: AsyncSession) -> None:
-    """Close any open read transaction before a slow external AI network call."""
+    """Close any open read transaction before waiting on a slow Gemini API call."""
     if session.in_transaction():
         await session.rollback()
 
@@ -60,3 +50,6 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
+
+
+__all__ = ["AsyncSessionLocal", "Base", "TimestampMixin", "engine", "get_db_session", "release_transaction", "utc_now"]

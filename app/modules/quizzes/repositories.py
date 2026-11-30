@@ -16,7 +16,7 @@ from app.core.repository import BaseRepository
 from app.modules.quizzes.models import Quiz, QuizAttempt
 
 
-class QuizRepository(BaseRepository):
+class QuizRepository(BaseRepository[Quiz]):
     """Inherits quiz CRUD from `BaseRepository` and loads nested questions/attempts."""
 
     model = Quiz
@@ -34,10 +34,7 @@ class QuizRepository(BaseRepository):
 
     async def create_attempt(self, attempt: QuizAttempt) -> QuizAttempt:
         """Insert a graded quiz attempt and reload database timestamps."""
-        self.session.add(attempt)
-        await self.session.commit()
-        await self.session.refresh(attempt)
-        return attempt
+        return await self.save(attempt)
 
     async def get_attempts(
         self,

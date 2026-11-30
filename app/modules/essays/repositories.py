@@ -8,17 +8,14 @@ from app.core.repository import BaseRepository
 from app.modules.essays.models import Essay, EssayPrompt
 
 
-class EssayRepository(BaseRepository):
+class EssayRepository(BaseRepository[EssayPrompt]):
     """Handles CRUD for `EssayPrompt` (inherited) plus saving/listing student `Essay` rows."""
 
     model = EssayPrompt
 
     async def create_essay(self, essay: Essay) -> Essay:
         """Persist a newly graded student essay and reload database defaults."""
-        self.session.add(essay)
-        await self.session.commit()
-        await self.session.refresh(essay)
-        return essay
+        return await self.save(essay)
 
     async def get_user_essays(
         self,

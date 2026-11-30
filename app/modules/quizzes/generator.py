@@ -2,28 +2,28 @@
 
 from app.core.schemas import DifficultyLevel, QuestionType
 from app.integrations.llm.structured import generate_structured
+from app.integrations.llm.tools import GenerateQuizArgs
 from app.modules.quizzes.grading import normalize_mcq_answer
 from app.modules.quizzes.schemas import QuestionCreate
 
-MAX_QUESTIONS_PER_QUIZ = 10
-_VALID_DIFFICULTIES: dict[str, DifficultyLevel] = {"easy": "easy", "medium": "medium", "hard": "hard"}
-_VALID_QTYPES: dict[str, QuestionType] = {
-    "mcq": "mcq",
-    "fill_blank": "fill_blank",
-    "short_answer": "short_answer",
-}
 
-
-def normalize_quiz_options(
+def validate_quiz_args(
+    subject: str,
+    topic: str,
     difficulty: str,
     num_questions: int,
     question_type: str,
-) -> tuple[DifficultyLevel, int, QuestionType]:
-    """Clamp question count and map difficulty/type strings onto allowed literals."""
-    clean_diff = _VALID_DIFFICULTIES.get(difficulty.strip().lower(), "medium")
-    clean_qtype = _VALID_QTYPES.get(question_type.strip().lower(), "mcq")
-    clean_num = max(1, min(num_questions, MAX_QUESTIONS_PER_QUIZ))
-    return clean_diff, clean_num, clean_qtype
+) -> GenerateQuizArgs:
+    """Normalize and validate AI quiz generation options using canonical `GenerateQuizArgs`."""
+    return GenerateQuizArgs.model_validate(
+        {
+            "subject": subject.strip().lower(),
+            "topic": topic.strip().lower(),
+            "difficulty": difficulty.strip().lower(),
+            "num_questions": max(1, min(num_questions, 10)),
+            "question_type": question_type.strip().lower(),
+        }
+    )
 
 
 def _build_quiz_prompt(

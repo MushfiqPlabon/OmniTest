@@ -6,16 +6,15 @@ logic easier to read and keeps DB access consistent across all modules.
 """
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.repository import BaseRepository
 from app.modules.auth.models import Role, User
 
 
-class AuthRepository:
-    """Encapsulates all user and role database reads/writes."""
+class AuthRepository(BaseRepository[User]):
+    """Inherits `get_by_id` and `save` from `BaseRepository` and adds email/role lookups."""
 
-    def __init__(self, session: AsyncSession):
-        self.session = session
+    model = User
 
     async def get_user_by_email(self, email: str) -> User | None:
         """Look up a user case-insensitively by email, returning `None` if absent."""
@@ -26,9 +25,7 @@ class AuthRepository:
 
     async def get_user_by_id(self, user_id: int) -> User | None:
         """Fetch a user by numeric primary key (`sub` claim in JWT tokens)."""
-        stmt = select(User).where(User.id == user_id)
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
+        return await self.get_by_id(user_id)
 
     async def get_role_by_name(self, name: str) -> Role | None:
         """Fetch a `Role` record by name (for example `"student"` or `"admin"`)."""
@@ -44,7 +41,4 @@ class AuthRepository:
             full_name=full_name,
             role_id=role_id,
         )
-        self.session.add(user)
-        await self.session.commit()
-        await self.session.refresh(user)
-        return user
+        return await self.create(user)

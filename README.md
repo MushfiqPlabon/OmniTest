@@ -112,7 +112,7 @@ alembic/                # Async Alembic schema migration (0001_initial_schema.py
 scripts/                # Idempotent seeding (seed.py + scripts/data/) and markdown ingestion (ingest.py)
 ```
 
-All `58` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
+All `59` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
 
 ---
 
@@ -165,7 +165,7 @@ uv run uvicorn app.main:app --reload
 
 ## API & MCP Reference
 
-Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`29` `/api/v1` operations across `20` versioned endpoints plus `/health`, `40` schemas).
+Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`30` `/api/v1` operations across `20` versioned paths plus `/mcp`, `40` schemas).
 
 ### Authentication
 ```bash
@@ -210,8 +210,11 @@ curl -X POST "http://localhost:8000/api/v1/chat" \
     "history": []
   }'
 
-# Fetch current user's quiz attempt history
+# Fetch current user's quiz attempt history & delete an owned chat session
 curl -X GET "http://localhost:8000/api/v1/quizzes/attempts/my" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl -X DELETE "http://localhost:8000/api/v1/chat/sessions/1" \
   -H "Authorization: Bearer <TOKEN>"
 ```
 

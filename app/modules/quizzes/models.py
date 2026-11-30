@@ -10,11 +10,11 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, utc_now
+from app.core.base import Base, TimestampMixin, utc_now
 from app.modules.auth.models import User
 
 
-class Quiz(Base):
+class Quiz(Base, TimestampMixin):
     """Collection of practice questions grouped by subject, topic, and difficulty."""
 
     __tablename__ = "quizzes"
@@ -25,13 +25,6 @@ class Quiz(Base):
     topic: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     difficulty: Mapped[str] = mapped_column(String(50), nullable=False, default="medium")
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey(User.id, ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
-        onupdate=utc_now,
-        nullable=False,
-    )
 
     questions: Mapped[list["Question"]] = relationship(
         "Question",
@@ -80,7 +73,6 @@ class QuizAttempt(Base):
     score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     answers: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     quiz: Mapped[Quiz] = relationship("Quiz", back_populates="attempts")
