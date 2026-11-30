@@ -1,14 +1,16 @@
-"""AI Tutor Chat orchestration for RAG context, tools, and history persistence.
+"""AI Tutor Chat orchestration for RAG context, tools, and thread management.
 
-When it runs: Called on every `POST /chat` message and session history query.
-How & why: Confirms thread ownership, retrieves `>= 0.70` study chunks, releases
-the DB transaction before calling Gemini, locks `user_id` into tools, and saves both turns.
+When it runs: Called on `POST /chat` turns and session list/get/delete calls.
+How & why: Verifies thread ownership (`404` on invalid/unowned IDs), falls back to
+stored DB turns when `history` is omitted, releases DB transactions before Gemini
+calls, locks `user_id` into tools, and persists both turns.
 """
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MIN_RAG_SIMILARITY
 from app.core.database import release_transaction
 from app.core.exceptions import NotFoundError
 from app.integrations.llm.chat import chat_with_tools
+from app.modules.chat.models import ChatSession
 from app.modules.chat.repositories import ChatRepository
 from app.modules.chat.schemas import (
     ChatRequest,
@@ -38,18 +40,29 @@ class ChatService:
         self.chat_repo = chat_repo
         self.material_service = material_service
 
-    async def _resolve_session_id(self, user_id: int, req: ChatRequest) -> int:
-        """Reuse an existing session if `user_id` owns it; otherwise create a new thread."""
-        if req.session_id:
-            owner_id = await self.chat_repo.get_session_owner_id(req.session_id)
-            if owner_id == user_id:
-                return req.session_id
+    async def _get_owned_session(self, session_id: int, user_id: int) -> ChatSession:
+        """Load one chat thread or raise HTTP 404 if missing or owned by another user."""
+        session = await self.chat_repo.get_session(session_id)
+        if not session or session.user_id != user_id:
+            raise NotFoundError(f"Chat session with id {session_id} not found")
+        return session
+
+    async def _resolve_session_and_history(
+        self, user_id: int, req: ChatRequest
+    ) -> tuple[int, list[dict[str, str]]]:
+        """Validate/create a thread and build prior turns (request history or DB transcript)."""
+        explicit_history = [{"role": h.role, "content": h.content} for h in req.history]
+        if req.session_id is not None:
+            session = await self._get_owned_session(req.session_id, user_id)
+            history = explicit_history or [{"role": m.role, "content": m.content} for m in session.messages]
+            return session.id, history
+
         title = req.message[:40] if req.message else "Study Session"
         created = await self.chat_repo.create_session(user_id, title)
-        return created.id
+        return created.id, explicit_history
 
     async def _build_rag_context(self, query: str) -> tuple[str | None, list[str]]:
-        """Retrieve up to 3 relevant study chunks (`similarity >= MIN_RAG_SIMILARITY`) and unique titles."""
+        """Retrieve up to 3 relevant study chunks (`similarity >= MIN_RAG_SIMILARITY`) and titles."""
         relevant = await self.material_service.search_chunks(query, limit=3, min_similarity=MIN_RAG_SIMILARITY)
         if not relevant:
             return None, []
@@ -61,9 +74,8 @@ class ChatService:
 
     async def chat(self, user_id: int, req: ChatRequest) -> ChatResponse:
         """Handle a tutor chat turn: fetch RAG context, run Gemini + tools, save transcript."""
-        session_id = await self._resolve_session_id(user_id, req)
+        session_id, history = await self._resolve_session_and_history(user_id, req)
         rag_context, sources = await self._build_rag_context(req.message)
-        history = [{"role": h.role, "content": h.content} for h in req.history]
 
         # End the read transaction before waiting on Gemini so Postgres pool connections stay free.
         await release_transaction(self.chat_repo.session)
@@ -91,11 +103,8 @@ class ChatService:
         return [SessionResponse.model_validate(session) for session in sessions]
 
     async def get_session(self, session_id: int, user_id: int) -> SessionDetailResponse:
-        """Load one chat thread or raise HTTP 404 if absent or owned by another user."""
-        session = await self.chat_repo.get_session(session_id)
-        if not session or session.user_id != user_id:
-            raise NotFoundError(f"Chat session with id {session_id} not found")
-
+        """Load one chat thread or raise HTTP 404 if missing or owned by another user."""
+        session = await self._get_owned_session(session_id, user_id)
         messages = [StoredChatMessageSchema(role=msg.role, content=msg.content) for msg in session.messages]
         return SessionDetailResponse(
             id=session.id,
@@ -104,3 +113,8 @@ class ChatService:
             created_at=session.created_at,
             messages=messages,
         )
+
+    async def delete_session(self, session_id: int, user_id: int) -> None:
+        """Delete one owned chat thread and cascade-delete its messages (owner-only)."""
+        session = await self._get_owned_session(session_id, user_id)
+        await self.chat_repo.delete(session)
