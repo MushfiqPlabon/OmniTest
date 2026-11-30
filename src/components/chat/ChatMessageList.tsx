@@ -1,7 +1,10 @@
 import autoAnimate from "@formkit/auto-animate";
-import { BookOpen, Wrench } from "@lucide/solid";
-import { For, Show } from "solid-js";
+import { BookOpen, Sparkles } from "@lucide/solid";
+import { useNavigate } from "@solidjs/router";
+import { createEffect, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { CopyButton } from "@/components/CopyButton";
+import { ChatToolCards } from "@/components/chat/ChatToolCards";
 import { MarkdownView } from "@/components/MarkdownView";
 
 export interface DisplayMsg {
@@ -11,15 +14,52 @@ export interface DisplayMsg {
   tool_calls?: Schemas["ToolCallRecord"][];
 }
 
-export function ChatMessageList(props: { messages: DisplayMsg[]; sending: boolean }) {
+const STARTER_PROMPTS = [
+  "What is the formula for the slope of a line?",
+  "Generate a 3-question GED Math practice quiz on algebra.",
+  "Check my quiz and essay study progress so far.",
+];
+
+export function ChatMessageList(props: {
+  messages: DisplayMsg[];
+  sending: boolean;
+  onPickPrompt?: (prompt: string) => void;
+}) {
+  const navigate = useNavigate();
+  let listEl: HTMLDivElement | undefined;
+
+  createEffect(
+    () => [props.messages.length, props.sending] as const,
+    () => {
+      if (listEl) listEl.scrollTop = listEl.scrollHeight;
+    },
+  );
+
   return (
-    <div ref={(el) => autoAnimate(el)} class="flex-1 space-y-4 overflow-y-auto pr-1">
+    <div
+      ref={(el) => {
+        listEl = el;
+        autoAnimate(el);
+      }}
+      class="flex-1 space-y-4 overflow-y-auto pr-1"
+    >
       <Show when={props.messages.length === 0}>
-        <div class="reading-surface my-8 rounded-2xl p-6 text-center">
+        <div class="reading-surface my-6 space-y-3 rounded-2xl p-6 text-center">
           <p class="text-sm font-medium text-ink">Ask a GED or Digital SAT question to get started.</p>
-          <p class="mt-1 text-xs text-muted">
-            Try: "What is the formula for slope of a line?" or "Generate a 3-question practice quiz on algebra."
-          </p>
+          <div class="flex flex-wrap justify-center gap-2">
+            <For each={STARTER_PROMPTS}>
+              {(prompt) => (
+                <button
+                  type="button"
+                  class="glass-btn inline-flex items-center gap-1.5 rounded-full border border-edge bg-canvas px-3 py-1.5 text-xs text-ink hover:border-brand"
+                  onClick={() => props.onPickPrompt?.(prompt)}
+                >
+                  <Sparkles class="h-3 w-3 text-brand" />
+                  {prompt}
+                </button>
+              )}
+            </For>
+          </div>
         </div>
       </Show>
 
@@ -34,32 +74,29 @@ export function ChatMessageList(props: { messages: DisplayMsg[]; sending: boolea
             >
               <Show when={msg.role === "assistant"} fallback={<p class="whitespace-pre-wrap">{msg.content}</p>}>
                 <MarkdownView content={msg.content} />
+                <div class="mt-1.5 flex justify-end">
+                  <CopyButton text={msg.content} label="Copy tutor reply" />
+                </div>
               </Show>
 
               <Show when={msg.sources && msg.sources.length > 0}>
-                <div class="mt-2.5 flex flex-wrap gap-1.5 border-t border-edge pt-2">
+                <div class="mt-2 flex flex-wrap gap-1.5 border-t border-edge pt-2">
                   <For each={msg.sources}>
                     {(src) => (
-                      <span class="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2.5 py-0.5 text-xs font-medium text-brand">
+                      <button
+                        type="button"
+                        class="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2.5 py-0.5 text-xs font-medium text-brand hover:underline"
+                        onClick={() => navigate(`/materials?search=${encodeURIComponent(src)}`)}
+                      >
                         <BookOpen class="h-3 w-3" />
                         {src}
-                      </span>
+                      </button>
                     )}
                   </For>
                 </div>
               </Show>
 
-              <Show when={msg.tool_calls && msg.tool_calls.length > 0}>
-                <details class="mt-2 border-t border-edge pt-2 text-xs text-muted">
-                  <summary class="inline-flex cursor-pointer items-center gap-1 font-medium text-accent">
-                    <Wrench class="h-3 w-3" />
-                    Tools used ({msg.tool_calls?.length})
-                  </summary>
-                  <pre class="mt-1.5 overflow-x-auto rounded-lg bg-canvas p-2 font-mono text-[11px] text-ink">
-                    {JSON.stringify(msg.tool_calls, null, 2)}
-                  </pre>
-                </details>
-              </Show>
+              <ChatToolCards calls={msg.tool_calls ?? []} />
             </div>
           </div>
         )}

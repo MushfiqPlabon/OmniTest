@@ -44,3 +44,14 @@ export async function saveMaterialSubmission(opts: {
   await unwrap(api.POST("/api/v1/materials", { body: payload }));
   return "Study material created";
 }
+
+export async function reingestMaterialById(id: number): Promise<number> {
+  const res = await unwrap(
+    api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }),
+  );
+  return res.chunks_created;
+}
+
+export async function deleteMaterialById(id: number) {
+  await unwrap(api.DELETE("/api/v1/materials/{material_id}", { params: { path: { material_id: id } } }));
+}

@@ -1,6 +1,8 @@
+import { Download } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { GlassDialog } from "@/components/GlassDialog";
+import { downloadCsv } from "@/lib/exportCsv";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
@@ -11,6 +13,23 @@ export function QuizAttemptsDialog(props: {
   loading: boolean;
   onClose: () => void;
 }) {
+  const exportCsv = () => {
+    const rows = props.attempts.map((a) => {
+      const u = props.userMap?.get(a.user_id);
+      const pct = a.max_score > 0 ? Math.round((a.score / a.max_score) * 100) : 0;
+      return {
+        attempt_id: a.id,
+        student_name: u?.full_name ?? `User #${a.user_id}`,
+        student_email: u?.email ?? "",
+        score: a.score,
+        max_score: a.max_score,
+        percentage: pct,
+        completed_at: a.completed_at,
+      };
+    });
+    downloadCsv(`quiz-${props.quiz?.id ?? "all"}-attempts.csv`, rows);
+  };
+
   return (
     <GlassDialog
       open={Boolean(props.quiz)}
@@ -22,6 +41,15 @@ export function QuizAttemptsDialog(props: {
           when={props.attempts.length > 0}
           fallback={<p class="text-xs text-muted">No student attempts recorded for this quiz yet.</p>}
         >
+          <div class="mb-2 flex justify-end">
+            <button
+              type="button"
+              onClick={exportCsv}
+              class="inline-flex items-center gap-1 rounded-lg border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:bg-canvas"
+            >
+              <Download class="h-3.5 w-3.5" /> Export CSV
+            </button>
+          </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left text-xs">
               <thead class="border-b border-edge uppercase tracking-wider text-muted">

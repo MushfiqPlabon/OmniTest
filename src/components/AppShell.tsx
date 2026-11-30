@@ -1,7 +1,8 @@
-import { GraduationCap, LogOut, Menu } from "@lucide/solid";
+import { GraduationCap, LogOut, Menu, Search } from "@lucide/solid";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, Show } from "solid-js";
+import { CommandPalette } from "@/components/CommandPalette";
 import { GlassDialog } from "@/components/GlassDialog";
 import { NavLinks } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -25,6 +26,7 @@ export function AppShell(props: { children: JSX.Element }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
+  const [cmdOpen, setCmdOpen] = createSignal(false);
 
   const homePath = () => (auth.isAdmin() ? "/admin" : "/chat");
   const goTo = (href: string) => {
@@ -76,6 +78,17 @@ export function AppShell(props: { children: JSX.Element }) {
         </Show>
 
         <div class="flex items-center gap-2">
+          <Show when={auth.user()}>
+            <button
+              type="button"
+              aria-label="Quick jump (Ctrl+K)"
+              class="glass-btn hidden items-center gap-1.5 rounded-full border border-edge bg-surface/80 px-2.5 py-1 text-xs font-medium text-muted hover:text-ink sm:inline-flex"
+              onClick={() => setCmdOpen(true)}
+            >
+              <Search class="h-3.5 w-3.5" />
+              <kbd class="font-mono text-[10px]">Ctrl+K</kbd>
+            </button>
+          </Show>
           <ThemeToggle />
           <Show when={auth.user()} keyed>
             {(u) => (
@@ -103,6 +116,13 @@ export function AppShell(props: { children: JSX.Element }) {
           <NavLinks isAdmin={auth.isAdmin()} pathname={location.pathname} mobile onNavigate={goTo} />
         </nav>
       </GlassDialog>
+      <CommandPalette
+        open={cmdOpen()}
+        isAdmin={auth.isAdmin()}
+        onClose={() => setCmdOpen(false)}
+        onOpenToggle={() => setCmdOpen((prev) => !prev)}
+        onNavigate={goTo}
+      />
       <main class="flex-1">{props.children}</main>
     </div>
   );

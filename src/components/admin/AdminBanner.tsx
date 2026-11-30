@@ -1,4 +1,38 @@
-import { Activity, BookOpen, CheckSquare, FileText, Plus, Shield } from "@lucide/solid";
+import { Activity, BookOpen, CheckSquare, FileText, Plus, Shield, Users } from "@lucide/solid";
+
+export function AdminOverviewBanner() {
+  return (
+    <div class="reading-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border-l-4 border-l-accent p-5">
+      <div>
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
+          <Shield class="h-3.5 w-3.5" /> Institutional Overview
+        </span>
+        <h1
+          id="page-heading"
+          tabindex="-1"
+          class="mt-1.5 text-2xl font-bold tracking-tight text-ink focus:outline-none"
+        >
+          Cohort Analytics & Readiness
+        </h1>
+        <p class="text-sm text-muted">Monitor student enrollment, assessment pass rates, and recent graded work.</p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <a
+          href="/admin/students"
+          class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 font-semibold text-brand-ink"
+        >
+          <Users class="h-3.5 w-3.5" /> Student Roster
+        </a>
+        <a
+          href="/admin/curriculum"
+          class="glass-btn inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 font-semibold text-ink"
+        >
+          <BookOpen class="h-3.5 w-3.5" /> Manage Curriculum
+        </a>
+      </div>
+    </div>
+  );
+}
 
 export function AdminHeader(props: { onNewMaterial: () => void; onNewQuiz: () => void; onNewPrompt: () => void }) {
   return (

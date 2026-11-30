@@ -1,6 +1,6 @@
-import { Upload } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { MaterialContentFields } from "@/components/materials/MaterialContentFields";
 import { type Diff, saveMaterialSubmission } from "@/components/materials/materialSave";
 import { useToast } from "@/state/toast";
 
@@ -90,37 +90,16 @@ export function MaterialForm(props: {
         </label>
       </div>
 
-      <Show
-        when={!props.editing && mode() === "file"}
-        fallback={
-          <>
-            <label class="block space-y-1 text-xs font-medium text-ink">
-              <span>Source (optional URL or citation)</span>
-              <input class={INPUT_CLS} value={source()} onInput={(e) => setSource(e.currentTarget.value)} />
-            </label>
-            <label class="block space-y-1 text-xs font-medium text-ink">
-              <span>Markdown / LaTeX Content</span>
-              <textarea
-                class={`${INPUT_CLS} min-h-36 font-mono text-xs`}
-                required
-                value={content()}
-                onInput={(e) => setContent(e.currentTarget.value)}
-              />
-            </label>
-          </>
-        }
-      >
-        <label class="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-edge bg-canvas/60 p-6 text-center text-xs text-muted hover:border-brand">
-          <Upload class="h-5 w-5 text-brand" />
-          <span>{file()?.name ?? "Choose a PDF, Markdown, or TXT file"}</span>
-          <input
-            type="file"
-            accept=".pdf,.md,.txt"
-            class="sr-only"
-            onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
-          />
-        </label>
-      </Show>
+      <MaterialContentFields
+        isFileMode={!props.editing && mode() === "file"}
+        inputClass={INPUT_CLS}
+        source={source()}
+        content={content()}
+        file={file()}
+        onSource={setSource}
+        onContent={setContent}
+        onFile={setFile}
+      />
 
       <div class="flex justify-end gap-2 pt-1">
         <button

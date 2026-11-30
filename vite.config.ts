@@ -11,6 +11,19 @@ export default defineConfig(({ mode }) => {
         "@": new URL("./src", import.meta.url).pathname,
       },
     },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "charts", test: /node_modules\/chart\.js/, priority: 20 },
+              { name: "katex", test: /node_modules\/katex/, priority: 15 },
+              { name: "markdown", test: /node_modules\/(marked|dompurify)/, priority: 10 },
+            ],
+          },
+        },
+      },
+    },
     server: {
       port: 5173,
       proxy: {

@@ -8,26 +8,26 @@ export function CohortKpiStrip(props: { kpis: CohortKpis; catalog: { m: number; 
     {
       label: "Students (Active / Total)",
       val: `${props.kpis.activeStudents} / ${props.kpis.totalStudents}`,
-      sub: `${props.kpis.atRiskCount} at-risk (<60%)`,
+      sub: `${props.kpis.atRiskCount} at-risk (<60% or z≤-1)`,
       icon: <Users class="h-4 w-4 text-brand" />,
     },
     {
-      label: "Quiz Attempts",
-      val: props.kpis.totalAttempts,
-      sub: `Cohort avg: ${pctLabel(props.kpis.avgQuizPct)}`,
-      icon: <CheckCircle2 class="h-4 w-4 text-brand" />,
+      label: "Cohort Median / IQR",
+      val: `${pctLabel(props.kpis.medianPct)} · IQR ${pctLabel(props.kpis.iqrPct)}`,
+      sub: `StdDev ±${props.kpis.stdDevPct ?? "—"}%`,
+      icon: <TrendingUp class="h-4 w-4 text-ok" />,
     },
     {
-      label: "Essays Graded",
-      val: props.kpis.totalEssays,
-      sub: `Cohort avg: ${pctLabel(props.kpis.avgEssayPct)}`,
-      icon: <PenTool class="h-4 w-4 text-accent" />,
+      label: "Quiz / Essay Totals",
+      val: `${props.kpis.totalAttempts} quizzes · ${props.kpis.totalEssays} essays`,
+      sub: `Avg ${pctLabel(props.kpis.avgQuizPct)} / ${pctLabel(props.kpis.avgEssayPct)}`,
+      icon: <CheckCircle2 class="h-4 w-4 text-brand" />,
     },
     {
       label: "Pass Rate (≥70%)",
       val: pctLabel(props.kpis.passRatePct),
       sub: `${props.catalog.m} guides · ${props.catalog.q} quizzes · ${props.catalog.p} prompts`,
-      icon: <TrendingUp class="h-4 w-4 text-ok" />,
+      icon: <PenTool class="h-4 w-4 text-accent" />,
     },
   ];
 

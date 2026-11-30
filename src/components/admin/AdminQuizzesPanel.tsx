@@ -3,6 +3,7 @@ import { createSignal, For } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { QuizAttemptsDialog } from "@/components/admin/QuizAttemptsDialog";
 import { QuizEditDialog } from "@/components/admin/QuizEditDialog";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useToast } from "@/state/toast";
 
 export function AdminQuizzesPanel(props: {
@@ -15,6 +16,8 @@ export function AdminQuizzesPanel(props: {
   const [viewing, setViewing] = createSignal<Schemas["QuizResponse"] | null>(null);
   const [attempts, setAttempts] = createSignal<Schemas["AttemptSummaryResponse"][]>([]);
   const [loadingAttempts, setLoadingAttempts] = createSignal(false);
+  const [deleteTarget, setDeleteTarget] = createSignal<Schemas["QuizResponse"] | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
 
   const openAttempts = async (q: Schemas["QuizResponse"]) => {
     setViewing(q);
@@ -33,13 +36,19 @@ export function AdminQuizzesPanel(props: {
     }
   };
 
-  const removeQuiz = async (id: number) => {
+  const confirmRemove = async () => {
+    const target = deleteTarget();
+    if (!target) return;
+    setDeleting(true);
     try {
-      await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: id } } }));
+      await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: target.id } } }));
       toast.push("Quiz deleted", "info");
+      setDeleteTarget(null);
       props.onChanged();
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Delete failed", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -95,7 +104,7 @@ export function AdminQuizzesPanel(props: {
                         type="button"
                         class="rounded-lg p-1.5 text-muted hover:text-danger"
                         aria-label={`Delete ${q.title}`}
-                        onClick={() => void removeQuiz(q.id)}
+                        onClick={() => setDeleteTarget(q)}
                       >
                         <Trash2 class="h-3.5 w-3.5" />
                       </button>
@@ -114,6 +123,15 @@ export function AdminQuizzesPanel(props: {
         userMap={props.userMap}
         loading={loadingAttempts()}
         onClose={() => setViewing(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget())}
+        title={`Delete "${deleteTarget()?.title ?? "quiz"}"?`}
+        message="This permanently removes the quiz and its questions."
+        confirmLabel="Delete"
+        busy={deleting()}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmRemove()}
       />
     </>
   );

@@ -1,7 +1,9 @@
-import { Activity, BookOpen, Shield, Users } from "@lucide/solid";
+import { Activity } from "@lucide/solid";
 import { createMemo, createSignal, Errored, Loading, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
+import { AdminOverviewBanner } from "@/components/admin/AdminBanner";
 import { AdminRecentActivity } from "@/components/admin/AdminRecentActivity";
+import { buildQuizEssayScatterConfig, buildTierDoughnutConfig } from "@/components/admin/adminCharts";
 import { buildAdminAnalytics, updateStudentStatus } from "@/components/admin/adminStats";
 import { CohortKpiStrip } from "@/components/admin/CohortKpiStrip";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
@@ -63,36 +65,7 @@ export function AdminPage() {
       }
     >
       <div class="space-y-6">
-        <div class="reading-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border-l-4 border-l-accent p-5">
-          <div>
-            <span class="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
-              <Shield class="h-3.5 w-3.5" /> Institutional Overview
-            </span>
-            <h1
-              id="page-heading"
-              tabindex="-1"
-              class="mt-1.5 text-2xl font-bold tracking-tight text-ink focus:outline-none"
-            >
-              Cohort Analytics & Readiness
-            </h1>
-            <p class="text-sm text-muted">Monitor student enrollment, assessment pass rates, and recent graded work.</p>
-          </div>
-          <div class="flex flex-wrap gap-2 text-xs">
-            <a
-              href="/admin/students"
-              class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 font-semibold text-brand-ink"
-            >
-              <Users class="h-3.5 w-3.5" /> Student Roster
-            </a>
-            <a
-              href="/admin/curriculum"
-              class="glass-btn inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 font-semibold text-ink"
-            >
-              <BookOpen class="h-3.5 w-3.5" /> Manage Curriculum
-            </a>
-          </div>
-        </div>
-
+        <AdminOverviewBanner />
         <Errored
           fallback={(err, reset) => (
             <ErrorBanner
@@ -110,19 +83,28 @@ export function AdminPage() {
 
               <div class="grid gap-5 lg:grid-cols-2">
                 <ScoreChart
-                  title="Cohort Score Trend (%)"
+                  title="Cohort Score Trend & Forecast (%)"
                   buildConfig={(isDark) => buildTrendConfig(overview().attempts, overview().essays, isDark)}
                 />
                 <ScoreChart
                   title="Cohort Average by Subject (%)"
                   buildConfig={(isDark) => buildSubjectConfig(overview().attempts, overview().essays, isDark)}
                 />
+                <ScoreChart
+                  title="Readiness Tier Distribution"
+                  buildConfig={(isDark) => buildTierDoughnutConfig(overview().cohortKpis.tierCounts, isDark)}
+                />
+                <ScoreChart
+                  title={`Quiz vs. Essay Correlation (${overview().cohortKpis.quizEssayCorrelation !== null ? `r = ${overview().cohortKpis.quizEssayCorrelation}` : "n/a"})`}
+                  buildConfig={(isDark) => buildQuizEssayScatterConfig(overview().studentRows, isDark)}
+                />
               </div>
 
               <div class="reading-surface flex items-center justify-between rounded-2xl px-4 py-3 text-xs">
                 <span class="inline-flex items-center gap-1.5 font-medium text-ink">
                   <Activity class="h-4 w-4 text-ok" /> API Status:{" "}
-                  <strong class="text-ok">{overview().health.status}</strong> (v{overview().health.version})
+                  <strong class="text-ok">{overview().health.status}</strong> (v
+                  {overview().health.version})
                 </span>
                 <span class="text-muted">Showing latest 100 quiz attempts & 100 essays</span>
               </div>

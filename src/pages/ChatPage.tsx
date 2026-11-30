@@ -1,16 +1,31 @@
-import { Send } from "@lucide/solid";
-import { createMemo, createSignal, refresh } from "solid-js";
+import { useSearchParams } from "@solidjs/router";
+import { createEffect, createMemo, createSignal, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatMessageList, type DisplayMsg } from "@/components/chat/ChatMessageList";
 import { ChatSessionSidebar } from "@/components/chat/ChatSessionSidebar";
 import { useToast } from "@/state/toast";
 
 export function ChatPage() {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [sessionId, setSessionId] = createSignal<number | null>(null);
   const [messages, setMessages] = createSignal<DisplayMsg[]>([]);
   const [draft, setDraft] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
+
+  createEffect(
+    () => (typeof searchParams.prompt === "string" ? searchParams.prompt : ""),
+    (qPrompt) => {
+      if (qPrompt.trim()) {
+        setDraft(qPrompt);
+        setSearchParams({ prompt: undefined });
+      }
+    },
+  );
 
   const sessions = createMemo(async () => unwrap(api.GET("/api/v1/chat/sessions")));
 
@@ -26,10 +41,7 @@ export function ChatPage() {
       );
       setSessionId(detail.id);
       setMessages(
-        (detail.messages ?? []).map((m) => ({
-          role: m.role === "user" ? "user" : "assistant",
-          content: m.content,
-        })),
+        (detail.messages ?? []).map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content })),
       );
     } catch (err) {
       resetThread();
@@ -38,14 +50,20 @@ export function ChatPage() {
     }
   };
 
-  const deleteSession = async (id: number) => {
+  const confirmDelete = async () => {
+    const id = confirmDeleteId();
+    if (id === null) return;
+    setDeleting(true);
     try {
       await unwrap(api.DELETE("/api/v1/chat/sessions/{session_id}", { params: { path: { session_id: id } } }));
       if (sessionId() === id) resetThread();
+      setConfirmDeleteId(null);
       void refresh(sessions);
       toast.push("Conversation deleted", "info");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Failed to delete conversation", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -82,7 +100,7 @@ export function ChatPage() {
         activeId={sessionId()}
         onNew={resetThread}
         onSelect={openSession}
-        onDelete={deleteSession}
+        onDelete={(id) => setConfirmDeleteId(id)}
       />
 
       <section class="glass-surface flex min-h-[72dvh] flex-col rounded-3xl p-4 sm:p-5">
@@ -95,33 +113,25 @@ export function ChatPage() {
           </div>
         </div>
 
-        <ChatMessageList messages={messages()} sending={sending()} />
-
-        <form onSubmit={sendMessage} class="mt-4 flex items-end gap-2 border-t border-edge pt-3">
-          <textarea
-            rows={2}
-            value={draft()}
-            onInput={(e) => setDraft(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void sendMessage();
-              }
-            }}
-            placeholder="Ask OmniTest Tutor (Enter to send, Shift+Enter for new line)..."
-            class="min-h-[2.75rem] flex-1 resize-none rounded-2xl border border-edge bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-muted"
-          />
-          <button
-            type="submit"
-            disabled={sending() || !draft().trim()}
-            aria-label="Send message"
-            class="glass-btn inline-flex h-11 items-center gap-1.5 rounded-2xl bg-brand px-4 text-sm font-semibold text-brand-ink disabled:opacity-45"
-          >
-            <Send class="h-4 w-4" />
-            <span class="hidden sm:inline">Send</span>
-          </button>
-        </form>
+        <ChatMessageList
+          messages={messages()}
+          sending={sending()}
+          onPickPrompt={(p) => {
+            setDraft(p);
+            void sendMessage();
+          }}
+        />
+        <ChatComposer draft={draft()} sending={sending()} onDraft={setDraft} onSend={(e) => void sendMessage(e)} />
       </section>
+
+      <ConfirmDialog
+        open={confirmDeleteId() !== null}
+        title="Delete Conversation?"
+        message="This permanently removes the saved chat thread and its messages."
+        busy={deleting()}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </div>
   );
 }

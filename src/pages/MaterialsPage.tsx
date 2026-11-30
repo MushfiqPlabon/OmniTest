@@ -1,12 +1,12 @@
-import { Plus } from "@lucide/solid";
-import { createMemo, createSignal, Errored, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, Errored, isPending, Loading, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { MaterialAdminActions } from "@/components/materials/MaterialAdminActions";
 import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog";
-import { MaterialCard } from "@/components/materials/MaterialCard";
+import { MaterialListGrid, MaterialsHeader } from "@/components/materials/MaterialListGrid";
 import { MaterialReader } from "@/components/materials/MaterialReader";
-import { Pagination } from "@/components/Pagination";
+import { deleteMaterialById, reingestMaterialById } from "@/components/materials/materialSave";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { useAuth } from "@/state/auth";
 import { usePagedFilters } from "@/state/filters";
@@ -20,16 +20,16 @@ export function MaterialsPage() {
   const [dialogOpen, setDialogOpen] = createSignal(false);
   const [editing, setEditing] = createSignal<Schemas["MaterialResponse"] | null>(null);
   const [ingestingId, setIngestingId] = createSignal<number | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
 
   const materials = createMemo(async () => unwrap(api.GET("/api/v1/materials", { params: { query: apiQuery(9) } })));
 
   const reingest = async (id: number) => {
     setIngestingId(id);
     try {
-      const res = await unwrap(
-        api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }),
-      );
-      toast.push(`Re-ingested (${res.chunks_created} chunks indexed)`, "success");
+      const chunks = await reingestMaterialById(id);
+      toast.push(`Re-ingested (${chunks} chunks indexed)`, "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Re-ingest failed", "error");
     } finally {
@@ -37,14 +37,20 @@ export function MaterialsPage() {
     }
   };
 
-  const remove = async (id: number) => {
+  const confirmDelete = async () => {
+    const id = confirmDeleteId();
+    if (id === null) return;
+    setDeleting(true);
     try {
-      await unwrap(api.DELETE("/api/v1/materials/{material_id}", { params: { path: { material_id: id } } }));
+      await deleteMaterialById(id);
       if (selected()?.id === id) setSelected(null);
+      setConfirmDeleteId(null);
       void refresh(materials);
       toast.push("Study material deleted", "info");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Delete failed", "error");
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -57,33 +63,20 @@ export function MaterialsPage() {
           setDialogOpen(true);
         }}
         onReingest={() => void reingest(item.id)}
-        onDelete={() => void remove(item.id)}
+        onDelete={() => setConfirmDeleteId(item.id)}
       />
     </Show>
   );
 
   return (
     <div class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 id="page-heading" tabindex="-1" class="text-2xl font-bold tracking-tight text-ink focus:outline-none">
-            Study Library
-          </h1>
-          <p class="text-sm text-muted">Browse curated reference guides with Markdown and LaTeX notation.</p>
-        </div>
-        <Show when={isAdmin()}>
-          <button
-            type="button"
-            class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink"
-            onClick={() => {
-              setEditing(null);
-              setDialogOpen(true);
-            }}
-          >
-            <Plus class="h-4 w-4" /> Add Material
-          </button>
-        </Show>
-      </div>
+      <MaterialsHeader
+        isAdmin={isAdmin()}
+        onAdd={() => {
+          setEditing(null);
+          setDialogOpen(true);
+        }}
+      />
 
       <Show
         when={selected()}
@@ -112,15 +105,14 @@ export function MaterialsPage() {
                     />
                   }
                 >
-                  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    <For each={materials().items}>
-                      {(m) => <MaterialCard material={m} onRead={setSelected} actions={actionsFor(m)} />}
-                    </For>
-                  </div>
-                  <Pagination
+                  <MaterialListGrid
+                    items={materials().items}
                     page={materials().page}
                     pages={materials().pages}
                     total={materials().total}
+                    pending={isPending(() => materials())}
+                    onRead={setSelected}
+                    actionsFor={actionsFor}
                     onPageChange={setPage}
                   />
                 </Show>
@@ -140,6 +132,14 @@ export function MaterialsPage() {
           setSelected(null);
           void refresh(materials);
         }}
+      />
+      <ConfirmDialog
+        open={confirmDeleteId() !== null}
+        title="Delete Study Material?"
+        message="This permanently removes the study guide and all of its pgvector RAG chunks."
+        busy={deleting()}
+        onCancel={() => setConfirmDeleteId(null)}
+        onConfirm={() => void confirmDelete()}
       />
     </div>
   );

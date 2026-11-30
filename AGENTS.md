@@ -9,7 +9,7 @@
 ## 2. Tech Stack, Commands & Environment
 
 - **Runtime & Build:** Bun (`^1.4`), Vite (`^8.3.8`), TypeScript (`^5.9.0`, strict mode), Tailwind CSS v4 (`@tailwindcss/vite`).
-- **UI & Libraries:** `solid-js@^2.0.3`, `@solidjs/web@^2.0.3`, `@solidjs/router@^2.0.1`, `@lucide/solid`, `openapi-fetch`, `openapi-typescript`, `chart.js`, `marked`, `marked-katex-extension`, `katex`, `dompurify`, `@formkit/auto-animate`.
+- **UI & Libraries:** `solid-js@^2.0.3`, `@solidjs/web@^2.0.3`, `@solidjs/router@^2.0.1`, `@lucide/solid`, `openapi-fetch`, `openapi-typescript`, `chart.js`, `simple-statistics`, `fuse.js`, `papaparse`, `marked`, `marked-katex-extension`, `katex`, `dompurify`, `@formkit/auto-animate`.
 - **Scripts (`package.json`):**
   - `bun install` — install dependencies
   - `bun run dev` — start Vite dev server on `http://localhost:5173` (proxies `/api/*`)
@@ -29,9 +29,10 @@
 - `src/api/` — `client.ts` (`openapi-fetch` client, `API_ORIGIN` normalization, auth bearer injection, `unwrap`, `uploadMaterialFile`) and generated `schema.d.ts` (never edit manually).
 - `src/state/` — `auth.tsx` (JWT persistence & async `user` memo), `theme.ts` (`schemePref`, `resolvedScheme`, `cycleColorScheme`, `initThemeSync`), `filters.ts` (`usePagedFilters` URL search-param hook), `toast.tsx` (transient notifications).
 - `src/styles/` — `tokens.css` (OKLCH light/dark palette & `@theme inline` tokens) and `glass.css` (`.glass-surface`, `.reading-surface`, `.glass-btn`, `.card-hover`, `.glass-dialog`, `.tabular-nums`, reduced-motion/transparency rules).
+- `src/lib/` — shared pure utilities: `stats.ts` (`simple-statistics` summary/regression/correlation/z-scores/streak), `exportCsv.ts` (`papaparse` UTF-8 BOM download).
 - `src/components/`:
-  - Shared: `AppShell.tsx`, `NavLinks.tsx`, `ThemeToggle.tsx`, `GlassDialog.tsx`, `MarkdownView.tsx`, `FilterBar.tsx`, `Pagination.tsx`, `ScoreChart.tsx`, `States.tsx`, `ToastHost.tsx`.
-  - Feature subfolders: `admin/{adminStats.ts,AdminBanner,AdminMaterialsTable,AdminPromptsTable,AdminQuizzesPanel,AdminRecentActivity,AdminStudentsTable,AdminTabs,CohortKpiStrip,QuizAttemptsDialog,QuizEditDialog,StudentDetailDialog}.tsx`, `analytics/{chartConfigs.ts,RecentActivity.tsx}`, `auth/AuthHero.tsx`, `chat/{ChatMessageList,ChatSessionSidebar}.tsx`, `quizzes/{QuizRunner,QuizResults,QuizAdminDialog}.tsx`, `essays/{EssayPromptCard,EssayWorkspace,EssayFeedback,EssayHistoryList,EssayRubricFields,EssayAdminDialog}.tsx`, `materials/{MaterialReader,MaterialCard,MaterialForm,MaterialAdminActions,MaterialAdminDialog,materialSave.ts}`.
+  - Shared: `AppShell.tsx`, `CommandPalette.tsx` (`Ctrl+K` / `Fuse` fuzzy switcher), `ConfirmDialog.tsx`, `CopyButton.tsx`, `NavLinks.tsx`, `ThemeToggle.tsx`, `GlassDialog.tsx`, `MarkdownView.tsx`, `FilterBar.tsx`, `Pagination.tsx`, `ScoreChart.tsx`, `States.tsx`, `ToastHost.tsx`.
+  - Feature subfolders: `admin/{adminTypes.ts,adminStats.ts,adminCharts.ts,studentRoster.ts,AdminBanner,AdminMaterialsTable,AdminPromptsTable,AdminQuizzesPanel,AdminRecentActivity,AdminStudentsHeader,AdminStudentsTable,AdminTabs,CohortKpiStrip,CurriculumCoverageCard,QuizAttemptsDialog,QuizEditDialog,StudentDetailDialog}.tsx`, `analytics/{chartConfigs.ts,ReadinessInsights.tsx,RecentActivity.tsx}`, `auth/AuthHero.tsx`, `chat/{ChatComposer,ChatMessageList,ChatSessionSidebar,ChatToolCards}.tsx`, `quizzes/{QuizListPanel,QuizQuestionCard,QuizRunner,QuizResults,QuizAdminDialog}.tsx`, `essays/{EssayPromptCard,EssayWorkspace,EssayRubricChecklist,EssayFeedback,EssayHistoryList,EssayRubricFields,EssayAdminDialog}.tsx`, `materials/{MaterialReader,MaterialCard,MaterialContentFields,MaterialForm,MaterialListGrid,MaterialAdminActions,MaterialAdminDialog,materialSave.ts}`.
 - `src/pages/` — `AuthPage.tsx`, `AdminPage.tsx`, `AdminStudentsPage.tsx`, `AdminCurriculumPage.tsx`, `ChatPage.tsx`, `QuizzesPage.tsx`, `EssaysPage.tsx`, `MaterialsPage.tsx`, `AnalyticsPage.tsx`.
 
 ## 4. SolidJS 2.0.3 Patterns & Dev-Mode Invariants

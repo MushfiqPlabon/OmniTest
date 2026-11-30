@@ -90,7 +90,13 @@ function Workspace() {
         }
       >
         <Show when={auth.user()} fallback={<SignedOutView />}>
-          <AppRouter>{(p) => <AppShell>{p.children}</AppShell>}</AppRouter>
+          <AppRouter>
+            {(p) => (
+              <AppShell>
+                <Loading fallback={<LoadingSkeleton label="Loading view..." rows={4} />}>{p.children}</Loading>
+              </AppShell>
+            )}
+          </AppRouter>
         </Show>
       </Loading>
     </Errored>

@@ -2,7 +2,8 @@ import { Award, CheckCircle2, PenTool, TrendingUp } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, Loading, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
-import { buildSubjectConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
+import { buildSubjectConfig, buildSubjectRadarConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
+import { ReadinessInsights } from "@/components/analytics/ReadinessInsights";
 import { RecentActivity } from "@/components/analytics/RecentActivity";
 import { ScoreChart } from "@/components/ScoreChart";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
@@ -87,14 +88,20 @@ export function AnalyticsPage() {
               />
             </div>
 
-            <div class="grid gap-5 lg:grid-cols-2">
+            <ReadinessInsights attempts={summary().attempts} essays={summary().essays} />
+
+            <div class="grid gap-5 lg:grid-cols-3">
               <ScoreChart
-                title="Recent Score Trend (%)"
+                title="Score Trend & Forecast (%)"
                 buildConfig={(isDark) => buildTrendConfig(summary().attempts, summary().essays, isDark)}
               />
               <ScoreChart
-                title="Average Score by Subject (%)"
+                title="Average by Subject (%)"
                 buildConfig={(isDark) => buildSubjectConfig(summary().attempts, summary().essays, isDark)}
+              />
+              <ScoreChart
+                title="Subject Mastery Radar"
+                buildConfig={(isDark) => buildSubjectRadarConfig(summary().attempts, summary().essays, isDark)}
               />
             </div>
 
