@@ -10,11 +10,13 @@ from google.genai.errors import APIError as GeminiAPIError
 from starlette.requests import Request
 
 from app.core.exceptions import gemini_exception_handler
-from app.core.utils import average_percentage, calculate_percentage
+from app.core.utils import average_percentage, calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
 from app.integrations.llm.chat import _build_contents, _execute_tool_calls
 from app.integrations.llm.structured import strip_markdown_fences
 from app.integrations.llm.tools import GenerateQuizArgs, ToolSpec, build_function_declaration
+from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult
+from app.modules.essays.services import _clamp_criteria_scores
 
 
 def test_function_declaration_exposes_only_safe_args():
@@ -80,29 +82,23 @@ def test_build_contents_signals_missing_rag_context():
 
 
 @pytest.mark.asyncio
-async def test_embedding_service_wraps_chunks_in_content_and_uses_configured_version(monkeypatch):
-    called_versions: list[str | None] = []
+async def test_embedding_service_wraps_chunks_in_content_and_normalizes(monkeypatch):
     calls: list[tuple[Any, Any]] = []
 
     class _FakeModels:
         async def embed_content(self, *, model: str, contents: Any, config: Any) -> Any:
             calls.append((contents, config))
-            return SimpleNamespace(embeddings=[SimpleNamespace(values=[3.0, 4.0]) for _ in contents])
+            vec = [3.0, 4.0] + [0.0] * 382
+            return SimpleNamespace(embeddings=[SimpleNamespace(values=vec) for _ in contents])
 
     fake_client = SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
-
-    def _fake_get_client(api_version: str | None = None) -> Any:
-        called_versions.append(api_version)
-        return fake_client
-
-    monkeypatch.setattr(embedding_mod, "get_gemini_client", _fake_get_client)
+    monkeypatch.setattr(embedding_mod, "get_gemini_client", lambda: fake_client)
     svc = embedding_mod.EmbeddingService()
 
     vecs = await svc.embed_texts(["chunk one", "chunk two"])
     assert len(vecs) == 2
     assert len(vecs[0]) == 384
     assert vecs[0][:3] == pytest.approx([0.6, 0.8, 0.0])
-    assert called_versions == [None]
     assert len(calls[0][0]) == 2
     assert all(isinstance(item, types.Content) for item in calls[0][0])
     assert calls[0][1].task_type == "RETRIEVAL_DOCUMENT"
@@ -111,6 +107,25 @@ async def test_embedding_service_wraps_chunks_in_content_and_uses_configured_ver
     assert len(qvec) == 384
     assert qvec[:3] == pytest.approx([0.6, 0.8, 0.0])
     assert calls[1][1].task_type == "RETRIEVAL_QUERY"
+
+
+def test_chunk_text_and_vector_dimension_validation():
+    assert chunk_text("   ") == []
+    chunks = chunk_text("First paragraph. " * 25 + "\n\n" + "Second paragraph. " * 25, chunk_size=200, chunk_overlap=30)
+    assert len(chunks) >= 2
+    assert all(len(c) <= 200 for c in chunks)
+    with pytest.raises(ValueError, match="384-dimensional"):
+        normalize_vector([1.0, 2.0])
+
+
+def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():
+    ev = EssayEvaluationResult(
+        score=12,
+        criteria_scores=[CriterionScore(name="Thesis", score=99.0), CriterionScore(name="Invented", score=4.0)],
+        feedback="Solid opening.",
+    )
+    rubric = {"max_score": 12, "criteria": [{"name": "Thesis", "max": 4}, {"name": "Evidence", "max": 4}]}
+    assert _clamp_criteria_scores(ev, rubric, 12) == {"Thesis": 4.0, "Evidence": 0.0}
 
 
 @pytest.mark.asyncio

@@ -45,7 +45,7 @@ class QuizCreate(BaseModel):
     subject: SlugField
     topic: SlugField
     difficulty: DifficultyLevel = "medium"
-    questions: list[QuestionCreate] = Field(default_factory=list)
+    questions: list[QuestionCreate] = Field(..., min_length=1)
 
 
 class QuizUpdate(BaseModel):
@@ -86,12 +86,16 @@ class AttemptCreate(BaseModel):
     @field_validator("answers", mode="after")
     @classmethod
     def _validate_question_id_keys(cls, value: dict[str, str]) -> dict[str, str]:
-        """Ensure every answer key parses as an integer question ID (returns 422 instead of 500)."""
+        """Ensure every answer key is a unique integer question ID (returns 422 on bad/duplicate keys)."""
+        seen_ids: set[int] = set()
         for raw_key in value:
             try:
-                int(raw_key.strip())
+                qid = int(raw_key.strip())
             except ValueError:
                 raise ValueError(f"Question ID key '{raw_key}' must be an integer string") from None
+            if qid in seen_ids:
+                raise ValueError(f"Duplicate answer key for question ID {qid}")
+            seen_ids.add(qid)
         return value
 
 

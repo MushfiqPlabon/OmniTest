@@ -3,38 +3,25 @@
 from typing import Any
 
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
+from app.core.repository import BaseRepository
 from app.modules.chat.models import ChatMessage, ChatSession
 
 
-class ChatRepository:
-    """Handles chat session creation, ownership lookups, and batched message inserts."""
+class ChatRepository(BaseRepository[ChatSession]):
+    """Handles chat session CRUD and batched message persistence."""
 
-    def __init__(self, session: AsyncSession):
-        self.session = session
+    model = ChatSession
 
     async def create_session(self, user_id: int, title: str) -> ChatSession:
         """Create and persist a new conversation thread for `user_id`."""
-        chat_sess = ChatSession(user_id=user_id, title=title)
-        self.session.add(chat_sess)
-        await self.session.commit()
-        await self.session.refresh(chat_sess)
-        return chat_sess
-
-    async def get_session_owner_id(self, session_id: int) -> int | None:
-        """Fetch only the owner `user_id` column for fast ownership verification."""
-        stmt = select(ChatSession.user_id).where(ChatSession.id == session_id)
-        res = await self.session.execute(stmt)
-        return res.scalar_one_or_none()
+        return await self.create(ChatSession(user_id=user_id, title=title))
 
     async def get_session(self, session_id: int) -> ChatSession | None:
         """Load one chat session with all of its messages eagerly loaded."""
-        stmt = select(ChatSession).where(ChatSession.id == session_id).options(selectinload(ChatSession.messages))
-        res = await self.session.execute(stmt)
-        return res.scalars().first()
+        return await self.get_by_id(session_id, options=(selectinload(ChatSession.messages),))
 
     async def list_user_sessions(
         self,

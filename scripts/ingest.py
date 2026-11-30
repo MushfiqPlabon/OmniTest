@@ -1,16 +1,12 @@
 """Idempotent study material ingestion CLI for chunking and pgvector indexing.
 
-When it runs: Executes on Docker container boot (`docker-compose.yml`) or manually.
+When it runs: Executes on container boot (`docker-compose.yml`) or manually (`python -m scripts.ingest`).
 How & why: Reads `data/materials/*.md`, skips unchanged files that already have stored
-chunks, and only embeds new or edited guides so repeated runs save API quota.
+chunks, and reuses `MaterialService.try_ingest_chunks` so repeated runs save API quota.
 """
 
 import asyncio
-import sys
 from pathlib import Path
-
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,14 +34,6 @@ def _extract_title(content: str, fallback_stem: str) -> str:
     return lines[0].replace("#", "").strip() if lines else fallback_stem
 
 
-async def _try_ingest(service: MaterialService, material_id: int, content: str, label: str) -> None:
-    """Embed chunks best-effort so transient Gemini failures do not abort container boot."""
-    try:
-        await service.ingest_material_chunks(material_id, content)
-    except Exception as exc:
-        print(f"  [warn] Skipping embedding for '{label}': {exc}")
-
-
 async def _update_existing_document(
     session: AsyncSession,
     service: MaterialService,
@@ -60,10 +48,11 @@ async def _update_existing_document(
     if existing.content == content and chunk_count > 0:
         print(f"  [skip] Unchanged '{title}' ({filename}) -> {chunk_count} chunk(s)")
         return
+    mat_id = existing.id
     existing.content = content
     await session.commit()
-    await _try_ingest(service, existing.id, content, filename)
-    print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {existing.id}")
+    await service.try_ingest_chunks(mat_id, content)
+    print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {mat_id}")
 
 
 async def _create_new_document(
@@ -83,8 +72,9 @@ async def _create_new_document(
         source=file_path.name,
     )
     saved = await repo.create(material)
-    await _try_ingest(service, saved.id, saved.content, file_path.name)
-    print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {saved.id}")
+    mat_id = saved.id
+    await service.try_ingest_chunks(mat_id, saved.content)
+    print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {mat_id}")
 
 
 async def _upsert_document(

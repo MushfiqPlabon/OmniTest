@@ -1,8 +1,11 @@
-"""Shared Pydantic schemas, normalized field types, and validation helpers."""
+"""Shared Pydantic schemas, normalized field types, and reusable query helpers."""
 
 from typing import Annotated, Any, Literal
 
+from fastapi import Query
 from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
+
+from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
 
 # Restrict values at validation time and generate exact OpenAPI enum schemas.
 DifficultyLevel = Literal["easy", "medium", "hard"]
@@ -33,8 +36,20 @@ NonNullSlug = Annotated[SlugField, BeforeValidator(reject_null)]
 NonNullDifficulty = Annotated[DifficultyLevel, BeforeValidator(reject_null)]
 
 
+class HistoryParams:
+    """Shared pagination query parameters (`?limit=...&offset=...`) for user history routes."""
+
+    def __init__(
+        self,
+        limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ):
+        self.limit = limit
+        self.offset = offset
+
+
 class HealthResponse(BaseModel):
-    """Payload returned by `/health` and `/api/v1/health` readiness checks."""
+    """Payload returned by `/api/v1/health` readiness checks."""
 
     status: Literal["healthy"] = "healthy"
     service: str

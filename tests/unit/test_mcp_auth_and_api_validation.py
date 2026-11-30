@@ -8,8 +8,10 @@ from httpx import ASGITransport, AsyncClient
 from app.core.database import get_db_session
 from app.core.security import create_access_token
 from app.main import app
+import app.mcp.auth as mcp_auth
 from app.mcp.auth import MCPBearerAuthMiddleware, current_mcp_user_id
 from app.modules.auth.dependencies import get_current_user, require_admin
+from app.modules.chat.dependencies import get_chat_service
 
 
 @pytest.mark.asyncio
@@ -30,7 +32,7 @@ async def test_mcp_rejects_missing_and_invalid_tokens():
 
 
 @pytest.mark.asyncio
-async def test_mcp_bearer_middleware_sets_user_id_for_valid_token():
+async def test_mcp_bearer_middleware_sets_user_id_for_active_user_and_rejects_inactive(monkeypatch):
     observed_user_ids: list[int | None] = []
 
     async def _echo_app(scope, receive, send):
@@ -41,11 +43,50 @@ async def test_mcp_bearer_middleware_sets_user_id_for_valid_token():
     protected = MCPBearerAuthMiddleware(_echo_app)
     token = create_access_token(subject=77, extra_claims={"role": "student"})
 
+    async def _active(_uid: int) -> bool:
+        return True
+
+    async def _inactive(_uid: int) -> bool:
+        return False
+
+    monkeypatch.setattr(mcp_auth, "_is_active_user", _active)
     async with AsyncClient(transport=ASGITransport(app=protected), base_url="http://test") as client:
         resp = await client.post("/mcp", headers={"Authorization": f"Bearer {token}"})
         assert resp.status_code == 200
         assert observed_user_ids == [77]
         assert current_mcp_user_id.get() is None
+
+        monkeypatch.setattr(mcp_auth, "_is_active_user", _inactive)
+        blocked = await client.post("/mcp", headers={"Authorization": f"Bearer {token}"})
+        assert blocked.status_code == 401
+        assert blocked.json()["error"] == "unauthorized"
+
+
+@pytest.mark.asyncio
+async def test_chat_session_delete_and_ownership_enforced():
+    fake_student = SimpleNamespace(id=7, role=SimpleNamespace(name="student"), is_active=True)
+    deleted: list[int] = []
+
+    class _FakeChatService:
+        async def delete_session(self, session_id: int, user_id: int) -> None:
+            from app.core.exceptions import NotFoundError
+
+            if session_id != 1 or user_id != 7:
+                raise NotFoundError(f"Chat session with id {session_id} not found")
+            deleted.append(session_id)
+
+    app.dependency_overrides[get_current_user] = lambda: fake_student
+    app.dependency_overrides[get_chat_service] = lambda: _FakeChatService()
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            r_ok = await client.delete("/api/v1/chat/sessions/1")
+            assert r_ok.status_code == 204
+            assert deleted == [1]
+
+            r_missing = await client.delete("/api/v1/chat/sessions/999")
+            assert r_missing.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
 
 
 @pytest.mark.asyncio

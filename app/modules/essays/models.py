@@ -6,11 +6,11 @@ from typing import Any
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, utc_now
+from app.core.base import Base, TimestampMixin, utc_now
 from app.modules.auth.models import User
 
 
-class EssayPrompt(Base):
+class EssayPrompt(Base, TimestampMixin):
     """Essay question with its structured JSON grading rubric (criteria + max score)."""
 
     __tablename__ = "essay_prompts"
@@ -22,13 +22,6 @@ class EssayPrompt(Base):
     rubric: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     difficulty: Mapped[str] = mapped_column(String(50), nullable=False, default="medium")
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey(User.id, ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
-        onupdate=utc_now,
-        nullable=False,
-    )
 
     essays: Mapped[list["Essay"]] = relationship(
         "Essay",

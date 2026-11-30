@@ -11,7 +11,7 @@ from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.database import release_transaction
 from app.filters import QuizFilter
 from app.modules.auth.models import User
-from app.modules.quizzes.generator import generate_quiz_questions, normalize_quiz_options
+from app.modules.quizzes.generator import generate_quiz_questions, validate_quiz_args
 from app.modules.quizzes.grading import grade_quiz_attempt
 from app.modules.quizzes.mappers import to_question_row, to_user_attempt_summary
 from app.modules.quizzes.models import Quiz, QuizAttempt
@@ -130,17 +130,19 @@ class QuizService:
         num_questions: int = 5,
         question_type: str = "mcq",
     ) -> QuizWithQuestionsResponse:
-        """Generate practice questions via Gemini, validate, save to PostgreSQL, and return."""
-        clean_diff, clean_num, clean_qtype = normalize_quiz_options(difficulty, num_questions, question_type)
+        """Generate practice questions via Gemini, validate with `GenerateQuizArgs`, and persist."""
+        args = validate_quiz_args(subject, topic, difficulty, num_questions, question_type)
         # End the read transaction before waiting on Gemini so Postgres pool connections stay free.
         await release_transaction(self.repo.session)
 
-        questions = await generate_quiz_questions(subject, topic, clean_diff, clean_num, clean_qtype)
+        questions = await generate_quiz_questions(
+            args.subject, args.topic, args.difficulty, args.num_questions, args.question_type
+        )
         quiz_dto = QuizCreate(
-            title=f"AI Practice: {topic.strip().title()} ({subject.strip().title()})",
-            subject=subject,
-            topic=topic,
-            difficulty=clean_diff,
+            title=f"AI Practice: {args.topic.title()} ({args.subject.title()})",
+            subject=args.subject,
+            topic=args.topic,
+            difficulty=args.difficulty,
             questions=questions,
         )
         return await self.create_quiz(quiz_dto, user_id=user_id)

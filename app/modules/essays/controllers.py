@@ -2,11 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page, Params
 
-from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
+from app.core.schemas import HistoryParams
 from app.filters import EssayPromptFilter
 from app.modules.auth.dependencies import get_current_user, require_admin
 from app.modules.auth.models import User
@@ -84,8 +84,7 @@ async def submit_essay(
 async def get_my_essays(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[EssayService, Depends(get_essay_service)],
-    limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    paging: Annotated[HistoryParams, Depends()],
 ) -> list[EssayResponse]:
     """Return graded essay submissions written by the logged-in user."""
-    return await service.get_student_essays(current_user.id, limit=limit, offset=offset)
+    return await service.get_student_essays(current_user.id, limit=paging.limit, offset=paging.offset)

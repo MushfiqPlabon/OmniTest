@@ -11,12 +11,12 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.base import Base, TimestampMixin, utc_now
 from app.core.constants import EMBEDDING_DIM
-from app.core.database import Base, utc_now
 from app.modules.auth.models import User
 
 
-class StudyMaterial(Base):
+class StudyMaterial(Base, TimestampMixin):
     """Top-level study guide document created or uploaded by an admin."""
 
     __tablename__ = "study_materials"
@@ -29,13 +29,6 @@ class StudyMaterial(Base):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_by: Mapped[int | None] = mapped_column(Integer, ForeignKey(User.id, ondelete="SET NULL"), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=utc_now,
-        onupdate=utc_now,
-        nullable=False,
-    )
 
     # `passive_deletes=True` lets PostgreSQL `ON DELETE CASCADE` remove child chunks in SQL.
     chunks: Mapped[list["KnowledgeChunk"]] = relationship(
