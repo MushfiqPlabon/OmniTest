@@ -1,8 +1,10 @@
 """Live integration tests for Essays AI grading, FastMCP HTTP/stdio, and error handling."""
 
+from contextlib import nullcontext
+
 import pytest
 
-from tests.integration.helpers import api
+from tests.integration.helpers import LIVE_API_URL, api
 
 pytestmark = pytest.mark.integration
 
@@ -91,9 +93,14 @@ async def test_32_mcp_has_required_components():
 @pytest.mark.asyncio
 async def test_33_mcp_http_requires_auth_and_accepts_bearer(student_headers):
     """/mcp enforces 401 without Bearer auth and accepts authenticated MCP requests."""
-    from app.main import app, lifespan
+    if LIVE_API_URL:
+        ctx = nullcontext()
+    else:
+        from app.main import app, lifespan
 
-    async with lifespan(app):
+        ctx = lifespan(app)
+
+    async with ctx:
         r_unauth = await api("post", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
         assert r_unauth.status_code == 401
 

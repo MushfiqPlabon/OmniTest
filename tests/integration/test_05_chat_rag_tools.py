@@ -20,17 +20,22 @@ async def test_26_chat_triggers_ai_quiz_generation(student_headers, admin_header
         },
     )
     assert r.status_code == 200, f"Chat failed: {r.text}"
-    tool_calls = r.json().get("tool_calls", [])
-    assert len(tool_calls) >= 1
-    assert tool_calls[0]["tool"] == "generate_practice_quiz"
-    quiz_id = tool_calls[0]["result"].get("quiz_id")
-    assert quiz_id
+    data = r.json()
+    session_id = data.get("session_id")
+    tool_calls = data.get("tool_calls", [])
+    quiz_id = tool_calls[0]["result"].get("quiz_id") if tool_calls else None
     try:
+        assert len(tool_calls) >= 1
+        assert tool_calls[0]["tool"] == "generate_practice_quiz"
+        assert quiz_id
         r2 = await api("get", f"/api/v1/quizzes/{quiz_id}", headers=student_headers)
         assert r2.status_code == 200
         assert len(r2.json()["questions"]) >= 1
     finally:
-        await api("delete", f"/api/v1/quizzes/{quiz_id}", headers=admin_headers)
+        if quiz_id:
+            await api("delete", f"/api/v1/quizzes/{quiz_id}", headers=admin_headers)
+        if session_id:
+            await api("delete", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
 
 
 @pytest.mark.asyncio
@@ -43,7 +48,13 @@ async def test_27_chat_with_rag_grounded_answer(student_headers):
         json={"message": "Explain how photosynthesis works and what chlorophyll does.", "history": []},
     )
     assert r.status_code == 200
-    assert len(r.json()["message"]) > 20
+    data = r.json()
+    session_id = data.get("session_id")
+    try:
+        assert len(data["message"]) > 20
+    finally:
+        if session_id:
+            await api("delete", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
 
 
 @pytest.mark.asyncio
@@ -57,16 +68,21 @@ async def test_28_chat_says_nothing_found_for_irrelevant_query(student_headers):
     )
     assert r.status_code == 200
     data = r.json()
-    assert data["sources"] == []
-    reply = data["message"].lower()
-    assert any(
-        phrase in reply for phrase in ["no relevant", "not found", "no matching", "don't have", "knowledge base"]
-    )
+    session_id = data.get("session_id")
+    try:
+        assert data["sources"] == []
+        reply = data["message"].lower()
+        assert any(
+            phrase in reply for phrase in ["no relevant", "not found", "no matching", "don't have", "knowledge base"]
+        )
+    finally:
+        if session_id:
+            await api("delete", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
 
 
 @pytest.mark.asyncio
 async def test_29_chat_multiturn_session_persisted(student_headers):
-    """Multi-turn chat session is stored in DB and continues with context."""
+    """Multi-turn chat session is stored in DB, continues with context, and deletes cleanly."""
     r1 = await api(
         "post",
         "/api/v1/chat",
@@ -76,18 +92,24 @@ async def test_29_chat_multiturn_session_persisted(student_headers):
     assert r1.status_code == 200
     session_id = r1.json()["session_id"]
 
-    r2 = await api(
-        "post",
-        "/api/v1/chat",
-        headers=student_headers,
-        json={
-            "message": "What subject am I studying for?",
-            "history": [
-                {"role": "user", "content": "My name is Tariq and I am studying for GED math."},
-                {"role": "assistant", "content": r1.json()["message"]},
-            ],
-            "session_id": session_id,
-        },
-    )
-    assert r2.status_code == 200
-    assert any(w in r2.json()["message"].lower() for w in ["math", "ged"])
+    try:
+        r2 = await api(
+            "post",
+            "/api/v1/chat",
+            headers=student_headers,
+            json={
+                "message": "What subject am I studying for?",
+                "history": [
+                    {"role": "user", "content": "My name is Tariq and I am studying for GED math."},
+                    {"role": "assistant", "content": r1.json()["message"]},
+                ],
+                "session_id": session_id,
+            },
+        )
+        assert r2.status_code == 200
+        assert any(w in r2.json()["message"].lower() for w in ["math", "ged"])
+    finally:
+        r_del = await api("delete", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
+        assert r_del.status_code == 204
+        r_gone = await api("get", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
+        assert r_gone.status_code == 404

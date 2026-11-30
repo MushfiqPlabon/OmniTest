@@ -210,3 +210,49 @@ async def test_gemini_exception_handler_maps_status_codes_safely():
         assert payload["error"] == expected_slug
         assert payload["details"] == {"upstream_status": upstream}
         assert "secret-upstream-detail" not in payload["message"]
+
+
+@pytest.mark.asyncio
+async def test_reingest_material_does_not_read_expired_orm_after_release(monkeypatch):
+    from app.modules.materials import services as mat_svc_mod
+
+    state = {"expired": False}
+
+    class _ExpiringMaterial:
+        @property
+        def id(self) -> int:
+            if state["expired"]:
+                raise RuntimeError("expired ORM attribute accessed after release_transaction")
+            return 15
+
+        @property
+        def content(self) -> str:
+            if state["expired"]:
+                raise RuntimeError("expired ORM content accessed")
+            return "Photosynthesis converts light energy into chemical energy."
+
+    class _FakeSession:
+        def in_transaction(self) -> bool:
+            return True
+
+        async def rollback(self) -> None:
+            state["expired"] = True
+
+    class _FakeRepo:
+        def __init__(self):
+            self.session = _FakeSession()
+
+        async def get_or_404(self, material_id: int, label: str = "Resource"):
+            return _ExpiringMaterial()
+
+        async def replace_chunks(self, material_id: int, chunks):
+            state["expired"] = True
+            return []
+
+    async def _fake_embed_texts(texts):
+        return [[0.1] * 384 for _ in texts]
+
+    monkeypatch.setattr(mat_svc_mod.embedding_service, "embed_texts", _fake_embed_texts)
+    result = await mat_svc_mod.MaterialService(_FakeRepo()).reingest_material(15)
+    assert result.material_id == 15
+    assert result.chunks_created == 1

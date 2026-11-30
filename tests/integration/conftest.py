@@ -1,38 +1,24 @@
 """Fixtures for live integration tests with automatic API teardown cleanup."""
 
-import os
-
 import pytest
-from httpx import ASGITransport, AsyncClient
 
-os.environ["ENVIRONMENT"] = "testing"
-
-from app.main import app  # noqa: E402
-from tests.integration.helpers import api  # noqa: E402
+from tests.integration.helpers import api
 
 
 @pytest.fixture(scope="function")
 async def admin_token() -> str:
     """Log in as seeded admin and return the JWT access token."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        r = await client.post(
-            "/api/v1/auth/login",
-            json={"email": "admin@omnitest.com", "password": "AdminPass123!"},
-        )
-        assert r.status_code == 200, f"Admin login failed: {r.text}"
-        return r.json()["access_token"]
+    r = await api("post", "/api/v1/auth/login", json={"email": "admin@omnitest.com", "password": "AdminPass123!"})
+    assert r.status_code == 200, f"Admin login failed: {r.text}"
+    return r.json()["access_token"]
 
 
 @pytest.fixture(scope="function")
 async def student_token() -> str:
     """Log in as seeded student and return the JWT access token."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        r = await client.post(
-            "/api/v1/auth/login",
-            json={"email": "student@omnitest.com", "password": "StudentPass123!"},
-        )
-        assert r.status_code == 200, f"Student login failed: {r.text}"
-        return r.json()["access_token"]
+    r = await api("post", "/api/v1/auth/login", json={"email": "student@omnitest.com", "password": "StudentPass123!"})
+    assert r.status_code == 200, f"Student login failed: {r.text}"
+    return r.json()["access_token"]
 
 
 @pytest.fixture(scope="function")
