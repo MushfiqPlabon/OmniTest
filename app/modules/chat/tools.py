@@ -8,10 +8,8 @@ student's ID, and opens an isolated `AsyncSessionLocal()` per tool call.
 from typing import Any
 
 from app.core.database import AsyncSessionLocal
-from app.core.utils import average_percentage
 from app.integrations.llm.tools import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs, ToolSpec
 from app.modules.essays.repositories import EssayRepository
-from app.modules.essays.services import EssayService
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 from app.modules.quizzes.repositories import QuizRepository
@@ -58,19 +56,19 @@ async def run_search_study_materials(args: SearchMaterialsArgs) -> dict[str, Any
 
 
 async def run_get_student_progress(user_id: int, args: GetProgressArgs) -> dict[str, Any]:
-    """Summarize quiz and essay analytics for one student, optionally filtered by subject."""
+    """Summarize quiz and essay analytics in SQL for one student, optionally filtered by subject."""
     clean_subject = args.subject.strip().lower() if args.subject else None
     async with AsyncSessionLocal() as session:
-        quiz_attempts = await QuizService(QuizRepository(session)).get_attempts(user_id=user_id, subject=clean_subject)
-        essays = await EssayService(EssayRepository(session)).get_student_essays(user_id=user_id, subject=clean_subject)
+        quiz_count, avg_quiz = await QuizRepository(session).get_progress_stats(user_id, subject=clean_subject)
+        essay_count, avg_essay = await EssayRepository(session).get_progress_stats(user_id, subject=clean_subject)
 
     return {
         "status": "success",
         "subject_filter": clean_subject,
-        "quiz_attempts": len(quiz_attempts),
-        "avg_quiz_score": average_percentage([(a.score, a.max_score) for a in quiz_attempts]),
-        "essay_submissions": len(essays),
-        "avg_essay_score": average_percentage([(e.score, e.max_score) for e in essays]),
+        "quiz_attempts": quiz_count,
+        "avg_quiz_score": avg_quiz,
+        "essay_submissions": essay_count,
+        "avg_essay_score": avg_essay,
     }
 
 

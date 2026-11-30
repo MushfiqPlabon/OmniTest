@@ -2,10 +2,10 @@
 
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
-from app.core.constants import DEFAULT_HISTORY_LIMIT
+from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_TURNS
 from app.core.repository import BaseRepository
 from app.modules.chat.models import ChatMessage, ChatSession
 
@@ -19,9 +19,37 @@ class ChatRepository(BaseRepository[ChatSession]):
         """Create and persist a new conversation thread for `user_id`."""
         return await self.create(ChatSession(user_id=user_id, title=title))
 
-    async def get_session(self, session_id: int) -> ChatSession | None:
-        """Load one chat session with all of its messages eagerly loaded."""
-        return await self.get_by_id(session_id, options=(selectinload(ChatSession.messages),))
+    async def get_owned_session(
+        self, session_id: int, user_id: int, *, include_messages: bool = False
+    ) -> ChatSession | None:
+        """Load an owned chat session, skipping messages unless `include_messages=True`."""
+        stmt = select(ChatSession).where(ChatSession.id == session_id, ChatSession.user_id == user_id)
+        if include_messages:
+            stmt = stmt.options(selectinload(ChatSession.messages))
+        res = await self.session.execute(stmt)
+        return res.scalars().first()
+
+    async def get_recent_messages(self, session_id: int, limit: int = MAX_HISTORY_TURNS) -> list[ChatMessage]:
+        """Fetch only the newest `limit` turns in chronological order for prompt context."""
+        stmt = (
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(limit)
+        )
+        res = await self.session.execute(stmt)
+        return list(reversed(res.scalars().all()))
+
+    async def delete_owned_session(self, session_id: int, user_id: int) -> bool:
+        """Delete one owned session in SQL (Postgres cascades child messages) and report success."""
+        stmt = (
+            delete(ChatSession)
+            .where(ChatSession.id == session_id, ChatSession.user_id == user_id)
+            .returning(ChatSession.id)
+        )
+        deleted_id = (await self.session.execute(stmt)).scalar_one_or_none()
+        await self.session.commit()
+        return deleted_id is not None
 
     async def list_user_sessions(
         self,

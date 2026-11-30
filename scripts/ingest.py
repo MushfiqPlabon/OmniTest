@@ -8,7 +8,7 @@ chunks, and reuses `MaterialService.try_ingest_chunks` so repeated runs save API
 import asyncio
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
@@ -34,22 +34,35 @@ def _extract_title(content: str, fallback_stem: str) -> str:
     return lines[0].replace("#", "").strip() if lines else fallback_stem
 
 
+async def _prefetch_existing(session: AsyncSession) -> tuple[dict[str, tuple[int, str]], dict[int, int]]:
+    """Load existing material contents and chunk counts upfront as plain Python dicts."""
+    mat_rows = (await session.execute(select(StudyMaterial.title, StudyMaterial.id, StudyMaterial.content))).all()
+    existing_by_title = {title: (mat_id, text) for title, mat_id, text in mat_rows}
+
+    count_rows = (
+        await session.execute(
+            select(KnowledgeChunk.material_id, func.count(KnowledgeChunk.id)).group_by(KnowledgeChunk.material_id)
+        )
+    ).all()
+    chunk_counts = {mat_id: int(count) for mat_id, count in count_rows}
+    return existing_by_title, chunk_counts
+
+
 async def _update_existing_document(
     session: AsyncSession,
     service: MaterialService,
-    existing: StudyMaterial,
+    mat_id: int,
+    old_content: str,
+    chunk_count: int,
     title: str,
     content: str,
     filename: str,
 ) -> None:
-    """Skip unchanged documents or update text and re-embed changed files."""
-    count_stmt = select(func.count(KnowledgeChunk.id)).where(KnowledgeChunk.material_id == existing.id)
-    chunk_count = (await session.execute(count_stmt)).scalar_one()
-    if existing.content == content and chunk_count > 0:
+    """Skip unchanged documents or update text in SQL and re-embed changed files."""
+    if old_content == content and chunk_count > 0:
         print(f"  [skip] Unchanged '{title}' ({filename}) -> {chunk_count} chunk(s)")
         return
-    mat_id = existing.id
-    existing.content = content
+    await session.execute(update(StudyMaterial).where(StudyMaterial.id == mat_id).values(content=content))
     await session.commit()
     await service.try_ingest_chunks(mat_id, content)
     print(f"  [ok] Updated '{title}' ({filename}) -> Material ID {mat_id}")
@@ -61,7 +74,7 @@ async def _create_new_document(
     file_path: Path,
     title: str,
     content: str,
-) -> None:
+) -> int:
     """Insert a brand-new study material from markdown and embed its chunks."""
     material = StudyMaterial(
         title=title,
@@ -75,6 +88,7 @@ async def _create_new_document(
     mat_id = saved.id
     await service.try_ingest_chunks(mat_id, saved.content)
     print(f"  [ok] Ingested '{title}' ({file_path.name}) -> Material ID {mat_id}")
+    return mat_id
 
 
 async def _upsert_document(
@@ -82,17 +96,23 @@ async def _upsert_document(
     repo: MaterialRepository,
     service: MaterialService,
     file_path: Path,
+    existing_by_title: dict[str, tuple[int, str]],
+    chunk_counts: dict[int, int],
 ) -> None:
     """Insert or update one markdown document and rebuild its chunks only when text changed."""
     content = file_path.read_text(encoding="utf-8").strip()
     if not content:
         return
     title = _extract_title(content, file_path.stem)
-    existing = (await session.execute(select(StudyMaterial).where(StudyMaterial.title == title))).scalars().first()
+    existing = existing_by_title.get(title)
     if existing:
-        await _update_existing_document(session, service, existing, title, content, file_path.name)
+        mat_id, old_content = existing
+        await _update_existing_document(
+            session, service, mat_id, old_content, chunk_counts.get(mat_id, 0), title, content, file_path.name
+        )
     else:
-        await _create_new_document(repo, service, file_path, title, content)
+        new_id = await _create_new_document(repo, service, file_path, title, content)
+        existing_by_title[title] = (new_id, content)
 
 
 async def ingest_documents() -> None:
@@ -105,8 +125,9 @@ async def ingest_documents() -> None:
     async with AsyncSessionLocal() as session:
         repo = MaterialRepository(session)
         service = MaterialService(repo)
+        existing_by_title, chunk_counts = await _prefetch_existing(session)
         for file_path in sorted(DATA_DIR.glob("*.md")):
-            await _upsert_document(session, repo, service, file_path)
+            await _upsert_document(session, repo, service, file_path, existing_by_title, chunk_counts)
     print("Ingestion complete.")
 
 

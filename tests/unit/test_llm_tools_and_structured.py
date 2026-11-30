@@ -9,12 +9,15 @@ from google.genai import types
 from google.genai.errors import APIError as GeminiAPIError
 from starlette.requests import Request
 
-from app.core.exceptions import gemini_exception_handler
-from app.core.utils import average_percentage, calculate_percentage, chunk_text, normalize_vector
+from app.core.exceptions import NotFoundError, gemini_exception_handler
+from app.core.security import verify_password_async
+from app.core.utils import calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
 from app.integrations.llm.chat import _build_contents, _execute_tool_calls
 from app.integrations.llm.structured import strip_markdown_fences
 from app.integrations.llm.tools import GenerateQuizArgs, ToolSpec, build_function_declaration
+from app.modules.chat.schemas import ChatMessageSchema, ChatRequest
+from app.modules.chat.services import ChatService, _dedupe_titles
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult
 from app.modules.essays.services import _clamp_criteria_scores
 
@@ -72,8 +75,6 @@ def test_strip_markdown_fences_and_percentage_helpers():
     assert strip_markdown_fences(fenced) == '{"score": 10}'
     assert calculate_percentage(3, 4) == 75.0
     assert calculate_percentage(1, 0) == 0.0
-    assert average_percentage([(3, 4), (1, 4)]) == 50.0
-    assert average_percentage([]) == 0.0
 
 
 def test_build_contents_signals_missing_rag_context():
@@ -109,13 +110,78 @@ async def test_embedding_service_wraps_chunks_in_content_and_normalizes(monkeypa
     assert calls[1][1].task_type == "RETRIEVAL_QUERY"
 
 
-def test_chunk_text_and_vector_dimension_validation():
+def test_chunk_text_overlap_large_input_and_vector_dimension_validation():
     assert chunk_text("   ") == []
-    chunks = chunk_text("First paragraph. " * 25 + "\n\n" + "Second paragraph. " * 25, chunk_size=200, chunk_overlap=30)
+    chunks = chunk_text("Alpha sentence one. " * 20 + "\n\n" + "Beta sentence two. " * 20, chunk_size=200, chunk_overlap=30)
     assert len(chunks) >= 2
     assert all(len(c) <= 200 for c in chunks)
+    large = ("Paragraph text segment. " * 25 + "\n\n") * 70
+    large_chunks = chunk_text(large, chunk_size=500, chunk_overlap=50)
+    assert len(large_chunks) > 50 and all(len(c) <= 500 for c in large_chunks)
     with pytest.raises(ValueError, match="384-dimensional"):
         normalize_vector([1.0, 2.0])
+
+
+def test_dedupe_titles_preserves_retrieval_order():
+    chunks = [
+        SimpleNamespace(material_title="Guide B"),
+        SimpleNamespace(material_title="Guide A"),
+        SimpleNamespace(material_title=None),
+        SimpleNamespace(material_title="Guide B"),
+        SimpleNamespace(material_title="Guide C"),
+    ]
+    assert _dedupe_titles(chunks) == ["Guide B", "Guide A", "Guide C"]
+
+
+@pytest.mark.asyncio
+async def test_verify_password_async_handles_missing_user_dummy_hash():
+    assert await verify_password_async("any-password", None) is False
+
+
+@pytest.mark.asyncio
+async def test_chat_service_uses_minimal_db_queries():
+    class _FakeChatRepo:
+        def __init__(self):
+            self.calls: list[tuple[Any, ...]] = []
+
+        async def get_owned_session(self, session_id: int, user_id: int, *, include_messages: bool = False):
+            self.calls.append(("get_owned_session", session_id, user_id, include_messages))
+            return SimpleNamespace(
+                id=session_id,
+                user_id=user_id,
+                title="Algebra",
+                created_at="2026-01-01",
+                messages=[SimpleNamespace(role="user", content="full")],
+            )
+
+        async def get_recent_messages(self, session_id: int, limit: int = 20):
+            self.calls.append(("get_recent_messages", session_id, limit))
+            return [SimpleNamespace(role="user", content="db_turn")]
+
+        async def delete_owned_session(self, session_id: int, user_id: int) -> bool:
+            self.calls.append(("delete_owned_session", session_id, user_id))
+            return session_id == 1
+
+    repo = _FakeChatRepo()
+    svc = ChatService(repo, SimpleNamespace())
+
+    await svc.delete_session(1, 7)
+    assert repo.calls == [("delete_owned_session", 1, 7)]
+    with pytest.raises(NotFoundError):
+        await svc.delete_session(999, 7)
+
+    await svc.get_session(2, 7)
+    assert repo.calls[-1] == ("get_owned_session", 2, 7, True)
+
+    sid_exp, hist_exp = await svc._resolve_session_and_history(
+        7, ChatRequest(message="Hi", session_id=2, history=[ChatMessageSchema(role="user", content="client_turn")])
+    )
+    assert (sid_exp, hist_exp) == (2, [{"role": "user", "content": "client_turn"}])
+    assert repo.calls[-1] == ("get_owned_session", 2, 7, False)
+
+    sid_db, hist_db = await svc._resolve_session_and_history(7, ChatRequest(message="Hi", session_id=2, history=[]))
+    assert (sid_db, hist_db) == (2, [{"role": "user", "content": "db_turn"}])
+    assert repo.calls[-2:] == [("get_owned_session", 2, 7, False), ("get_recent_messages", 2, 20)]
 
 
 def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():

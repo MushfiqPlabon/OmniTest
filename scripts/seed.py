@@ -59,48 +59,45 @@ async def _seed_roles_and_users(session: AsyncSession) -> int | None:
 
 
 async def _seed_materials(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str]]:
-    """Insert missing starter study guides and return `(id, content)` pairs for embedding."""
-    to_embed: list[tuple[int, str]] = []
+    """Insert missing starter study guides in one batch and return `(id, content)` pairs."""
+    titles = [item["title"] for item in MATERIALS_DATA]
+    existing_titles = set(
+        (await session.execute(select(StudyMaterial.title).where(StudyMaterial.title.in_(titles)))).scalars().all()
+    )
+    added: list[StudyMaterial] = []
     for item in MATERIALS_DATA:
-        existing = (
-            (await session.execute(select(StudyMaterial).where(StudyMaterial.title == item["title"]))).scalars().first()
-        )
-        if existing:
-            continue
-        mat = StudyMaterial(**item, created_by=admin_id)
-        session.add(mat)
+        if item["title"] not in existing_titles:
+            mat = StudyMaterial(**item, created_by=admin_id)
+            session.add(mat)
+            added.append(mat)
+    if added:
         await session.flush()
-        to_embed.append((mat.id, mat.content))
-    print(f"  [ok] Seeded {len(to_embed)} new study material(s) ({len(MATERIALS_DATA)} total checked)")
-    return to_embed
+    print(f"  [ok] Seeded {len(added)} new study material(s) ({len(MATERIALS_DATA)} total checked)")
+    return [(mat.id, mat.content) for mat in added]
 
 
 async def _seed_quizzes(session: AsyncSession, admin_id: int | None) -> None:
-    """Insert missing starter practice quizzes."""
+    """Insert missing starter practice quizzes in one batch."""
     candidates = build_seed_quizzes(admin_id)
-    inserted = 0
-    for quiz in candidates:
-        existing = (await session.execute(select(Quiz).where(Quiz.title == quiz.title))).scalars().first()
-        if not existing:
-            session.add(quiz)
-            inserted += 1
-    print(f"  [ok] Seeded {inserted} new quiz(zes) ({len(candidates)} total checked)")
+    titles = [quiz.title for quiz in candidates]
+    existing_titles = set((await session.execute(select(Quiz.title).where(Quiz.title.in_(titles)))).scalars().all())
+    to_add = [quiz for quiz in candidates if quiz.title not in existing_titles]
+    session.add_all(to_add)
+    print(f"  [ok] Seeded {len(to_add)} new quiz(zes) ({len(candidates)} total checked)")
 
 
 async def _seed_essay_prompts(session: AsyncSession, admin_id: int | None) -> None:
-    """Insert missing starter essay prompts."""
+    """Insert missing starter essay prompts in one batch."""
     candidates = build_seed_prompts(admin_id)
-    inserted = 0
-    for prompt in candidates:
-        existing = (
-            (await session.execute(select(EssayPrompt).where(EssayPrompt.prompt_text == prompt.prompt_text)))
-            .scalars()
-            .first()
-        )
-        if not existing:
-            session.add(prompt)
-            inserted += 1
-    print(f"  [ok] Seeded {inserted} new essay prompt(s) ({len(candidates)} total checked)")
+    texts = [prompt.prompt_text for prompt in candidates]
+    existing_texts = set(
+        (await session.execute(select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_(texts))))
+        .scalars()
+        .all()
+    )
+    to_add = [prompt for prompt in candidates if prompt.prompt_text not in existing_texts]
+    session.add_all(to_add)
+    print(f"  [ok] Seeded {len(to_add)} new essay prompt(s) ({len(candidates)} total checked)")
 
 
 async def seed() -> None:
