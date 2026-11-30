@@ -118,8 +118,9 @@ class MaterialService:
     async def reingest_material(self, material_id: int) -> IngestResponse:
         """Regenerate chunk vectors for an existing material from its saved content."""
         material = await self.repo.get_or_404(material_id, "Study material")
-        chunks_created = await self.ingest_material_chunks(material.id, material.content)
-        return IngestResponse(material_id=material.id, chunks_created=chunks_created)
+        mat_id, mat_content = material.id, material.content
+        chunks_created = await self.ingest_material_chunks(mat_id, mat_content)
+        return IngestResponse(material_id=mat_id, chunks_created=chunks_created)
 
     async def search_chunks(
         self,
