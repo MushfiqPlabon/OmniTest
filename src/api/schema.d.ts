@@ -414,7 +414,11 @@ export interface paths {
         get: operations["get_chat_session_api_v1_chat_sessions__session_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Chat Session
+         * @description Delete a single chat session and its messages (owner-only).
+         */
+        delete: operations["delete_chat_session_api_v1_chat_sessions__session_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -440,20 +444,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/health": {
+    "/mcp": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Health Check
-         * @description Return service readiness at `/health` for container health probes.
-         */
-        get: operations["health_check_health_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Model Context Protocol (Streamable HTTP)
+         * @description Authenticated FastMCP Streamable HTTP endpoint (also accepts GET/DELETE for session streams). Exposes tools (`search_study_materials`, `generate_practice_quiz`), resource (`study-material://{material_id}`), and prompt (`ged_sat_tutor_prompt`).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    /**
+                     * @example {
+                     *       "jsonrpc": "2.0",
+                     *       "id": 1,
+                     *       "method": "initialize",
+                     *       "params": {
+                     *         "protocolVersion": "2024-11-05",
+                     *         "capabilities": {},
+                     *         "clientInfo": {
+                     *           "name": "swagger",
+                     *           "version": "1.0"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": Record<string, never>;
+                };
+            };
+            responses: {
+                /** @description MCP JSON-RPC response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Missing, invalid, expired, or inactive Bearer JWT */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -567,7 +614,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "user" | "assistant" | "system";
+            role: "user" | "assistant";
             /** Content */
             content: string;
         };
@@ -668,7 +715,7 @@ export interface components {
         };
         /**
          * HealthResponse
-         * @description Payload returned by `/health` and `/api/v1/health` readiness checks.
+         * @description Payload returned by `/api/v1/health` readiness checks.
          */
         HealthResponse: {
             /**
@@ -948,7 +995,7 @@ export interface components {
              */
             difficulty: "easy" | "medium" | "hard";
             /** Questions */
-            questions?: components["schemas"]["QuestionCreate"][];
+            questions: components["schemas"]["QuestionCreate"][];
         };
         /**
          * QuizResponse
@@ -1301,12 +1348,12 @@ export interface operations {
     list_materials_api_v1_materials_get: {
         parameters: {
             query?: {
-                page?: number;
-                size?: number;
                 subject?: string | null;
                 topic?: string | null;
                 difficulty?: string | null;
                 search?: string | null;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;
@@ -1529,12 +1576,12 @@ export interface operations {
     list_quizzes_api_v1_quizzes_get: {
         parameters: {
             query?: {
-                page?: number;
-                size?: number;
                 subject?: string | null;
                 topic?: string | null;
                 difficulty?: string | null;
                 search?: string | null;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;
@@ -1794,12 +1841,12 @@ export interface operations {
     list_prompts_api_v1_essays_prompts_get: {
         parameters: {
             query?: {
-                page?: number;
-                size?: number;
                 subject?: string | null;
                 topic?: string | null;
                 difficulty?: string | null;
                 search?: string | null;
+                page?: number;
+                size?: number;
             };
             header?: never;
             path?: never;
@@ -2118,27 +2165,36 @@ export interface operations {
             };
         };
     };
-    v1_health_check_api_v1_health_get: {
+    delete_chat_session_api_v1_chat_sessions__session_id__delete: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                session_id: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            200: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HealthResponse"];
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
     };
-    health_check_health_get: {
+    v1_health_check_api_v1_health_get: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,8 +1,8 @@
-import { Plus, Send } from "@lucide/solid";
-import { createMemo, createSignal, Errored, For, Loading, refresh } from "solid-js";
+import { Send } from "@lucide/solid";
+import { createMemo, createSignal, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ChatMessageList, type DisplayMsg } from "@/components/chat/ChatMessageList";
-import { ErrorBanner } from "@/components/States";
+import { ChatSessionSidebar } from "@/components/chat/ChatSessionSidebar";
 import { useToast } from "@/state/toast";
 
 export function ChatPage() {
@@ -13,6 +13,11 @@ export function ChatPage() {
   const [sending, setSending] = createSignal(false);
 
   const sessions = createMemo(async () => unwrap(api.GET("/api/v1/chat/sessions")));
+
+  const resetThread = () => {
+    setSessionId(null);
+    setMessages([]);
+  };
 
   const openSession = async (id: number) => {
     try {
@@ -27,7 +32,20 @@ export function ChatPage() {
         })),
       );
     } catch (err) {
+      resetThread();
+      void refresh(sessions);
       toast.push(err instanceof Error ? err.message : "Failed to load conversation", "error");
+    }
+  };
+
+  const deleteSession = async (id: number) => {
+    try {
+      await unwrap(api.DELETE("/api/v1/chat/sessions/{session_id}", { params: { path: { session_id: id } } }));
+      if (sessionId() === id) resetThread();
+      void refresh(sessions);
+      toast.push("Conversation deleted", "info");
+    } catch (err) {
+      toast.push(err instanceof Error ? err.message : "Failed to delete conversation", "error");
     }
   };
 
@@ -50,6 +68,7 @@ export function ChatPage() {
       ]);
       void refresh(sessions);
     } catch (err) {
+      void refresh(sessions);
       toast.push(err instanceof Error ? err.message : "Tutor request failed", "error");
     } finally {
       setSending(false);
@@ -58,43 +77,13 @@ export function ChatPage() {
 
   return (
     <div class="grid gap-5 lg:grid-cols-[17rem_1fr]">
-      <aside class="reading-surface flex h-fit flex-col gap-3 rounded-2xl p-4 lg:max-h-[75dvh]">
-        <div class="flex items-center justify-between">
-          <h2 class="text-sm font-semibold text-ink">Saved Sessions</h2>
-          <button
-            type="button"
-            class="glass-btn inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-medium text-brand-ink"
-            onClick={() => {
-              setSessionId(null);
-              setMessages([]);
-            }}
-          >
-            <Plus class="h-3.5 w-3.5" />
-            New
-          </button>
-        </div>
-
-        <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
-          <Loading fallback={<p class="text-xs text-muted">Loading threads...</p>}>
-            <div class="flex flex-col gap-1 overflow-y-auto">
-              <For each={sessions()} fallback={<p class="text-xs text-muted">No saved sessions yet.</p>}>
-                {(s) => (
-                  <button
-                    type="button"
-                    class={[
-                      "truncate rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors",
-                      sessionId() === s.id ? "bg-brand text-brand-ink" : "text-ink hover:bg-canvas",
-                    ]}
-                    onClick={() => openSession(s.id)}
-                  >
-                    {s.title}
-                  </button>
-                )}
-              </For>
-            </div>
-          </Loading>
-        </Errored>
-      </aside>
+      <ChatSessionSidebar
+        sessions={sessions}
+        activeId={sessionId()}
+        onNew={resetThread}
+        onSelect={openSession}
+        onDelete={deleteSession}
+      />
 
       <section class="glass-surface flex min-h-[72dvh] flex-col rounded-3xl p-4 sm:p-5">
         <div class="mb-3 flex items-center justify-between border-b border-edge pb-3">
