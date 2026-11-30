@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.modules.quizzes.grading import grade_quiz_attempt, normalize_mcq_answer
 from app.modules.quizzes.models import Question, Quiz
-from app.modules.quizzes.schemas import AttemptCreate, QuestionResponse
+from app.modules.quizzes.schemas import AttemptCreate, QuestionResponse, QuizCreate
 
 
 def _sample_quiz() -> Quiz:
@@ -38,22 +38,36 @@ def test_question_response_hides_correct_answer_and_explanation():
     assert "explanation" not in fields
 
 
-def test_attempt_create_rejects_non_numeric_question_keys():
+def test_attempt_create_and_quiz_create_validation():
     with pytest.raises(ValidationError, match="integer string"):
         AttemptCreate(answers={"abc": "A"})
+    with pytest.raises(ValidationError, match="Duplicate"):
+        AttemptCreate(answers={"1": "A", " 1 ": "B"})
+    with pytest.raises(ValidationError):
+        QuizCreate(title="Empty Quiz", subject="math", topic="algebra", questions=[])
 
 
 def test_duplicate_question_keys_cannot_inflate_score():
     quiz = _sample_quiz()
-    score, max_score, pct, _, details = grade_quiz_attempt(quiz, {"1": "B", "01": "B", " 1 ": "B"})
+    score, max_score, pct, fb, details = grade_quiz_attempt(quiz, {"1": "B", "01": "B", " 1 ": "B"})
     assert score == 1
     assert max_score == 2
     assert pct == 50.0
+    assert "Review missed" in fb
     # Unanswered question 2 still appears in details
     assert len(details) == 2
     assert details[1].question_id == 2
     assert details[1].student_answer == ""
     assert details[1].is_correct is False
+
+
+def test_short_answer_whitespace_punctuation_and_full_score_feedback():
+    quiz = _sample_quiz()
+    score, max_score, pct, fb, _ = grade_quiz_attempt(quiz, {"1": "B", "2": "  paris. "})
+    assert score == 2
+    assert max_score == 2
+    assert pct == 100.0
+    assert "Excellent" in fb
 
 
 def test_mcq_number_normalization():

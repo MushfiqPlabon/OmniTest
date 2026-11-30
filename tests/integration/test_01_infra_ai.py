@@ -28,8 +28,8 @@ async def test_01_database_connection_and_pgvector():
 
 @pytest.mark.asyncio
 async def test_02_health_endpoint():
-    """GET /health -> 200 with correct service name."""
-    r = await api("get", "/health")
+    """GET /api/v1/health -> 200 with correct service name."""
+    r = await api("get", "/api/v1/health")
     assert r.status_code == 200
     assert r.json()["status"] == "healthy"
     assert r.json()["service"] == "omnitest"

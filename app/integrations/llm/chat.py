@@ -15,8 +15,7 @@ from pydantic import ValidationError as PydanticValidationError
 from app.core.config import settings
 from app.core.constants import MAX_CHAT_OUTPUT_TOKENS, MAX_HISTORY_TURNS
 from app.integrations.llm.client import get_gemini_client
-from app.integrations.llm.tools import ToolSpec, build_function_declaration
-from app.modules.chat.schemas import ToolCallRecord
+from app.integrations.llm.tools import ToolCallRecord, ToolSpec, build_function_declaration
 
 logger = logging.getLogger("omnitest.gemini")
 

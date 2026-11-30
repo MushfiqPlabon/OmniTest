@@ -9,9 +9,10 @@ import logging
 
 from fastapi import UploadFile
 from fastapi_pagination import Page, Params
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from app.core.constants import CHUNK_OVERLAP, CHUNK_SIZE
+from app.core.database import release_transaction
+from app.core.utils import chunk_text
 from app.filters import StudyMaterialFilter
 from app.integrations.embedding import embedding_service
 from app.modules.materials.models import StudyMaterial
@@ -47,7 +48,7 @@ class MaterialService:
         )
         saved = await self.repo.create(material)
         response = MaterialResponse.model_validate(saved)
-        await self._try_ingest_chunks(response.id, response.content)
+        await self.try_ingest_chunks(response.id, response.content)
         return response
 
     async def upload_material(
@@ -85,7 +86,7 @@ class MaterialService:
         response = MaterialResponse.model_validate(updated)
 
         if "content" in update_dict:
-            await self._try_ingest_chunks(response.id, response.content)
+            await self.try_ingest_chunks(response.id, response.content)
         return response
 
     async def delete_material(self, material_id: int) -> None:
@@ -93,8 +94,8 @@ class MaterialService:
         material = await self.repo.get_or_404(material_id, "Study material")
         await self.repo.delete(material)
 
-    async def _try_ingest_chunks(self, material_id: int, content: str) -> None:
-        """Best-effort chunk ingestion so transient API errors do not abort saves."""
+    async def try_ingest_chunks(self, material_id: int, content: str) -> None:
+        """Best-effort chunk ingestion so transient API errors do not abort saves or boot."""
         try:
             await self.ingest_material_chunks(material_id, content)
         except Exception as exc:
@@ -102,25 +103,24 @@ class MaterialService:
 
     async def ingest_material_chunks(self, material_id: int, content: str) -> int:
         """Split material text into overlapping chunks, embed them, and replace stored vectors."""
-        splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
-        raw_chunks = splitter.split_text(content)
+        raw_chunks = chunk_text(content, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
         if not raw_chunks:
             return 0
+        await release_transaction(self.repo.session)
         vectors = await embedding_service.embed_texts(raw_chunks)
         if len(vectors) != len(raw_chunks):
             raise ValueError("Embedding count did not match chunk count")
 
-        chunk_tuples: list[tuple[str, int, list[float]]] = []
-        for idx, chunk_text in enumerate(raw_chunks):
-            chunk_tuples.append((chunk_text, idx, vectors[idx]))
+        chunk_tuples = [(text, idx, vectors[idx]) for idx, text in enumerate(raw_chunks)]
         await self.repo.replace_chunks(material_id, chunk_tuples)
         return len(chunk_tuples)
 
     async def reingest_material(self, material_id: int) -> IngestResponse:
         """Regenerate chunk vectors for an existing material from its saved content."""
         material = await self.repo.get_or_404(material_id, "Study material")
-        chunks_created = await self.ingest_material_chunks(material.id, material.content)
-        return IngestResponse(material_id=material.id, chunks_created=chunks_created)
+        mat_id, mat_content = material.id, material.content
+        chunks_created = await self.ingest_material_chunks(mat_id, mat_content)
+        return IngestResponse(material_id=mat_id, chunks_created=chunks_created)
 
     async def search_chunks(
         self,
@@ -129,6 +129,7 @@ class MaterialService:
         min_similarity: float = 0.0,
     ) -> list[KnowledgeChunkResponse]:
         """Embed a query, run pgvector cosine similarity search, and return matching chunks."""
+        await release_transaction(self.repo.session)
         query_vec = await embedding_service.embed_query(query)
         rows = await self.repo.search_similar_chunks(query_vec, limit=limit)
         results: list[KnowledgeChunkResponse] = []

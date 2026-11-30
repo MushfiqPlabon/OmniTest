@@ -9,7 +9,7 @@
   <img src="https://img.shields.io/badge/License-AGPL--3.0-blue.svg" height="20" style="height:20px; width:auto; max-width:120px; display:inline-block; vertical-align:middle;" alt="License: AGPL-3.0" />
 </p>
 
-[Live Web App](https://omnitest-1.onrender.com) · [Live API Docs (Swagger)](https://omnitest-6fed.onrender.com/docs) · [Demo Video](https://drive.google.com/file/d/YOUR_VIDEO_ID/view?usp=sharing) · [GitHub Repository](https://github.com/MushfiqPlabon/OmniTest)
+[Live Web App](https://omnitest-1.onrender.com) · [Live API Docs (Swagger)](https://omnitest-6fed.onrender.com/docs) · [Demo Video](https://drive.google.com/file/d/16HCRvXiK0zsH3xY6Nbs_EWTy2Pl5VW84/view?usp=drivesdk) · [GitHub Repository](https://github.com/MushfiqPlabon/OmniTest/tree/phi-assign)
 
 ---
 
@@ -20,7 +20,7 @@ OmniTest is an exam-preparation API and AI tutoring agent built for **GED and Di
 ### Key Capabilities
 - **Curriculum-Grounded RAG (`pgvector`)**: Splits study guides into `500`-character chunks (`50`-character overlap), embeds them into `384`-dimensional vectors (`gemini-embedding-2`), and queries an HNSW cosine index in PostgreSQL. Explicitly informs users when no matching chunks pass the similarity threshold (`0.70`).
 - **Schema-Validated Tool Calling**: Gemini routes requests through Pydantic-validated `ToolSpec` tools (`generate_practice_quiz`, `get_student_progress`, `search_study_materials`) executed inside isolated `AsyncSessionLocal()` database sessions with `user_id` bound in closures.
-- **Rubric-Based Essay Grading**: Evaluates student essays against structured 12-point JSON rubrics with prompt-injection delimiting and per-criterion score clamping.
+- **Rubric-Based Essay Grading**: Evaluates student essays against configurable JSON rubrics (seeded with a 12-point default) with prompt-injection delimiting and per-criterion score clamping.
 - **Authenticated FastMCP Server**: Exposes 2 tools, 1 resource (`study-material://{material_id}`), and 1 prompt (`ged_sat_tutor_prompt`) over Bearer-guarded HTTP (`/mcp`) and local stdio (`python -m app.mcp.server`).
 - **Role-Based Authentication**: Argon2id password hashing (`pwdlib[argon2]`), constant-time verification when accounts do not exist, uniform `401` login responses, `HS256` JWTs (`60`-minute default expiry), and DB-backed `student` vs. `admin` role checks.
 
@@ -31,7 +31,7 @@ OmniTest is an exam-preparation API and AI tutoring agent built for **GED and Di
 ```mermaid
 flowchart TD
     subgraph Clients["Clients"]
-        UI["Web Frontend (frontend branch)"]
+        UI["Web Frontend (SolidJS SPA)"]
         MCPClient["MCP Client (IDE / CLI Agent)"]
     end
 
@@ -46,7 +46,7 @@ flowchart TD
     end
 
     subgraph Integrations["AI Integrations (app/integrations/)"]
-        LLM["Gemini Chat, Tools & Structured JSON (gemini-3.1-flash-lite)"]
+        LLM["Gemini Chat, Tools & Structured JSON (gemini-3.5-flash-lite)"]
         EMBED["Gemini Embeddings (gemini-embedding-2, 384d)"]
     end
 
@@ -73,7 +73,7 @@ sequenceDiagram
     participant DB as PostgreSQL (pgvector)
     participant LLM as Gemini API
 
-    rect rgb(240, 248, 255)
+    rect rgba(59, 130, 246, 0.12)
     note over User,LLM: Flow 1: Auth & CRUD (JWT + RBAC)
     User->>API: POST /auth/login or POST /materials (Bearer JWT)
     API->>DB: Verify Argon2id hash / check admin role
@@ -81,7 +81,7 @@ sequenceDiagram
     API-->>User: 200 OK / 201 Created
     end
 
-    rect rgb(255, 250, 240)
+    rect rgba(245, 158, 11, 0.12)
     note over User,LLM: Flow 2: RAG Search + Schema-Validated Tool Calling
     User->>API: POST /chat
     API->>DB: pgvector cosine search (<=>) on knowledge_chunks
@@ -110,12 +110,9 @@ app/
 └── modules/            # auth, materials, quizzes, essays, chat (controllers/services/repos/schemas/models/deps)
 alembic/                # Async Alembic schema migration (0001_initial_schema.py with 11 tables + HNSW index)
 scripts/                # Idempotent seeding (seed.py + scripts/data/) and markdown ingestion (ingest.py)
-tests/
-├── unit/               # 21 offline unit tests (filters, security, grading, tool isolation, embeddings, errors, MCP auth)
-└── integration/        # 36 live PostgreSQL + pgvector + Gemini integration tests across 6 modules
 ```
 
-All `58` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
+All `59` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
 
 ---
 
@@ -128,7 +125,7 @@ All `58` non-`__init__.py` source files across `app/` and `scripts/` are kept co
 
 ### 1. Environment Setup
 ```bash
-git clone https://github.com/MushfiqPlabon/OmniTest.git
+git clone -b backend https://github.com/MushfiqPlabon/OmniTest.git
 cd OmniTest
 cp .env.example .env
 ```
@@ -136,7 +133,7 @@ cp .env.example .env
 Update `.env` with your Gemini API key and a 32+ character `SECRET_KEY`:
 ```ini
 GEMINI_API_KEY=your-gemini-api-key-here
-GEMINI_MODEL=gemini-3.1-flash-lite
+GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_API_VERSION=v1
 GEMINI_EMBEDDING_MODEL=gemini-embedding-2
 SECRET_KEY=change-this-to-a-super-secret-random-key-at-least-32-chars
@@ -168,7 +165,7 @@ uv run uvicorn app.main:app --reload
 
 ## API & MCP Reference
 
-Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`29` `/api/v1` operations across `20` versioned endpoints plus `/health`, `40` schemas).
+Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`34` `/api/v1` operations across `24` versioned paths plus `/mcp`, `41` schemas).
 
 ### Authentication
 ```bash
@@ -213,36 +210,42 @@ curl -X POST "http://localhost:8000/api/v1/chat" \
     "history": []
   }'
 
-# Fetch current user's quiz attempt history
+# Fetch current user's quiz attempt history & delete an owned chat session
 curl -X GET "http://localhost:8000/api/v1/quizzes/attempts/my" \
+  -H "Authorization: Bearer <TOKEN>"
+
+curl -X DELETE "http://localhost:8000/api/v1/chat/sessions/1" \
   -H "Authorization: Bearer <TOKEN>"
 ```
 
 ### MCP Server (HTTP `/mcp` & stdio)
-```bash
-# Unauthenticated requests to /mcp return 401
-curl -i -X POST "http://localhost:8000/mcp" \
-  -H "Content-Type: application/json" \
-  -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize"}'
 
-# Authenticated MCP initialize handshake over HTTP
-curl -X POST "http://localhost:8000/mcp" \
-  -H "Authorization: Bearer <TOKEN>" \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json, text/event-stream" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize",
-    "params": {
-      "protocolVersion": "2024-11-05",
-      "capabilities": {},
-      "clientInfo": {"name": "cli", "version": "1.0"}
+Exposes 2 tools (`search_study_materials`, `generate_practice_quiz`), 1 resource (`study-material://{material_id}`), and 1 prompt (`ged_sat_tutor_prompt`) delegating directly to the same domain services.
+
+- **Remote HTTP (`/mcp`, Bearer JWT required — unauthenticated callers receive `401`):**
+```json
+{
+  "mcpServers": {
+    "omnitest": {
+      "url": "https://omnitest-6fed.onrender.com/mcp",
+      "headers": {
+        "Authorization": "Bearer <TOKEN>"
+      }
     }
-  }'
+  }
+}
+```
 
-# Local stdio transport
-uv run python -m app.mcp.server
+- **Local stdio (IDE / AI Agent CLI):**
+```json
+{
+  "mcpServers": {
+    "omnitest": {
+      "command": "uv",
+      "args": ["run", "python", "-m", "app.mcp.server"]
+    }
+  }
+}
 ```
 
 ---
@@ -268,7 +271,6 @@ uv run pytest tests/integration -v
 # Lint, format, and type check
 uvx ruff check .
 uvx ruff format --check .
-uvx mypy --explicit-package-bases --python-executable .venv/bin/python --ignore-missing-imports app scripts
 ```
 
 ---

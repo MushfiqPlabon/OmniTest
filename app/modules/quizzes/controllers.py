@@ -2,11 +2,11 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page, Params
 
-from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
+from app.core.schemas import HistoryParams
 from app.filters import QuizFilter
 from app.modules.auth.dependencies import get_current_user, require_admin
 from app.modules.auth.models import User
@@ -47,16 +47,27 @@ async def list_quizzes(
     return await service.list_quizzes(filters=filters, params=params)
 
 
-# `/attempts/my` stays above `/{quiz_id}` so `"attempts"` is never matched as an integer ID.
+# `/attempts` and `/attempts/my` stay above `/{quiz_id}` so `"attempts"` never parses as an ID.
+@router.get("/attempts", response_model=list[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
+async def list_all_quiz_attempts(
+    _: Annotated[User, Depends(require_admin)],
+    service: Annotated[QuizService, Depends(get_quiz_service)],
+    paging: Annotated[HistoryParams, Depends()],
+    user_id: int | None = None,
+    subject: str | None = None,
+) -> list[UserAttemptSummaryResponse]:
+    """Return quiz attempts across all students, optionally filtered by user or subject (admin only)."""
+    return await service.get_attempts(user_id=user_id, subject=subject, limit=paging.limit, offset=paging.offset)
+
+
 @router.get("/attempts/my", response_model=list[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
 async def list_my_quiz_attempts(
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
-    limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    paging: Annotated[HistoryParams, Depends()],
 ) -> list[UserAttemptSummaryResponse]:
     """Return past quiz attempts for the currently logged-in student."""
-    return await service.get_attempts(user_id=current_user.id, limit=limit, offset=offset)
+    return await service.get_attempts(user_id=current_user.id, limit=paging.limit, offset=paging.offset)
 
 
 @router.get("/{quiz_id}", response_model=QuizWithQuestionsResponse, status_code=status.HTTP_200_OK)
@@ -106,8 +117,7 @@ async def get_quiz_attempts(
     quiz_id: int,
     current_user: Annotated[User, Depends(get_current_user)],
     service: Annotated[QuizService, Depends(get_quiz_service)],
-    limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    paging: Annotated[HistoryParams, Depends()],
 ) -> list[AttemptSummaryResponse]:
     """List attempts for one quiz: admins see all students; students see only their own."""
-    return await service.get_attempts_for_quiz(quiz_id, current_user, limit=limit, offset=offset)
+    return await service.get_attempts_for_quiz(quiz_id, current_user, limit=paging.limit, offset=paging.offset)

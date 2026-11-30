@@ -1,16 +1,11 @@
 """Idempotent database seed script safe to re-run on every container boot.
 
 Ensures `student` and `admin` roles exist, optionally creates demo accounts
-when `ENABLE_DEMO_ACCOUNTS=true`, and inserts starter study guides, quizzes,
-and essay prompts without duplicating existing rows.
+when `ENABLE_DEMO_ACCOUNTS=true`, commits starter guides, quizzes, and essay
+prompts in one transaction, then runs best-effort vector chunk embedding.
 """
 
 import asyncio
-import sys
-from pathlib import Path
-
-if not __package__:
-    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,8 +24,7 @@ from scripts.data import MATERIALS_DATA, build_seed_prompts, build_seed_quizzes
 
 async def _ensure_user(session: AsyncSession, email: str, password: str, full_name: str, role_id: int) -> User:
     """Create a seed account only if the email is missing."""
-    res = await session.execute(select(User).where(User.email == email))
-    user = res.scalars().first()
+    user = (await session.execute(select(User).where(User.email == email))).scalars().first()
     if user:
         return user
     user = User(email=email, password_hash=hash_password(password), full_name=full_name, role_id=role_id)
@@ -40,8 +34,7 @@ async def _ensure_user(session: AsyncSession, email: str, password: str, full_na
 
 async def _seed_roles_and_users(session: AsyncSession) -> int | None:
     """Ensure `student` and `admin` roles exist and optionally seed demo accounts."""
-    role_rows = (await session.execute(select(Role))).scalars().all()
-    existing_roles = {role.name: role for role in role_rows}
+    existing_roles = {role.name: role for role in (await session.execute(select(Role))).scalars().all()}
     for r_name in ("student", "admin"):
         if r_name not in existing_roles:
             role = Role(name=r_name, description=f"{r_name.capitalize()} account role")
@@ -65,65 +58,61 @@ async def _seed_roles_and_users(session: AsyncSession) -> int | None:
     return admin_user.id
 
 
-async def _seed_materials(session: AsyncSession, admin_id: int | None) -> None:
-    """Insert missing starter study guides and embed their chunks when Gemini is reachable."""
-    material_service = MaterialService(MaterialRepository(session))
-    inserted = 0
+async def _seed_materials(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str]]:
+    """Insert missing starter study guides in one batch and return `(id, content)` pairs."""
+    titles = [item["title"] for item in MATERIALS_DATA]
+    existing_titles = set(
+        (await session.execute(select(StudyMaterial.title).where(StudyMaterial.title.in_(titles)))).scalars().all()
+    )
+    added: list[StudyMaterial] = []
     for item in MATERIALS_DATA:
-        existing = (
-            (await session.execute(select(StudyMaterial).where(StudyMaterial.title == item["title"]))).scalars().first()
-        )
-        if existing:
-            continue
-        mat = StudyMaterial(**item, created_by=admin_id)
-        session.add(mat)
+        if item["title"] not in existing_titles:
+            mat = StudyMaterial(**item, created_by=admin_id)
+            session.add(mat)
+            added.append(mat)
+    if added:
         await session.flush()
-        inserted += 1
-        try:
-            await material_service.ingest_material_chunks(mat.id, mat.content)
-        except Exception as exc:
-            print(f"  [warn] Skipping embedding for seeded material '{mat.title}': {exc}")
-    print(f"  [ok] Seeded {inserted} new study material(s) ({len(MATERIALS_DATA)} total checked)")
+    print(f"  [ok] Seeded {len(added)} new study material(s) ({len(MATERIALS_DATA)} total checked)")
+    return [(mat.id, mat.content) for mat in added]
 
 
 async def _seed_quizzes(session: AsyncSession, admin_id: int | None) -> None:
-    """Insert missing starter practice quizzes."""
+    """Insert missing starter practice quizzes in one batch."""
     candidates = build_seed_quizzes(admin_id)
-    inserted = 0
-    for quiz in candidates:
-        existing = (await session.execute(select(Quiz).where(Quiz.title == quiz.title))).scalars().first()
-        if not existing:
-            session.add(quiz)
-            inserted += 1
-    await session.flush()
-    print(f"  [ok] Seeded {inserted} new quiz(zes) ({len(candidates)} total checked)")
+    titles = [quiz.title for quiz in candidates]
+    existing_titles = set((await session.execute(select(Quiz.title).where(Quiz.title.in_(titles)))).scalars().all())
+    to_add = [quiz for quiz in candidates if quiz.title not in existing_titles]
+    session.add_all(to_add)
+    print(f"  [ok] Seeded {len(to_add)} new quiz(zes) ({len(candidates)} total checked)")
 
 
 async def _seed_essay_prompts(session: AsyncSession, admin_id: int | None) -> None:
-    """Insert missing starter essay prompts and commit the seeding transaction."""
+    """Insert missing starter essay prompts in one batch."""
     candidates = build_seed_prompts(admin_id)
-    inserted = 0
-    for prompt in candidates:
-        existing = (
-            (await session.execute(select(EssayPrompt).where(EssayPrompt.prompt_text == prompt.prompt_text)))
-            .scalars()
-            .first()
-        )
-        if not existing:
-            session.add(prompt)
-            inserted += 1
-    await session.commit()
-    print(f"  [ok] Seeded {inserted} new essay prompt(s) ({len(candidates)} total checked)")
+    texts = [prompt.prompt_text for prompt in candidates]
+    existing_texts = set(
+        (await session.execute(select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_(texts))))
+        .scalars()
+        .all()
+    )
+    to_add = [prompt for prompt in candidates if prompt.prompt_text not in existing_texts]
+    session.add_all(to_add)
+    print(f"  [ok] Seeded {len(to_add)} new essay prompt(s) ({len(candidates)} total checked)")
 
 
 async def seed() -> None:
-    """Run all idempotent database seed steps inside one async session."""
+    """Commit starter relational data atomically, then embed newly added study materials."""
     print("Starting OmniTest database seeding...")
     async with AsyncSessionLocal() as session:
         admin_id = await _seed_roles_and_users(session)
-        await _seed_materials(session, admin_id)
+        to_embed = await _seed_materials(session, admin_id)
         await _seed_quizzes(session, admin_id)
         await _seed_essay_prompts(session, admin_id)
+        await session.commit()
+
+        material_service = MaterialService(MaterialRepository(session))
+        for material_id, content in to_embed:
+            await material_service.try_ingest_chunks(material_id, content)
     print("OmniTest database seeding completed successfully.")
 
 

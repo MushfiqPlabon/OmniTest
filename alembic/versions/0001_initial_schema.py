@@ -109,7 +109,6 @@ def upgrade() -> None:
         sa.Column("score", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("max_score", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("answers", sa.JSON(), nullable=False),
-        sa.Column("started_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_quiz_attempts_quiz_id", "quiz_attempts", ["quiz_id"])

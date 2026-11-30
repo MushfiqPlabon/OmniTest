@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.core.exceptions import ForbiddenError, UnauthorizedError
-from app.core.security import decode_access_token
+from app.core.security import extract_user_id_from_token
 from app.modules.auth.models import User
 from app.modules.auth.repositories import AuthRepository
 from app.modules.auth.services import AuthService
@@ -38,14 +38,7 @@ def _extract_user_id(credentials: HTTPAuthorizationCredentials | None) -> int:
     """Decode Bearer JWT and parse its numeric `sub` user ID."""
     if not credentials:
         raise UnauthorizedError("Authentication token is required")
-    payload = decode_access_token(credentials.credentials)
-    user_id_str = payload.get("sub")
-    if not user_id_str:
-        raise UnauthorizedError("Invalid token payload")
-    try:
-        return int(user_id_str)
-    except (TypeError, ValueError):
-        raise UnauthorizedError("Invalid token subject") from None
+    return extract_user_id_from_token(credentials.credentials)
 
 
 def _require_active_user(user: User | None) -> User:

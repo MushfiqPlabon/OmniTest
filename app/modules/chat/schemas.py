@@ -1,15 +1,17 @@
 """Pydantic schemas for AI Tutor Chat requests, responses, tool logs, and transcripts."""
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from app.integrations.llm.tools import ToolCallRecord
 
 
 class ChatMessageSchema(BaseModel):
     """Single incoming message turn in `ChatRequest.history` (bounded at 8,000 chars)."""
 
-    role: Literal["user", "assistant", "system"]
+    role: Literal["user", "assistant"]
     content: str = Field(..., max_length=8000)
 
 
@@ -28,14 +30,6 @@ class ChatRequest(BaseModel):
         default_factory=list, max_length=40, description="Previous conversation turns for multi-turn chat"
     )
     session_id: int | None = Field(default=None, description="Optional chat session ID for persistence")
-
-
-class ToolCallRecord(BaseModel):
-    """Audit record of a validated DB tool executed during a tutor response."""
-
-    tool: str
-    arguments: dict[str, Any] = Field(default_factory=dict)
-    result: Any = None
 
 
 class ChatResponse(BaseModel):

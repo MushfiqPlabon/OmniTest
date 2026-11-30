@@ -2,39 +2,54 @@
 
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
-from app.core.constants import DEFAULT_HISTORY_LIMIT
+from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_TURNS
+from app.core.repository import BaseRepository
 from app.modules.chat.models import ChatMessage, ChatSession
 
 
-class ChatRepository:
-    """Handles chat session creation, ownership lookups, and batched message inserts."""
+class ChatRepository(BaseRepository[ChatSession]):
+    """Handles chat session CRUD and batched message persistence."""
 
-    def __init__(self, session: AsyncSession):
-        self.session = session
+    model = ChatSession
 
     async def create_session(self, user_id: int, title: str) -> ChatSession:
         """Create and persist a new conversation thread for `user_id`."""
-        chat_sess = ChatSession(user_id=user_id, title=title)
-        self.session.add(chat_sess)
-        await self.session.commit()
-        await self.session.refresh(chat_sess)
-        return chat_sess
+        return await self.create(ChatSession(user_id=user_id, title=title))
 
-    async def get_session_owner_id(self, session_id: int) -> int | None:
-        """Fetch only the owner `user_id` column for fast ownership verification."""
-        stmt = select(ChatSession.user_id).where(ChatSession.id == session_id)
-        res = await self.session.execute(stmt)
-        return res.scalar_one_or_none()
-
-    async def get_session(self, session_id: int) -> ChatSession | None:
-        """Load one chat session with all of its messages eagerly loaded."""
-        stmt = select(ChatSession).where(ChatSession.id == session_id).options(selectinload(ChatSession.messages))
+    async def get_owned_session(
+        self, session_id: int, user_id: int, *, include_messages: bool = False
+    ) -> ChatSession | None:
+        """Load an owned chat session, skipping messages unless `include_messages=True`."""
+        stmt = select(ChatSession).where(ChatSession.id == session_id, ChatSession.user_id == user_id)
+        if include_messages:
+            stmt = stmt.options(selectinload(ChatSession.messages))
         res = await self.session.execute(stmt)
         return res.scalars().first()
+
+    async def get_recent_messages(self, session_id: int, limit: int = MAX_HISTORY_TURNS) -> list[ChatMessage]:
+        """Fetch only the newest `limit` turns in chronological order for prompt context."""
+        stmt = (
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id)
+            .order_by(ChatMessage.id.desc())
+            .limit(limit)
+        )
+        res = await self.session.execute(stmt)
+        return list(reversed(res.scalars().all()))
+
+    async def delete_owned_session(self, session_id: int, user_id: int) -> bool:
+        """Delete one owned session in SQL (Postgres cascades child messages) and report success."""
+        stmt = (
+            delete(ChatSession)
+            .where(ChatSession.id == session_id, ChatSession.user_id == user_id)
+            .returning(ChatSession.id)
+        )
+        deleted_id = (await self.session.execute(stmt)).scalar_one_or_none()
+        await self.session.commit()
+        return deleted_id is not None
 
     async def list_user_sessions(
         self,

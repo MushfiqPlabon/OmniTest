@@ -1,79 +1,103 @@
-"""User-scoped chat tool factories for the AI Tutor.
+"""Canonical DB-backed tool runners and user-scoped chat tool factories.
 
-When it runs: Called once per `POST /chat` turn by `ChatService.chat`.
+When it runs: Shared by both `ChatService.chat` (`POST /chat`) and the FastMCP server.
 How & why: Locks `user_id` inside closures so Gemini cannot request another
-student's ID, and opens a fresh `AsyncSessionLocal()` per tool call to keep sessions isolated.
+student's ID, and opens an isolated `AsyncSessionLocal()` per tool call.
 """
 
 from typing import Any
 
 from app.core.database import AsyncSessionLocal
-from app.integrations.llm.tools import (
-    GenerateQuizArgs,
-    GetProgressArgs,
-    SearchMaterialsArgs,
-    ToolSpec,
-    generate_practice_quiz,
-    get_student_progress,
-    search_study_materials,
-)
+from app.integrations.llm.tools import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs, ToolSpec
 from app.modules.essays.repositories import EssayRepository
-from app.modules.essays.services import EssayService
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 from app.modules.quizzes.repositories import QuizRepository
 from app.modules.quizzes.services import QuizService
 
 
-def _quiz_tool(user_id: int) -> ToolSpec:
-    """Build `generate_practice_quiz` bound strictly to `user_id`."""
-
-    async def _run(args: GenerateQuizArgs) -> dict[str, Any]:
-        async with AsyncSessionLocal() as session:
-            service = QuizService(QuizRepository(session))
-            return await generate_practice_quiz(service, user_id, args)
-
-    return ToolSpec(
-        name="generate_practice_quiz",
-        description="Generate and save a practice quiz for the student in the database.",
-        args_schema=GenerateQuizArgs,
-        handler=_run,
-    )
-
-
-def _progress_tool(user_id: int) -> ToolSpec:
-    """Build `get_student_progress` bound strictly to `user_id`."""
-
-    async def _run(args: GetProgressArgs) -> dict[str, Any]:
-        async with AsyncSessionLocal() as session:
-            quiz_svc = QuizService(QuizRepository(session))
-            essay_svc = EssayService(EssayRepository(session))
-            return await get_student_progress(quiz_svc, essay_svc, user_id, args)
-
-    return ToolSpec(
-        name="get_student_progress",
-        description="Get the current student's quiz and essay progress analytics.",
-        args_schema=GetProgressArgs,
-        handler=_run,
-    )
+async def run_generate_practice_quiz(user_id: int, args: GenerateQuizArgs) -> dict[str, Any]:
+    """Generate and persist a practice quiz for `user_id` in an isolated DB session."""
+    async with AsyncSessionLocal() as session:
+        service = QuizService(QuizRepository(session))
+        quiz = await service.generate_ai_practice_quiz(
+            user_id=user_id,
+            subject=args.subject,
+            topic=args.topic,
+            difficulty=args.difficulty,
+            num_questions=args.num_questions,
+            question_type=args.question_type,
+        )
+    return {
+        "status": "success",
+        "quiz_id": quiz.id,
+        "title": quiz.title,
+        "questions_count": len(quiz.questions),
+    }
 
 
-def _search_tool() -> ToolSpec:
-    """Build the pgvector `search_study_materials` RAG tool."""
+async def run_search_study_materials(args: SearchMaterialsArgs) -> dict[str, Any]:
+    """Search study materials via pgvector similarity in an isolated DB session."""
+    async with AsyncSessionLocal() as session:
+        service = MaterialService(MaterialRepository(session))
+        chunks = await service.search_chunks(query=args.query, limit=args.limit)
+    return {
+        "status": "success",
+        "results": [
+            {
+                "material_id": chunk.material_id,
+                "title": chunk.material_title,
+                "content_preview": chunk.content[:200],
+                "similarity": chunk.similarity,
+            }
+            for chunk in chunks
+        ],
+    }
 
-    async def _run(args: SearchMaterialsArgs) -> dict[str, Any]:
-        async with AsyncSessionLocal() as session:
-            service = MaterialService(MaterialRepository(session))
-            return await search_study_materials(service, args)
 
-    return ToolSpec(
-        name="search_study_materials",
-        description="Search study materials by semantic meaning using pgvector.",
-        args_schema=SearchMaterialsArgs,
-        handler=_run,
-    )
+async def run_get_student_progress(user_id: int, args: GetProgressArgs) -> dict[str, Any]:
+    """Summarize quiz and essay analytics in SQL for one student, optionally filtered by subject."""
+    clean_subject = args.subject.strip().lower() if args.subject else None
+    async with AsyncSessionLocal() as session:
+        quiz_count, avg_quiz = await QuizRepository(session).get_progress_stats(user_id, subject=clean_subject)
+        essay_count, avg_essay = await EssayRepository(session).get_progress_stats(user_id, subject=clean_subject)
+
+    return {
+        "status": "success",
+        "subject_filter": clean_subject,
+        "quiz_attempts": quiz_count,
+        "avg_quiz_score": avg_quiz,
+        "essay_submissions": essay_count,
+        "avg_essay_score": avg_essay,
+    }
 
 
 def build_chat_tools(user_id: int) -> list[ToolSpec]:
-    """Return the validated chat tool suite scoped to `user_id`."""
-    return [_quiz_tool(user_id), _progress_tool(user_id), _search_tool()]
+    """Return the validated chat tool suite strictly bound to `user_id`."""
+
+    async def _quiz(args: GenerateQuizArgs) -> dict[str, Any]:
+        return await run_generate_practice_quiz(user_id, args)
+
+    async def _progress(args: GetProgressArgs) -> dict[str, Any]:
+        return await run_get_student_progress(user_id, args)
+
+    return [
+        ToolSpec(
+            name="generate_practice_quiz",
+            description="Generate and save a practice quiz for the student in the database.",
+            args_schema=GenerateQuizArgs,
+            handler=_quiz,
+        ),
+        ToolSpec(
+            name="get_student_progress",
+            description="Get the current student's quiz and essay progress analytics.",
+            args_schema=GetProgressArgs,
+            handler=_progress,
+        ),
+        ToolSpec(
+            name="search_study_materials",
+            description="Search study materials by semantic meaning using pgvector.",
+            args_schema=SearchMaterialsArgs,
+            handler=run_search_study_materials,
+        ),
+    ]

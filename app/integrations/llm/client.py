@@ -13,8 +13,8 @@ from google.genai import types
 from app.core.config import settings
 
 
-@lru_cache(maxsize=2)
-def get_gemini_client(api_version: str | None = None) -> genai.Client:
+@lru_cache(maxsize=1)
+def get_gemini_client() -> genai.Client:
     """Return a cached Gemini client configured with automatic 429/5xx retries."""
     retry_options = types.HttpRetryOptions(
         attempts=4,
@@ -24,8 +24,8 @@ def get_gemini_client(api_version: str | None = None) -> genai.Client:
         jitter=0.5,
         http_status_codes=[408, 429, 500, 502, 503, 504],
     )
-    version = api_version
-    if version is None:
-        version = settings.GEMINI_API_VERSION or None
-    http_options = types.HttpOptions(api_version=version, retry_options=retry_options)
+    http_options = types.HttpOptions(
+        api_version=settings.GEMINI_API_VERSION or None,
+        retry_options=retry_options,
+    )
     return genai.Client(api_key=settings.GEMINI_API_KEY, http_options=http_options)

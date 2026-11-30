@@ -36,20 +36,16 @@ def _build_grading_prompt(prompt_text: str, rubric_json: str, response_text: str
     )
 
 
-def _clamp_criteria_scores(
-    evaluation: EssayEvaluationResult,
-    rubric: dict[str, Any],
-    max_possible: int,
-) -> dict[str, float]:
-    """Clamp each AI-returned criterion score within `[0, criterion_max]`."""
-    max_by_name: dict[str, float] = {}
+def _clamp_criteria_scores(evaluation: EssayEvaluationResult, rubric: dict[str, Any], max_possible: int) -> dict[str, float]:
+    """Clamp scores strictly against defined rubric criteria, ignoring unknown keys."""
+    returned = {c.name: float(c.score) for c in evaluation.criteria_scores}
+    clamped: dict[str, float] = {}
     for item in rubric.get("criteria", []):
         if isinstance(item, dict) and item.get("name"):
-            max_by_name[str(item["name"])] = float(item.get("max", max_possible))
-    clamped: dict[str, float] = {}
-    for criterion in evaluation.criteria_scores:
-        crit_max = max_by_name.get(criterion.name, float(max_possible))
-        clamped[criterion.name] = round(max(0.0, min(float(criterion.score), crit_max)), 2)
+            name = str(item["name"])
+            crit_max = float(item.get("max", max_possible))
+            raw = returned.get(name, 0.0)
+            clamped[name] = round(max(0.0, min(raw, crit_max)), 2)
     return clamped
 
 
@@ -126,13 +122,15 @@ class EssayService:
         llm_prompt = _build_grading_prompt(prompt_text, json.dumps(prompt_rubric), data.response_text, max_possible)
         evaluation = await generate_structured(llm_prompt, EssayEvaluationResult)
 
+        criteria = _clamp_criteria_scores(evaluation, prompt_rubric, max_possible)
+        raw_total = round(sum(criteria.values())) if criteria else int(evaluation.score)
         essay = Essay(
             user_id=user_id,
             prompt_id=prompt_pk,
             response_text=data.response_text,
-            score=max(0, min(int(evaluation.score), max_possible)),
+            score=max(0, min(raw_total, max_possible)),
             max_score=max_possible,
-            criteria_scores=_clamp_criteria_scores(evaluation, prompt_rubric, max_possible),
+            criteria_scores=criteria,
             feedback=evaluation.feedback,
         )
         saved = await self.repo.create_essay(essay)
@@ -140,11 +138,11 @@ class EssayService:
 
     async def get_student_essays(
         self,
-        user_id: int,
+        user_id: int | None = None,
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
     ) -> list[EssayResponse]:
-        """Return essay evaluations for one student, optionally filtered by subject."""
-        essays = await self.repo.get_user_essays(user_id, subject=subject, limit=limit, offset=offset)
+        """Return essay evaluations filtered optionally by student or subject."""
+        essays = await self.repo.get_user_essays(user_id=user_id, subject=subject, limit=limit, offset=offset)
         return [_to_essay_response(essay) for essay in essays]

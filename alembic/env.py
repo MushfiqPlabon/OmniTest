@@ -7,7 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app.core.database import Base
+from app.core.base import Base
 from app.core.urls import normalize_async_database_url
 
 # Import all models to populate Base.metadata

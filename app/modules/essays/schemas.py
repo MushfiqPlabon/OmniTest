@@ -89,7 +89,6 @@ class EssayEvaluationResult(BaseModel):
     """Validated JSON structure returned by Gemini when grading a student essay."""
 
     score: int = Field(ge=0)
-    max_score: int = Field(ge=1)
     criteria_scores: list[CriterionScore] = Field(default_factory=list)
     feedback: str = Field(..., min_length=1)
 
