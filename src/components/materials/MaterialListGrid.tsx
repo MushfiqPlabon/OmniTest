@@ -34,12 +34,18 @@ export function MaterialListGrid(props: {
   pages: number;
   total: number;
   pending: boolean;
+  offline?: boolean;
   onRead: (m: Schemas["MaterialResponse"]) => void;
   actionsFor: (m: Schemas["MaterialResponse"]) => JSX.Element;
   onPageChange: (page: number) => void;
 }) {
   return (
     <>
+      <Show when={props.offline}>
+        <p class="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-ink">
+          Offline copy — showing {props.items.length} previously opened study guide(s).
+        </p>
+      </Show>
       <div
         ref={(el) => autoAnimate(el)}
         class={["grid gap-4 sm:grid-cols-2 lg:grid-cols-3", props.pending ? "opacity-65 transition-opacity" : ""]}

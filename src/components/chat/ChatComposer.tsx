@@ -1,4 +1,5 @@
 import { Send } from "@lucide/solid";
+import { VoiceInputButton } from "@/components/chat/VoiceInputButton";
 
 export function ChatComposer(props: {
   draft: string;
@@ -18,8 +19,12 @@ export function ChatComposer(props: {
             props.onSend();
           }
         }}
-        placeholder="Ask OmniTest Tutor (Enter to send, Shift+Enter for new line)..."
+        placeholder="Ask OmniTest Tutor (Enter to send, Shift+Enter for new line)…"
         class="min-h-[2.75rem] flex-1 resize-none rounded-2xl border border-edge bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-muted"
+      />
+      <VoiceInputButton
+        disabled={props.sending}
+        onTranscript={(text) => props.onDraft(props.draft ? `${props.draft.trimEnd()} ${text}` : text)}
       />
       <button
         type="submit"

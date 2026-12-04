@@ -1,28 +1,8 @@
 import { ArrowRight, Search } from "@lucide/solid";
 import Fuse from "fuse.js";
-import { createEffect, createMemo, createSignal, For, onCleanup } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js";
 import { GlassDialog } from "@/components/GlassDialog";
-
-interface CommandItem {
-  label: string;
-  hint: string;
-  path: string;
-}
-
-const STUDENT_COMMANDS: CommandItem[] = [
-  { label: "AI Tutor Chat", hint: "Ask curriculum questions or generate quizzes", path: "/chat" },
-  { label: "Practice Quizzes", hint: "Take GED/SAT drills & review answers", path: "/quizzes" },
-  { label: "Essay Studio", hint: "Write timed essays with AI rubric grading", path: "/essays" },
-  { label: "Study Library", hint: "Read Markdown & LaTeX curriculum guides", path: "/materials" },
-  { label: "Readiness Analytics", hint: "Check score trend, regression & study streak", path: "/analytics" },
-];
-
-const ADMIN_COMMANDS: CommandItem[] = [
-  { label: "Institutional Overview", hint: "Cohort KPIs, median/IQR & readiness tiers", path: "/admin" },
-  { label: "Enrolled Students", hint: "Search roster, inspect essays, toggle access", path: "/admin/students" },
-  { label: "Curriculum Manager", hint: "Author guides, quizzes, and essay prompts", path: "/admin/curriculum" },
-  { label: "RAG Tutor QA", hint: "Verify citations & tool calling live", path: "/chat" },
-];
+import { collectPaletteEntries, type PaletteEntry } from "@/state/commandRegistry";
 
 export function CommandPalette(props: {
   open: boolean;
@@ -32,43 +12,61 @@ export function CommandPalette(props: {
   onNavigate: (path: string) => void;
 }) {
   const [query, setQuery] = createSignal("");
+  const [activeIdx, setActiveIdx] = createSignal(0);
   let inputEl: HTMLInputElement | undefined;
 
-  const onKey = (e: KeyboardEvent) => {
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-      e.preventDefault();
-      props.onOpenToggle();
-    }
-  };
-  if (typeof window !== "undefined") {
+  onSettled(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        props.onOpenToggle();
+      }
+    };
     window.addEventListener("keydown", onKey);
-    onCleanup(() => window.removeEventListener("keydown", onKey));
-  }
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   createEffect(
     () => props.open,
     (isOpen) => {
-      if (isOpen) {
-        setQuery("");
-        queueMicrotask(() => inputEl?.focus());
-      }
+      if (!isOpen) return;
+      setQuery("");
+      setActiveIdx(0);
+      queueMicrotask(() => inputEl?.focus());
     },
   );
 
-  const items = () => (props.isAdmin ? ADMIN_COMMANDS : STUDENT_COMMANDS);
-  const fuse = createMemo(() => new Fuse(items(), { keys: ["label", "hint"], threshold: 0.4 }));
+  const items = createMemo(() => collectPaletteEntries(props.isAdmin));
+  const fuse = createMemo(() => new Fuse(items(), { keys: ["label", "hint", "group"], threshold: 0.38 }));
   const matches = () => {
     const q = query().trim();
-    return q
-      ? fuse()
-          .search(q)
-          .map((r) => r.item)
-      : items();
+    return (
+      q
+        ? fuse()
+            .search(q)
+            .map((r) => r.item)
+        : items()
+    ).slice(0, 12);
   };
 
-  const choose = (path: string) => {
+  const execute = (entry: PaletteEntry) => {
     props.onClose();
-    props.onNavigate(path);
+    if (entry.run) entry.run();
+    else if (entry.path) props.onNavigate(entry.path);
+  };
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    const list = matches();
+    if (e.key === "ArrowDown" && list.length > 0) {
+      e.preventDefault();
+      setActiveIdx((i) => (i + 1) % list.length);
+    } else if (e.key === "ArrowUp" && list.length > 0) {
+      e.preventDefault();
+      setActiveIdx((i) => (i - 1 + list.length) % list.length);
+    } else if (e.key === "Enter" && list[activeIdx()]) {
+      e.preventDefault();
+      execute(list[activeIdx()]);
+    }
   };
 
   return (
@@ -79,33 +77,46 @@ export function CommandPalette(props: {
           <input
             ref={inputEl}
             type="search"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="cmd-listbox"
+            aria-activedescendant={matches()[activeIdx()] ? `cmd-opt-${matches()[activeIdx()].id}` : undefined}
+            aria-label="Jump to workspace section or action"
+            placeholder="Search routes, quizzes, guides, or actions…"
             value={query()}
-            aria-label="Jump to workspace section"
-            placeholder="Type a destination (e.g. students, quizzes, essays)..."
-            onInput={(e) => setQuery(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && matches()[0]) {
-                e.preventDefault();
-                choose(matches()[0].path);
-              }
+            onInput={(e) => {
+              setQuery(e.currentTarget.value);
+              setActiveIdx(0);
             }}
+            onKeyDown={handleKeyDown}
             class="w-full rounded-xl border border-edge bg-canvas py-2 pr-3 pl-9 text-sm text-ink placeholder:text-muted"
           />
         </div>
-
-        <div class="divide-y divide-edge">
+        <div id="cmd-listbox" role="listbox" class="max-h-72 divide-y divide-edge overflow-y-auto">
           <For each={matches()} fallback={<p class="py-3 text-center text-xs text-muted">No matching commands.</p>}>
-            {(item) => (
+            {(item, idx) => (
               <button
+                id={`cmd-opt-${item.id}`}
                 type="button"
-                class="flex w-full items-center justify-between gap-2 px-2 py-2.5 text-left text-sm transition-colors hover:bg-canvas"
-                onClick={() => choose(item.path)}
+                role="option"
+                aria-selected={activeIdx() === idx() ? "true" : "false"}
+                class={[
+                  "flex w-full items-center justify-between gap-2 px-2.5 py-2.5 text-left text-sm transition-colors",
+                  activeIdx() === idx() ? "bg-brand/15 text-ink" : "hover:bg-canvas",
+                ]}
+                onMouseEnter={() => setActiveIdx(idx())}
+                onClick={() => execute(item)}
               >
-                <div>
-                  <p class="font-medium text-ink">{item.label}</p>
-                  <p class="text-xs text-muted">{item.hint}</p>
+                <div class="min-w-0">
+                  <p class="truncate font-medium text-ink">
+                    <span class="mr-2 rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                      {item.group}
+                    </span>
+                    {item.label}
+                  </p>
+                  <p class="truncate text-xs text-muted">{item.hint}</p>
                 </div>
-                <ArrowRight class="h-4 w-4 text-muted" />
+                <ArrowRight class="h-4 w-4 shrink-0 text-muted" />
               </button>
             )}
           </For>

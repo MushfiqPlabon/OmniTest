@@ -6,6 +6,12 @@ import "katex/dist/katex.min.css";
 const renderer = new Marked();
 renderer.use(markedKatex({ throwOnError: false, nonStandard: true, output: "mathml" }));
 
+export const slugifyHeading = (raw: string) =>
+  raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "") || "section";
+
 type PurifyModule = typeof import("dompurify");
 let domPurifyPromise: Promise<PurifyModule["default"]> | undefined;
 
@@ -31,7 +37,18 @@ async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
   });
 }
 
-export function MarkdownView(props: { content: string; class?: string }) {
+function attachHeadingIds(el: HTMLElement) {
+  const seen = new Map<string, number>();
+  for (const h of el.querySelectorAll("h2, h3")) {
+    const base = slugifyHeading(h.textContent ?? "");
+    const count = seen.get(base) ?? 0;
+    seen.set(base, count + 1);
+    h.id = count === 0 ? base : `${base}-${count}`;
+    h.setAttribute("tabindex", "-1");
+  }
+}
+
+export function MarkdownView(props: { content: string; class?: string; onRendered?: () => void }) {
   const [host, setHost] = createSignal<HTMLDivElement>();
 
   createEffect(
@@ -40,9 +57,15 @@ export function MarkdownView(props: { content: string; class?: string }) {
       if (!el) return;
       let cancelled = false;
       const html = String(renderer.parse(text ?? ""));
-      renderSafeHtml(el, html).catch(() => {
-        if (!cancelled) el.textContent = text;
-      });
+      renderSafeHtml(el, html)
+        .then(() => {
+          if (cancelled) return;
+          attachHeadingIds(el);
+          props.onRendered?.();
+        })
+        .catch(() => {
+          if (!cancelled) el.textContent = text;
+        });
       return () => {
         cancelled = true;
       };

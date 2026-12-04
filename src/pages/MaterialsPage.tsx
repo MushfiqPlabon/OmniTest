@@ -1,5 +1,5 @@
 import { createMemo, createSignal, Errored, isPending, Loading, refresh, Show } from "solid-js";
-import { api, type Schemas, unwrap } from "@/api/client";
+import type { Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { MaterialAdminActions } from "@/components/materials/MaterialAdminActions";
@@ -8,7 +8,9 @@ import { MaterialListGrid, MaterialsHeader } from "@/components/materials/Materi
 import { MaterialReader } from "@/components/materials/MaterialReader";
 import { deleteMaterialById, reingestMaterialById } from "@/components/materials/materialSave";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
+import { fetchMaterialsPage } from "@/lib/offlineGuides";
 import { useAuth } from "@/state/auth";
+import { invalidateCache } from "@/state/cache";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 
@@ -23,13 +25,16 @@ export function MaterialsPage() {
   const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
   const [deleting, setDeleting] = createSignal(false);
 
-  const materials = createMemo(async () => unwrap(api.GET("/api/v1/materials", { params: { query: apiQuery(9) } })));
+  const materials = createMemo(async () => fetchMaterialsPage(apiQuery(9)));
+  const refreshList = () => {
+    invalidateCache("materials:");
+    void refresh(materials);
+  };
 
   const reingest = async (id: number) => {
     setIngestingId(id);
     try {
-      const chunks = await reingestMaterialById(id);
-      toast.push(`Re-ingested (${chunks} chunks indexed)`, "success");
+      toast.push(`Re-ingested (${await reingestMaterialById(id)} chunks indexed)`, "success");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Re-ingest failed", "error");
     } finally {
@@ -45,7 +50,7 @@ export function MaterialsPage() {
       await deleteMaterialById(id);
       if (selected()?.id === id) setSelected(null);
       setConfirmDeleteId(null);
-      void refresh(materials);
+      refreshList();
       toast.push("Study material deleted", "info");
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Delete failed", "error");
@@ -77,7 +82,6 @@ export function MaterialsPage() {
           setDialogOpen(true);
         }}
       />
-
       <Show
         when={selected()}
         keyed
@@ -90,12 +94,12 @@ export function MaterialsPage() {
                   error={err}
                   onRetry={() => {
                     reset();
-                    void refresh(materials);
+                    refreshList();
                   }}
                 />
               )}
             >
-              <Loading fallback={<LoadingSkeleton label="Loading study guides..." rows={6} />}>
+              <Loading fallback={<LoadingSkeleton label="Loading study guides…" rows={6} />}>
                 <Show
                   when={materials().items.length > 0}
                   fallback={
@@ -111,6 +115,7 @@ export function MaterialsPage() {
                     pages={materials().pages}
                     total={materials().total}
                     pending={isPending(() => materials())}
+                    offline={materials().offline}
                     onRead={setSelected}
                     actionsFor={actionsFor}
                     onPageChange={setPage}
@@ -123,14 +128,13 @@ export function MaterialsPage() {
       >
         {(m) => <MaterialReader material={m} onBack={() => setSelected(null)} actions={actionsFor(m)} />}
       </Show>
-
       <MaterialAdminDialog
         open={dialogOpen()}
         editing={editing()}
         onClose={() => setDialogOpen(false)}
         onSaved={() => {
           setSelected(null);
-          void refresh(materials);
+          refreshList();
         }}
       />
       <ConfirmDialog

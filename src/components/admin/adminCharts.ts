@@ -1,5 +1,11 @@
 import type { ChartConfiguration } from "chart.js/auto";
-import type { CohortKpis, StudentSummary } from "@/components/admin/adminStats";
+import {
+  type AttemptRow,
+  type CohortKpis,
+  type EssayRow,
+  essayPercent,
+  type StudentSummary,
+} from "@/components/admin/adminStats";
 import { chartPalette } from "@/components/analytics/chartConfigs";
 
 export function buildTierDoughnutConfig(tiers: CohortKpis["tierCounts"], isDark: boolean): ChartConfiguration {
@@ -29,19 +35,9 @@ export function buildQuizEssayScatterConfig(students: StudentSummary[], isDark: 
   const pts = students
     .filter((s) => s.quizAvg !== null && s.essayAvg !== null)
     .map((s) => ({ x: s.quizAvg as number, y: s.essayAvg as number }));
-
   return {
     type: "scatter",
-    data: {
-      datasets: [
-        {
-          label: "Student (Quiz % vs Essay %)",
-          data: pts,
-          backgroundColor: c.quiz,
-          pointRadius: 6,
-        },
-      ],
-    },
+    data: { datasets: [{ label: "Student (Quiz % vs Essay %)", data: pts, backgroundColor: c.quiz, pointRadius: 6 }] },
     options: {
       responsive: true,
       maintainAspectRatio: false,
@@ -60,6 +56,39 @@ export function buildQuizEssayScatterConfig(students: StudentSummary[], isDark: 
           ticks: { color: c.tick },
           grid: { color: c.grid },
         },
+      },
+      plugins: { legend: { labels: { color: c.tick } } },
+    },
+  };
+}
+
+export function buildScoreHistogramConfig(
+  attempts: AttemptRow[],
+  essays: EssayRow[],
+  isDark: boolean,
+): ChartConfiguration {
+  const c = chartPalette(isDark);
+  const bins = [0, 0, 0, 0, 0, 0];
+  for (const pct of [...attempts.map((a) => Math.round(a.percentage)), ...essays.map(essayPercent)]) {
+    if (pct < 50) bins[0] += 1;
+    else if (pct < 60) bins[1] += 1;
+    else if (pct < 70) bins[2] += 1;
+    else if (pct < 80) bins[3] += 1;
+    else if (pct < 90) bins[4] += 1;
+    else bins[5] += 1;
+  }
+  return {
+    type: "bar",
+    data: {
+      labels: ["<50%", "50–59%", "60–69%", "70–79%", "80–89%", "90–100%"],
+      datasets: [{ label: "Submissions", data: bins, backgroundColor: c.essay, borderRadius: 6 }],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { ticks: { color: c.tick }, grid: { display: false } },
+        y: { beginAtZero: true, ticks: { stepSize: 1, color: c.tick }, grid: { color: c.grid } },
       },
       plugins: { legend: { labels: { color: c.tick } } },
     },

@@ -1,13 +1,17 @@
 import "@/styles/tokens.css";
 import "@/styles/glass.css";
+import "@/styles/reading.css";
+import "@/styles/print.css";
 import { GraduationCap } from "@lucide/solid";
 import { createRouter, defineRoutes } from "@solidjs/router";
 import { render } from "@solidjs/web";
-import { Errored, isPending, Loading, Show } from "solid-js";
+import { Errored, isPending, Loading, onSettled, Show } from "solid-js";
 import { AppShell } from "@/components/AppShell";
 import { ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ToastHost } from "@/components/ToastHost";
+import { WakeupBanner } from "@/components/WakeupBanner";
+import { loadDeck } from "@/lib/srsDeck";
 import { AdminCurriculumPage } from "@/pages/AdminCurriculumPage";
 import { AdminPage } from "@/pages/AdminPage";
 import { AdminStudentsPage } from "@/pages/AdminStudentsPage";
@@ -17,6 +21,7 @@ import { ChatPage } from "@/pages/ChatPage";
 import { EssaysPage } from "@/pages/EssaysPage";
 import { MaterialsPage } from "@/pages/MaterialsPage";
 import { QuizzesPage } from "@/pages/QuizzesPage";
+import { ReviewPage } from "@/pages/ReviewPage";
 import { AuthProvider, useAuth } from "@/state/auth";
 import { initThemeSync } from "@/state/theme";
 import { ToastProvider } from "@/state/toast";
@@ -38,6 +43,7 @@ const AppRouter = createRouter({
     { path: "/admin/curriculum", component: AdminCurriculumPage },
     { path: "/chat", component: ChatPage },
     { path: "/quizzes", component: QuizzesPage },
+    { path: "/review", component: ReviewPage },
     { path: "/essays", component: EssaysPage },
     { path: "/materials", component: MaterialsPage },
     { path: "/analytics", component: AnalyticsPage },
@@ -68,6 +74,7 @@ function SignedOutView() {
       <main class="flex-1">
         <AuthPage />
       </main>
+      <WakeupBanner />
     </div>
   );
 }
@@ -105,6 +112,9 @@ function Workspace() {
 
 function App() {
   initThemeSync();
+  onSettled(() => {
+    void loadDeck();
+  });
   return (
     <ToastProvider>
       <AuthProvider>

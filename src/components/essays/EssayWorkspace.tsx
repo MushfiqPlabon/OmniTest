@@ -3,6 +3,9 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { EssayRubricChecklist } from "@/components/essays/EssayRubricChecklist";
+import { ReadAloudButton } from "@/components/ReadAloudButton";
+import { analyzeReadability, loadEssayDraft, saveEssayDraft } from "@/lib/readability";
+import { invalidateCache } from "@/state/cache";
 import { useToast } from "@/state/toast";
 
 interface EssayWorkspaceProps {
@@ -11,41 +14,27 @@ interface EssayWorkspaceProps {
   onGraded: () => void;
 }
 
-const storageKey = (id: number) => `omnitest_essay_draft_${id}`;
-
-function loadDraft(id: number): string {
-  try {
-    return localStorage.getItem(storageKey(id)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
 export function EssayWorkspace(props: EssayWorkspaceProps) {
   const toast = useToast();
-  const [draft, setDraft] = createSignal(loadDraft(props.prompt.id));
+  const [draft, setDraft] = createSignal(loadEssayDraft(props.prompt.id));
   const [submitting, setSubmitting] = createSignal(false);
   const [graded, setGraded] = createSignal<Schemas["EssayResponse"] | null>(null);
 
   createEffect(
     () => props.prompt.id,
     (id) => {
-      setDraft(loadDraft(id));
+      setDraft(loadEssayDraft(id));
       setGraded(null);
     },
   );
 
   const updateDraft = (val: string) => {
     setDraft(val);
-    try {
-      if (val) localStorage.setItem(storageKey(props.prompt.id), val);
-      else localStorage.removeItem(storageKey(props.prompt.id));
-    } catch {
-      // Ignore storage quota/privacy restrictions.
-    }
+    saveEssayDraft(props.prompt.id, val);
   };
 
-  const wordCount = () => (draft().trim() ? draft().trim().split(/\s+/).length : 0);
+  const metrics = () => analyzeReadability(draft());
+  const wordCount = () => metrics().words;
 
   const submitEssay = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -59,6 +48,8 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
         }),
       );
       updateDraft("");
+      invalidateCache("analytics:");
+      invalidateCache("admin:");
       setGraded(res);
       props.onGraded();
       toast.push("Essay graded", "success");
@@ -80,11 +71,14 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
       </button>
 
       <article class="reading-surface space-y-2 rounded-2xl p-5">
-        <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span class="rounded-full bg-brand/15 px-2.5 py-0.5 font-medium text-brand">{props.prompt.subject}</span>
-          <span>{props.prompt.topic}</span>
-          <span>· {props.prompt.difficulty}</span>
-          <span class="tabular-nums">· {props.prompt.rubric.max_score} pts max</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="rounded-full bg-brand/15 px-2.5 py-0.5 font-medium text-brand">{props.prompt.subject}</span>
+            <span>{props.prompt.topic}</span>
+            <span>· {props.prompt.difficulty}</span>
+            <span class="tabular-nums">· {props.prompt.rubric.max_score} pts max</span>
+          </div>
+          <ReadAloudButton text={props.prompt.prompt_text} label="Read Prompt" />
         </div>
         <p class="text-sm leading-relaxed font-medium text-ink sm:text-base">{props.prompt.prompt_text}</p>
       </article>
@@ -95,14 +89,20 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
         fallback={
           <div class="grid gap-5 lg:grid-cols-[1fr_18rem]">
             <form class="reading-surface space-y-3 rounded-2xl p-5" onSubmit={submitEssay}>
-              <div class="flex items-center justify-between text-xs text-muted">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                 <span>
                   Your response{" "}
                   <Show when={draft().length > 0}>
                     <span class="text-ok">· Draft auto-saved</span>
                   </Show>
                 </span>
-                <span class="tabular-nums">{wordCount()} words</span>
+                <span class="font-mono tabular-nums">
+                  {wordCount()} words
+                  <Show when={wordCount() > 0}>
+                    {" "}
+                    · {metrics().paragraphs} para · ~{metrics().avgSentenceLen} w/sent · FK Grade {metrics().gradeLevel}
+                  </Show>
+                </span>
               </div>
               <textarea
                 class="min-h-60 w-full rounded-xl border border-edge bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink"

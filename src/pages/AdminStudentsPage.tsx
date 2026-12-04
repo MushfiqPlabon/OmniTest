@@ -18,6 +18,8 @@ import { buildStudentCsvRows, type FilterMode, filterAndSortStudents } from "@/c
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { downloadCsv } from "@/lib/exportCsv";
 import { useAuth } from "@/state/auth";
+import { cachedFetch, invalidateCache } from "@/state/cache";
+import { registerEntityGroup, registerPaletteAction } from "@/state/commandRegistry";
 import { useToast } from "@/state/toast";
 
 export function AdminStudentsPage() {
@@ -31,14 +33,35 @@ export function AdminStudentsPage() {
   const [optimisticActive, setOptimisticActive] = createOptimistic<Record<number, boolean>>({});
   const [busy, setBusy] = createOptimistic(false);
 
-  const roster = createMemo(async () => {
-    const [users, attempts, essays] = await Promise.all([
-      unwrap(api.GET("/api/v1/auth/users", { params: { query: { role: "student", limit: 100, offset: 0 } } })),
-      unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { limit: 100, offset: 0 } } })),
-      unwrap(api.GET("/api/v1/essays", { params: { query: { limit: 100, offset: 0 } } })),
-    ]);
-    return buildAdminAnalytics(users, attempts, essays);
-  });
+  const roster = createMemo(async () =>
+    cachedFetch("admin:roster", async () => {
+      const [users, attempts, essays] = await Promise.all([
+        unwrap(api.GET("/api/v1/auth/users", { params: { query: { role: "student", limit: 100, offset: 0 } } })),
+        unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { limit: 100, offset: 0 } } })),
+        unwrap(api.GET("/api/v1/essays", { params: { query: { limit: 100, offset: 0 } } })),
+      ]);
+      registerEntityGroup(
+        "stu",
+        users.map((u) => ({
+          id: `stu:${u.id}`,
+          group: "Jump to Item",
+          label: u.full_name,
+          hint: `Student · ${u.email}`,
+          adminOnly: true,
+          path: "/admin/students",
+        })),
+      );
+      registerPaletteAction({
+        id: "act-export-students",
+        group: "Actions",
+        label: "Export Students CSV",
+        hint: "Download student readiness & z-scores spreadsheet",
+        adminOnly: true,
+        run: exportCsv,
+      });
+      return buildAdminAnalytics(users, attempts, essays);
+    }),
+  );
 
   const toggleStatus = action(function* (userId: number, nextActive: boolean) {
     setBusy(true);
@@ -46,6 +69,7 @@ export function AdminStudentsPage() {
     try {
       yield updateStudentStatus(userId, nextActive);
       toast.push(nextActive ? "Student enabled" : "Student disabled", "info");
+      invalidateCache("admin:");
       yield refresh(roster);
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Failed to update account", "error");

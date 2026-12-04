@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createContext, createMemo, createSignal, untrack, useContext } from "solid-js";
 import { api, configureApiAuth, type Schemas, unwrap } from "@/api/client";
+import { syncCacheScope } from "@/state/cache";
+import { clearPaletteRegistry } from "@/state/commandRegistry";
 import { useToast } from "@/state/toast";
 
 const TOKEN_KEY = "omnitest_jwt";
@@ -30,6 +32,8 @@ export function AuthProvider(props: { children: JSX.Element }) {
   const [token, setToken] = createSignal<string | null>(readToken());
 
   const persistToken = (next: string | null) => {
+    syncCacheScope(next);
+    if (!next) clearPaletteRegistry();
     setToken(next);
     try {
       if (next) localStorage.setItem(TOKEN_KEY, next);

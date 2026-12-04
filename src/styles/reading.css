@@ -1,0 +1,60 @@
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    @keyframes grow-reading-progress {
+      from {
+        transform: scaleX(0);
+      }
+      to {
+        transform: scaleX(1);
+      }
+    }
+
+    .reading-progress-bar {
+      animation: grow-reading-progress auto linear;
+      animation-timeline: scroll();
+    }
+  }
+}
+
+.reading-progress-bar {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 50;
+  height: 3px;
+  background: var(--ui-brand);
+  transform-origin: 0 50%;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+.toc-nav {
+  scroll-target-group: auto;
+}
+
+.toc-nav a:is(:target-current, .target-current) {
+  color: var(--ui-brand);
+  border-inline-start-color: var(--ui-brand);
+  font-weight: 600;
+}
+
+.heatmap-cell[data-level="0"] {
+  background: var(--ui-edge);
+  opacity: 0.45;
+}
+.heatmap-cell[data-level="1"] {
+  background: color-mix(in oklch, var(--ui-brand) 30%, transparent);
+}
+.heatmap-cell[data-level="2"] {
+  background: color-mix(in oklch, var(--ui-brand) 58%, transparent);
+}
+.heatmap-cell[data-level="3"] {
+  background: color-mix(in oklch, var(--ui-brand) 82%, transparent);
+}
+.heatmap-cell[data-level="4"] {
+  background: var(--ui-brand);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

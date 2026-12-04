@@ -1,12 +1,14 @@
 import { GraduationCap, LogOut, Menu, Search } from "@lucide/solid";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createSignal, onSettled, Show } from "solid-js";
 import { CommandPalette } from "@/components/CommandPalette";
 import { GlassDialog } from "@/components/GlassDialog";
 import { NavLinks } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { WakeupBanner } from "@/components/WakeupBanner";
 import { useAuth } from "@/state/auth";
+import { bindNetworkStatusListeners } from "@/state/network";
 
 function transitionNav(runNav: () => void) {
   const focusHeading = () => document.getElementById("page-heading")?.focus();
@@ -27,6 +29,8 @@ export function AppShell(props: { children: JSX.Element }) {
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [cmdOpen, setCmdOpen] = createSignal(false);
+
+  onSettled(() => bindNetworkStatusListeners());
 
   const homePath = () => (auth.isAdmin() ? "/admin" : "/chat");
   const goTo = (href: string) => {
@@ -123,6 +127,7 @@ export function AppShell(props: { children: JSX.Element }) {
         onOpenToggle={() => setCmdOpen((prev) => !prev)}
         onNavigate={goTo}
       />
+      <WakeupBanner />
       <main class="flex-1">{props.children}</main>
     </div>
   );

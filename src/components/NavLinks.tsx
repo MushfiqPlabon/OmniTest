@@ -1,9 +1,21 @@
-import { BarChart3, BookOpen, CheckSquare, LayoutDashboard, MessageSquare, PenTool, Users } from "@lucide/solid";
-import { createMemo, For } from "solid-js";
+import {
+  BarChart3,
+  BookOpen,
+  CheckSquare,
+  Layers,
+  LayoutDashboard,
+  MessageSquare,
+  PenTool,
+  Users,
+} from "@lucide/solid";
+import { createMemo, For, Show } from "solid-js";
+import { dueCount } from "@/lib/srsDeck";
+import { prefetchRoute } from "@/state/prefetch";
 
 const STUDENT_NAV = [
   { path: "/chat", label: "AI Tutor", icon: MessageSquare },
   { path: "/quizzes", label: "Quizzes", icon: CheckSquare },
+  { path: "/review", label: "Review", icon: Layers },
   { path: "/essays", label: "Essays", icon: PenTool },
   { path: "/materials", label: "Study Library", icon: BookOpen },
   { path: "/analytics", label: "Analytics", icon: BarChart3 },
@@ -37,6 +49,8 @@ export function NavLinks(props: {
           <a
             href={item.path}
             aria-current={isActive(item.path) ? "page" : undefined}
+            onMouseEnter={() => prefetchRoute(item.path, props.isAdmin)}
+            onFocus={() => prefetchRoute(item.path, props.isAdmin)}
             onClick={(e) => {
               e.preventDefault();
               props.onNavigate(item.path);
@@ -49,6 +63,11 @@ export function NavLinks(props: {
           >
             <Icon class="h-4 w-4" />
             <span>{item.label}</span>
+            <Show when={item.path === "/review" && dueCount() > 0}>
+              <span class="rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold text-brand-ink tabular-nums">
+                {dueCount()}
+              </span>
+            </Show>
           </a>
         );
       }}

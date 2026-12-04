@@ -1,3 +1,4 @@
+import { Printer } from "@lucide/solid";
 import { createSignal, For, Show } from "solid-js";
 import { essayPercent, type StudentSummary } from "@/components/admin/adminStats";
 import { GlassDialog } from "@/components/GlassDialog";
@@ -26,19 +27,28 @@ export function StudentDetailDialog(props: {
                 <p class="text-xs font-medium text-ink">{s.user.email}</p>
                 <p class="text-[11px] text-muted">Joined {fmtDate(s.user.created_at)}</p>
               </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={s.user.is_active ? "true" : "false"}
-                disabled={props.toggling}
-                class={[
-                  "glass-btn rounded-full px-3 py-1 text-xs font-semibold",
-                  s.user.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger",
-                ]}
-                onClick={() => props.onToggleActive(s.user.id, !s.user.is_active)}
-              >
-                {s.user.is_active ? "Active Account" : "Disabled"}
-              </button>
+              <div class="no-print flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  class="glass-btn inline-flex items-center gap-1 rounded-full border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink"
+                >
+                  <Printer class="h-3 w-3" /> Print Report
+                </button>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={s.user.is_active ? "true" : "false"}
+                  disabled={props.toggling}
+                  class={[
+                    "glass-btn rounded-full px-3 py-1 text-xs font-semibold",
+                    s.user.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger",
+                  ]}
+                  onClick={() => props.onToggleActive(s.user.id, !s.user.is_active)}
+                >
+                  {s.user.is_active ? "Active Account" : "Disabled"}
+                </button>
+              </div>
             </div>
 
             <div class="flex gap-4 border-b border-edge text-xs" role="tablist" aria-label="Student work tabs">

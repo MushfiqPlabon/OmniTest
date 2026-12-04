@@ -8,7 +8,9 @@ import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
+import { fetchQuizzesPage } from "@/lib/quizDraft";
 import { useAuth } from "@/state/auth";
+import { invalidateCache } from "@/state/cache";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 
@@ -22,7 +24,7 @@ export function QuizzesPage() {
   const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
   const [deleting, setDeleting] = createSignal(false);
 
-  const listPage = createMemo(async () => unwrap(api.GET("/api/v1/quizzes", { params: { query: apiQuery(8) } })));
+  const listPage = createMemo(async () => fetchQuizzesPage(apiQuery(8)));
 
   const deepLinkQuizId = () => {
     const raw = typeof searchParams.quizId === "string" ? Number(searchParams.quizId) : 0;
@@ -32,14 +34,18 @@ export function QuizzesPage() {
   const effectiveId = createMemo(() => {
     const cur = selectedId() ?? deepLinkQuizId();
     const items = listPage().items;
-    if (cur && (items.some((q) => q.id === cur) || deepLinkQuizId() === cur)) return cur;
-    return items[0]?.id ?? null;
+    return cur && (items.some((q) => q.id === cur) || deepLinkQuizId() === cur) ? cur : (items[0]?.id ?? null);
   });
 
   const activeQuiz = createMemo(async () => {
     const id = effectiveId();
     return id ? unwrap(api.GET("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: id } } })) : null;
   });
+
+  const reloadQuizzes = () => {
+    invalidateCache("quizzes:");
+    void refresh(listPage);
+  };
 
   const confirmDelete = async () => {
     const id = confirmDeleteId();
@@ -50,7 +56,7 @@ export function QuizzesPage() {
       if (selectedId() === id) setSelectedId(null);
       setConfirmDeleteId(null);
       toast.push("Quiz deleted.", "info");
-      void refresh(listPage);
+      reloadQuizzes();
     } catch (err) {
       toast.push(err instanceof Error ? err.message : "Delete failed", "error");
     } finally {
@@ -73,16 +79,13 @@ export function QuizzesPage() {
             class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink"
             onClick={() => setCreateOpen(true)}
           >
-            <Plus class="h-4 w-4" />
-            New Quiz
+            <Plus class="h-4 w-4" /> New Quiz
           </button>
         </Show>
       </div>
-
       <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-
       <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
-        <Loading fallback={<LoadingSkeleton label="Loading quizzes..." />}>
+        <Loading fallback={<LoadingSkeleton label="Loading quizzes…" />}>
           <Show
             when={listPage().items.length > 0}
             fallback={
@@ -110,7 +113,7 @@ export function QuizzesPage() {
                 onPageChange={setPage}
               />
               <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
-                <Loading fallback={<LoadingSkeleton label="Loading quiz questions..." rows={2} />}>
+                <Loading fallback={<LoadingSkeleton label="Loading quiz questions…" rows={2} />}>
                   <Show when={activeQuiz()} keyed>
                     {(quiz) => <QuizRunner quiz={quiz} />}
                   </Show>
@@ -120,12 +123,7 @@ export function QuizzesPage() {
           </Show>
         </Loading>
       </Errored>
-
-      <QuizAdminDialog
-        open={createOpen()}
-        onClose={() => setCreateOpen(false)}
-        onCreated={() => void refresh(listPage)}
-      />
+      <QuizAdminDialog open={createOpen()} onClose={() => setCreateOpen(false)} onCreated={reloadQuizzes} />
       <ConfirmDialog
         open={confirmDeleteId() !== null}
         title="Delete Quiz?"

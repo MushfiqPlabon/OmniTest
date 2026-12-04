@@ -2,6 +2,7 @@ import { ArrowRight, Compass, Flame, GraduationCap, Sparkles } from "@lucide/sol
 import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { dueCount } from "@/lib/srsDeck";
 import { computeRegressionForecast, computeScoreStats, computeStudyStreak, estimateExamBands } from "@/lib/stats";
 
 const essayPct = (e: Schemas["EssayResponse"]) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
@@ -80,22 +81,44 @@ export function ReadinessInsights(props: {
           <span>Recommended Next Step</span>
           <Compass class="h-4 w-4 text-brand" />
         </div>
-        <Show when={weakest()} fallback={<p class="mt-2 text-xs text-muted">Complete a drill to get targeted tips.</p>}>
-          {(w) => (
+        <Show
+          when={dueCount() === 0}
+          fallback={
             <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
               <div class="text-xs text-ink">
                 <Sparkles class="mr-1 inline h-3.5 w-3.5 text-accent" />
-                Review <strong class="capitalize">{w().subject}</strong> (avg {w().avg}%)
+                <strong>{dueCount()}</strong> flashcard(s) due in Mistake Notebook
               </div>
               <button
                 type="button"
-                class="glass-btn inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-brand-ink"
-                onClick={() => navigate(`/materials?subject=${encodeURIComponent(w().subject)}`)}
+                class="glass-btn inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-brand-ink"
+                onClick={() => navigate("/review")}
               >
-                Open Guides <ArrowRight class="h-3 w-3" />
+                Review Now <ArrowRight class="h-3 w-3" />
               </button>
             </div>
-          )}
+          }
+        >
+          <Show
+            when={weakest()}
+            fallback={<p class="mt-2 text-xs text-muted">Complete a drill to get targeted tips.</p>}
+          >
+            {(w) => (
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div class="text-xs text-ink">
+                  <Sparkles class="mr-1 inline h-3.5 w-3.5 text-accent" />
+                  Review <strong class="capitalize">{w().subject}</strong> (avg {w().avg}%)
+                </div>
+                <button
+                  type="button"
+                  class="glass-btn inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-brand-ink"
+                  onClick={() => navigate(`/materials?subject=${encodeURIComponent(w().subject)}`)}
+                >
+                  Open Guides <ArrowRight class="h-3 w-3" />
+                </button>
+              </div>
+            )}
+          </Show>
         </Show>
       </div>
     </div>
