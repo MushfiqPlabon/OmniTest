@@ -7,6 +7,7 @@ student's ID, and opens an isolated `AsyncSessionLocal()` per tool call.
 
 from typing import Any
 
+from app.core.constants import MIN_RAG_SIMILARITY
 from app.core.database import AsyncSessionLocal
 from app.integrations.llm.tools import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs, ToolSpec
 from app.modules.essays.repositories import EssayRepository
@@ -20,14 +21,7 @@ async def run_generate_practice_quiz(user_id: int, args: GenerateQuizArgs) -> di
     """Generate and persist a practice quiz for `user_id` in an isolated DB session."""
     async with AsyncSessionLocal() as session:
         service = QuizService(QuizRepository(session))
-        quiz = await service.generate_ai_practice_quiz(
-            user_id=user_id,
-            subject=args.subject,
-            topic=args.topic,
-            difficulty=args.difficulty,
-            num_questions=args.num_questions,
-            question_type=args.question_type,
-        )
+        quiz = await service.generate_ai_practice_quiz(user_id=user_id, args=args)
     return {
         "status": "success",
         "quiz_id": quiz.id,
@@ -40,7 +34,7 @@ async def run_search_study_materials(args: SearchMaterialsArgs) -> dict[str, Any
     """Search study materials via pgvector similarity in an isolated DB session."""
     async with AsyncSessionLocal() as session:
         service = MaterialService(MaterialRepository(session))
-        chunks = await service.search_chunks(query=args.query, limit=args.limit)
+        chunks = await service.search_chunks(query=args.query, limit=args.limit, min_similarity=MIN_RAG_SIMILARITY)
     return {
         "status": "success",
         "results": [

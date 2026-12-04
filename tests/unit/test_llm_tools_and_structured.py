@@ -15,9 +15,10 @@ from app.core.utils import calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
 from app.integrations.llm.chat import _build_contents, _execute_tool_calls
 from app.integrations.llm.structured import strip_markdown_fences
-from app.integrations.llm.tools import GenerateQuizArgs, ToolSpec, build_function_declaration
+from app.integrations.llm.tools import GenerateQuizArgs, SearchMaterialsArgs, ToolSpec, build_function_declaration
 from app.modules.chat.schemas import ChatMessageSchema, ChatRequest
-from app.modules.chat.services import ChatService, _dedupe_titles
+from app.modules.chat.services import ChatService
+from app.modules.chat import tools as chat_tools
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult
 from app.modules.essays.services import _clamp_criteria_scores
 
@@ -94,9 +95,8 @@ async def test_embedding_service_wraps_chunks_in_content_and_normalizes(monkeypa
 
     fake_client = SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
     monkeypatch.setattr(embedding_mod, "get_gemini_client", lambda: fake_client)
-    svc = embedding_mod.EmbeddingService()
 
-    vecs = await svc.embed_texts(["chunk one", "chunk two"])
+    vecs = await embedding_mod.embed_texts(["chunk one", "chunk two"])
     assert len(vecs) == 2
     assert len(vecs[0]) == 384
     assert vecs[0][:3] == pytest.approx([0.6, 0.8, 0.0])
@@ -104,7 +104,7 @@ async def test_embedding_service_wraps_chunks_in_content_and_normalizes(monkeypa
     assert all(isinstance(item, types.Content) for item in calls[0][0])
     assert calls[0][1].task_type == "RETRIEVAL_DOCUMENT"
 
-    qvec = await svc.embed_query("search question")
+    qvec = await embedding_mod.embed_query("search question")
     assert len(qvec) == 384
     assert qvec[:3] == pytest.approx([0.6, 0.8, 0.0])
     assert calls[1][1].task_type == "RETRIEVAL_QUERY"
@@ -122,15 +122,42 @@ def test_chunk_text_overlap_large_input_and_vector_dimension_validation():
         normalize_vector([1.0, 2.0])
 
 
-def test_dedupe_titles_preserves_retrieval_order():
+@pytest.mark.asyncio
+async def test_rag_context_dedupes_titles_and_search_tool_uses_min_similarity(monkeypatch):
+    seen: dict[str, Any] = {}
     chunks = [
-        SimpleNamespace(material_title="Guide B"),
-        SimpleNamespace(material_title="Guide A"),
-        SimpleNamespace(material_title=None),
-        SimpleNamespace(material_title="Guide B"),
-        SimpleNamespace(material_title="Guide C"),
+        SimpleNamespace(material_id=1, chunk_index=0, material_title="Guide B", content="b", similarity=0.81),
+        SimpleNamespace(material_id=2, chunk_index=1, material_title="Guide A", content="a", similarity=0.79),
+        SimpleNamespace(material_id=3, chunk_index=2, material_title=None, content="x", similarity=0.75),
+        SimpleNamespace(material_id=1, chunk_index=3, material_title="Guide B", content="b2", similarity=0.74),
     ]
-    assert _dedupe_titles(chunks) == ["Guide B", "Guide A", "Guide C"]
+
+    class _FakeMatSvc:
+        async def search_chunks(self, query: str, limit: int = 5, min_similarity: float = 0.0):
+            seen["min_similarity"] = min_similarity
+            return chunks
+
+    ctx, titles = await ChatService(SimpleNamespace(), _FakeMatSvc())._build_rag_context("slope")
+    assert ctx and "Guide B" in ctx
+    assert titles == ["Guide B", "Guide A"]
+    assert seen["min_similarity"] == 0.70
+
+    class _FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return None
+
+    monkeypatch.setattr(chat_tools, "AsyncSessionLocal", lambda: _FakeSession())
+    monkeypatch.setattr(chat_tools, "MaterialRepository", lambda s: s)
+    monkeypatch.setattr(chat_tools, "MaterialService", lambda r: _FakeMatSvc())
+    seen.clear()
+    await chat_tools.run_search_study_materials(SearchMaterialsArgs(query="slope", limit=3))
+    assert seen["min_similarity"] == 0.70
+
+    args = GenerateQuizArgs(subject="  MATH ", topic=" Algebra ")
+    assert (args.subject, args.topic) == ("math", "algebra")
 
 
 @pytest.mark.asyncio
@@ -252,7 +279,7 @@ async def test_reingest_material_does_not_read_expired_orm_after_release(monkeyp
     async def _fake_embed_texts(texts):
         return [[0.1] * 384 for _ in texts]
 
-    monkeypatch.setattr(mat_svc_mod.embedding_service, "embed_texts", _fake_embed_texts)
+    monkeypatch.setattr(embedding_mod, "embed_texts", _fake_embed_texts)
     result = await mat_svc_mod.MaterialService(_FakeRepo()).reingest_material(15)
     assert result.material_id == 15
     assert result.chunks_created == 1

@@ -56,7 +56,7 @@ async def get_current_user(
 ) -> User:
     """Validate the Bearer JWT and return the active database `User` row."""
     user_id = _extract_user_id(credentials)
-    user = await repo.get_user_by_id(user_id)
+    user = await repo.get_by_id(user_id)
     return _require_active_user(user)
 
 

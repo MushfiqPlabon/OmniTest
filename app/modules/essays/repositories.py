@@ -1,6 +1,6 @@
 """Database queries for essay prompts (`BaseRepository` CRUD) and student submissions."""
 
-from sqlalchemy import Float, case, cast, func, select
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
@@ -12,10 +12,6 @@ class EssayRepository(BaseRepository[EssayPrompt]):
     """Handles CRUD for `EssayPrompt` (inherited) plus saving/listing student `Essay` rows."""
 
     model = EssayPrompt
-
-    async def create_essay(self, essay: Essay) -> Essay:
-        """Persist a newly graded student essay and reload database defaults."""
-        return await self.save(essay)
 
     async def get_user_essays(
         self,
@@ -36,9 +32,6 @@ class EssayRepository(BaseRepository[EssayPrompt]):
 
     async def get_progress_stats(self, user_id: int, subject: str | None = None) -> tuple[int, float]:
         """Compute total essay count and mean percentage directly in PostgreSQL."""
-        pct_expr = case((Essay.max_score > 0, (cast(Essay.score, Float) / Essay.max_score) * 100.0), else_=0.0)
-        stmt = select(func.count(Essay.id), func.avg(pct_expr)).where(Essay.user_id == user_id)
-        if subject is not None:
-            stmt = stmt.join(Essay.prompt).where(EssayPrompt.subject == subject.strip().lower())
-        count, avg_pct = (await self.session.execute(stmt)).one()
-        return int(count or 0), round(float(avg_pct or 0.0), 1)
+        return await self.score_stats(
+            Essay, user_id, parent_rel=Essay.prompt, parent_subject_col=EssayPrompt.subject, subject=subject
+        )

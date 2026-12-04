@@ -24,18 +24,6 @@ from app.modules.chat.tools import build_chat_tools
 from app.modules.materials.services import MaterialService
 
 
-def _dedupe_titles(chunks: list) -> list[str]:
-    """Collect unique study material titles in retrieval order in O(k) time."""
-    seen: set[str] = set()
-    titles: list[str] = []
-    for chunk in chunks:
-        title = chunk.material_title
-        if title and title not in seen:
-            seen.add(title)
-            titles.append(title)
-    return titles
-
-
 class ChatService:
     """Orchestrates chat sessions, pgvector RAG context, Gemini tool calling, and persistence."""
 
@@ -65,7 +53,7 @@ class ChatService:
             return session.id, [{"role": m.role, "content": m.content} for m in recent]
 
         title = req.message[:40] if req.message else "Study Session"
-        created = await self.chat_repo.create_session(user_id, title)
+        created = await self.chat_repo.save(ChatSession(user_id=user_id, title=title))
         return created.id, explicit_history
 
     async def _build_rag_context(self, query: str) -> tuple[str | None, list[str]]:
@@ -77,7 +65,8 @@ class ChatService:
             f"[Chunk #{chunk.chunk_index} ({chunk.material_title or 'Study Guide'})]: {chunk.content}"
             for chunk in relevant
         ]
-        return "\n---\n".join(blocks), _dedupe_titles(relevant)
+        titles = list(dict.fromkeys(c.material_title for c in relevant if c.material_title))
+        return "\n---\n".join(blocks), titles
 
     async def chat(self, user_id: int, req: ChatRequest) -> ChatResponse:
         """Handle a tutor chat turn: fetch RAG context, run Gemini + tools, save transcript."""

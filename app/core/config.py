@@ -10,7 +10,7 @@ from typing import Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.urls import normalize_async_database_url
+from app.core.base import normalize_async_database_url
 
 
 class Settings(BaseSettings):

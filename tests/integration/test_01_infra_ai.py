@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import settings
-from app.integrations.embedding import embedding_service
+from app.integrations.embedding import embed_texts
 from app.integrations.llm import ToolSpec, chat_with_tools
 from app.integrations.llm.tools import GenerateQuizArgs
 from tests.integration.helpers import api
@@ -93,7 +93,7 @@ async def test_05_gemini_tool_calling_fires():
 @pytest.mark.asyncio
 async def test_06_gemini_embedding_shape_and_norm():
     """Gemini embedding returns 384-dimensional normalized vector."""
-    vecs = await embedding_service.embed_texts(["The quadratic formula solves ax^2+bx+c=0"])
+    vecs = await embed_texts(["The quadratic formula solves ax^2+bx+c=0"])
     assert len(vecs) == 1
     vec = vecs[0]
     assert len(vec) == 384

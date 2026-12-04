@@ -10,8 +10,9 @@ from fastapi_pagination import Page, Params
 from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.database import release_transaction
 from app.filters import QuizFilter
+from app.integrations.llm.tools import GenerateQuizArgs
 from app.modules.auth.models import User
-from app.modules.quizzes.generator import generate_quiz_questions, validate_quiz_args
+from app.modules.quizzes.generator import generate_quiz_questions
 from app.modules.quizzes.grading import grade_quiz_attempt
 from app.modules.quizzes.mappers import to_question_row, to_user_attempt_summary
 from app.modules.quizzes.models import Quiz, QuizAttempt
@@ -44,7 +45,7 @@ class QuizService:
             created_by=user_id,
             questions=[to_question_row(q, idx) for idx, q in enumerate(data.questions, start=1)],
         )
-        saved = await self.repo.create(quiz)
+        saved = await self.repo.save(quiz, refresh_attrs=("questions",))
         return QuizWithQuestionsResponse.model_validate(saved)
 
     async def get_quiz_by_id(self, quiz_id: int) -> QuizWithQuestionsResponse:
@@ -76,7 +77,7 @@ class QuizService:
         quiz = await self.repo.get_or_404(quiz_id, "Quiz")
         score, max_score, percentage, feedback, details = grade_quiz_attempt(quiz, data.answers)
         row = QuizAttempt(quiz_id=quiz_id, user_id=user_id, score=score, max_score=max_score, answers=data.answers)
-        attempt = await self.repo.create_attempt(row)
+        attempt = await self.repo.save(row)
         return AttemptResponse(
             id=attempt.id,
             quiz_id=attempt.quiz_id,
@@ -121,23 +122,11 @@ class QuizService:
         attempts = await self.repo.get_attempts(quiz_id=quiz_id, user_id=target_user_id, limit=limit, offset=offset)
         return [AttemptSummaryResponse.model_validate(a) for a in attempts]
 
-    async def generate_ai_practice_quiz(
-        self,
-        user_id: int,
-        subject: str,
-        topic: str,
-        difficulty: str = "medium",
-        num_questions: int = 5,
-        question_type: str = "mcq",
-    ) -> QuizWithQuestionsResponse:
-        """Generate practice questions via Gemini, validate with `GenerateQuizArgs`, and persist."""
-        args = validate_quiz_args(subject, topic, difficulty, num_questions, question_type)
+    async def generate_ai_practice_quiz(self, user_id: int, args: GenerateQuizArgs) -> QuizWithQuestionsResponse:
+        """Generate practice questions via Gemini from validated `GenerateQuizArgs` and persist."""
         # End the read transaction before waiting on Gemini so Postgres pool connections stay free.
         await release_transaction(self.repo.session)
-
-        questions = await generate_quiz_questions(
-            args.subject, args.topic, args.difficulty, args.num_questions, args.question_type
-        )
+        questions = await generate_quiz_questions(args)
         quiz_dto = QuizCreate(
             title=f"AI Practice: {args.topic.title()} ({args.subject.title()})",
             subject=args.subject,

@@ -1,19 +1,32 @@
-"""SQLAlchemy declarative base and shared timestamp columns.
+"""SQLAlchemy declarative base, shared timestamps, and async database URL helper.
 
-Why this is separate from `database.py`:
-`alembic/env.py` and ORM models import `Base` and `TimestampMixin` here without
-triggering `Settings()` at import time, so schema migrations only need `DATABASE_URL`.
+Why this stays separate from `database.py`:
+`alembic/env.py` and ORM models import `Base`, `TimestampMixin`, and
+`normalize_async_database_url` here without instantiating `Settings()`.
 """
 
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
 def utc_now() -> datetime:
     """Return the current UTC timestamp for SQLAlchemy column defaults."""
     return datetime.now(UTC)
+
+
+def normalize_async_database_url(url: str) -> str:
+    """Rewrite cloud `postgres://` URLs and `sslmode` params for asyncpg."""
+    parsed = make_url(url.strip())
+    if parsed.drivername in ("postgres", "postgresql"):
+        parsed = parsed.set(drivername="postgresql+asyncpg")
+    if "sslmode" in parsed.query:
+        clean_query = {("ssl" if k == "sslmode" else k): v for k, v in parsed.query.items()}
+        parsed = parsed.set(query=clean_query)
+    # `hide_password=False` avoids SQLAlchemy masking the password as `***`.
+    return parsed.render_as_string(hide_password=False)
 
 
 class Base(DeclarativeBase):

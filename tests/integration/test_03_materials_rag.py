@@ -5,7 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.core.config import settings
-from app.integrations.embedding import embedding_service
+from app.integrations.embedding import embed_texts
 from tests.integration.helpers import api
 
 pytestmark = pytest.mark.integration
@@ -89,7 +89,7 @@ async def test_20_ingest_creates_knowledge_chunks(admin_headers, material_id):
 @pytest.mark.asyncio
 async def test_21_similarity_search_returns_relevant_chunk(material_id):
     """pgvector cosine search retrieves the correct chunk for a related query."""
-    vecs = await embedding_service.embed_texts(["photosynthesis sunlight plants energy"])
+    vecs = await embed_texts(["photosynthesis sunlight plants energy"])
     vec = vecs[0]
 
     engine = create_async_engine(settings.DATABASE_URL, echo=False)

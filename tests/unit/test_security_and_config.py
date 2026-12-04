@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from pydantic import ValidationError
 
+from app.core.base import normalize_async_database_url
 from app.core.config import Settings
 from app.core.exceptions import UnauthorizedError
 from app.core.security import (
@@ -14,7 +15,6 @@ from app.core.security import (
     validate_password_byte_length,
     verify_password_async,
 )
-from app.core.urls import normalize_async_database_url
 from app.modules.auth.schemas import LoginRequest, RegisterRequest
 
 

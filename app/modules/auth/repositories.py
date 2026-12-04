@@ -24,10 +24,6 @@ class AuthRepository(BaseRepository[User]):
         result = await self.session.execute(stmt)
         return result.scalars().first()
 
-    async def get_user_by_id(self, user_id: int) -> User | None:
-        """Fetch a user by numeric primary key (`sub` claim in JWT tokens)."""
-        return await self.get_by_id(user_id)
-
     async def get_role_by_name(self, name: str) -> Role | None:
         """Fetch a `Role` record by name (for example `"student"` or `"admin"`)."""
         stmt = select(Role).where(Role.name == name)
@@ -42,7 +38,7 @@ class AuthRepository(BaseRepository[User]):
             full_name=full_name,
             role_id=role_id,
         )
-        return await self.create(user)
+        return await self.save(user)
 
     async def list_users(
         self,
