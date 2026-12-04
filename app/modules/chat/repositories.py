@@ -15,10 +15,6 @@ class ChatRepository(BaseRepository[ChatSession]):
 
     model = ChatSession
 
-    async def create_session(self, user_id: int, title: str) -> ChatSession:
-        """Create and persist a new conversation thread for `user_id`."""
-        return await self.create(ChatSession(user_id=user_id, title=title))
-
     async def get_owned_session(
         self, session_id: int, user_id: int, *, include_messages: bool = False
     ) -> ChatSession | None:

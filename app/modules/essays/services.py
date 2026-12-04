@@ -84,7 +84,7 @@ class EssayService:
             difficulty=data.difficulty,
             created_by=user_id,
         )
-        saved = await self.repo.create(prompt)
+        saved = await self.repo.save(prompt)
         return PromptResponse.model_validate(saved)
 
     async def get_prompt_by_id(self, prompt_id: int) -> PromptResponse:
@@ -133,7 +133,7 @@ class EssayService:
             criteria_scores=criteria,
             feedback=evaluation.feedback,
         )
-        saved = await self.repo.create_essay(essay)
+        saved = await self.repo.save(essay)
         return _to_essay_response(saved, prompt_subject)
 
     async def get_student_essays(
