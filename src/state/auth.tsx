@@ -29,7 +29,9 @@ const AuthContext = createContext<AuthContextValue>();
 
 export function AuthProvider(props: { children: JSX.Element }) {
   const toast = useToast();
-  const [token, setToken] = createSignal<string | null>(readToken());
+  const initialToken = readToken();
+  syncCacheScope(initialToken);
+  const [token, setToken] = createSignal<string | null>(initialToken);
 
   const persistToken = (next: string | null) => {
     syncCacheScope(next);

@@ -43,9 +43,13 @@ export function EmptyState(props: { title: string; message: string; action?: JSX
 
 export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
   const message = () => {
-    const err = props.error;
-    if (err instanceof Error) return err.message;
-    return typeof err === "string" ? err : "Something went wrong. Please try again.";
+    const raw = typeof props.error === "function" ? (props.error as () => unknown)() : props.error;
+    if (raw instanceof Error) return raw.message;
+    if (typeof raw === "string") return raw;
+    if (typeof raw === "object" && raw !== null && "message" in raw && typeof raw.message === "string") {
+      return raw.message;
+    }
+    return "Something went wrong. Please try again.";
   };
 
   return (

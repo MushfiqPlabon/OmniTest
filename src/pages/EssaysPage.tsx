@@ -89,8 +89,8 @@ export function EssaysPage() {
                 <ErrorBanner
                   error={err}
                   onRetry={() => {
-                    reset();
                     void refresh(prompts);
+                    reset();
                   }}
                 />
               )}

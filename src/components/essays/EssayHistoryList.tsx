@@ -31,8 +31,8 @@ export function EssayHistoryList(props: { items: () => Schemas["EssayResponse"][
         <ErrorBanner
           error={err}
           onRetry={() => {
-            reset();
             props.onRetry();
+            reset();
           }}
         />
       )}

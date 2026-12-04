@@ -49,7 +49,8 @@ export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: b
   const qScores = qSorted.map((a) => Math.round(a.percentage));
   const reg = computeRegressionForecast(qScores, 2);
   const baseLen = Math.max(qScores.length, eSorted.length, 1);
-  const labels = Array.from({ length: reg ? qScores.length + 2 : baseLen }, (_, i) =>
+  const labelCount = Math.max(baseLen, reg ? qScores.length + 2 : 0);
+  const labels = Array.from({ length: labelCount }, (_, i) =>
     i >= baseLen ? `Proj +${i - baseLen + 1}` : `#${i + 1}`,
   );
   const datasets: ChartConfiguration["data"]["datasets"] = [

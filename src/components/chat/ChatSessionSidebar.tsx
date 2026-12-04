@@ -9,6 +9,7 @@ interface SidebarProps {
   onNew: () => void;
   onSelect: (id: number) => void;
   onDelete: (id: number) => void;
+  onRetry: () => void;
 }
 
 export function ChatSessionSidebar(props: SidebarProps) {
@@ -26,7 +27,17 @@ export function ChatSessionSidebar(props: SidebarProps) {
         </button>
       </div>
 
-      <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
+      <Errored
+        fallback={(err, reset) => (
+          <ErrorBanner
+            error={err}
+            onRetry={() => {
+              props.onRetry();
+              reset();
+            }}
+          />
+        )}
+      >
         <Loading fallback={<p class="text-xs text-muted">Loading threads...</p>}>
           <div class="flex flex-col gap-1 overflow-y-auto">
             <For each={props.sessions()} fallback={<p class="text-xs text-muted">No saved sessions yet.</p>}>

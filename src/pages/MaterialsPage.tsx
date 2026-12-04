@@ -93,8 +93,8 @@ export function MaterialsPage() {
                 <ErrorBanner
                   error={err}
                   onRetry={() => {
-                    reset();
                     refreshList();
+                    reset();
                   }}
                 />
               )}

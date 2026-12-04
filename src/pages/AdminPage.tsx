@@ -1,6 +1,5 @@
 import { Activity } from "@lucide/solid";
 import { createMemo, createSignal, Errored, isPending, Loading, refresh, Show } from "solid-js";
-import { api, unwrap } from "@/api/client";
 import { AdminOverviewBanner } from "@/components/admin/AdminBanner";
 import { AdminRecentActivity } from "@/components/admin/AdminRecentActivity";
 import {
@@ -8,7 +7,7 @@ import {
   buildScoreHistogramConfig,
   buildTierDoughnutConfig,
 } from "@/components/admin/adminCharts";
-import { buildAdminAnalytics, updateStudentStatus } from "@/components/admin/adminStats";
+import { updateStudentStatus } from "@/components/admin/adminStats";
 import { CohortKpiStrip } from "@/components/admin/CohortKpiStrip";
 import { DifficultyMatrixCard } from "@/components/admin/DifficultyMatrixCard";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
@@ -17,7 +16,8 @@ import { buildSubjectConfig, buildTrendConfig } from "@/components/analytics/cha
 import { ScoreChart } from "@/components/ScoreChart";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { useAuth } from "@/state/auth";
-import { cachedFetch, invalidateCache } from "@/state/cache";
+import { invalidateCache } from "@/state/cache";
+import { fetchAdminOverview } from "@/state/prefetch";
 import { useToast } from "@/state/toast";
 
 export function AdminPage() {
@@ -26,28 +26,7 @@ export function AdminPage() {
   const [selectedId, setSelectedId] = createSignal<number | null>(null);
   const [toggling, setToggling] = createSignal(false);
 
-  const overview = createMemo(async () =>
-    cachedFetch("admin:overview", async () => {
-      const [health, users, attempts, essays, materials, quizzes, prompts] = await Promise.all([
-        unwrap(api.GET("/api/v1/health")),
-        unwrap(api.GET("/api/v1/auth/users", { params: { query: { role: "student", limit: 100, offset: 0 } } })),
-        unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { limit: 100, offset: 0 } } })),
-        unwrap(api.GET("/api/v1/essays", { params: { query: { limit: 100, offset: 0 } } })),
-        unwrap(api.GET("/api/v1/materials", { params: { query: { page: 1, size: 1 } } })),
-        unwrap(api.GET("/api/v1/quizzes", { params: { query: { page: 1, size: 100 } } })),
-        unwrap(api.GET("/api/v1/essays/prompts", { params: { query: { page: 1, size: 1 } } })),
-      ]);
-      return {
-        health,
-        users,
-        attempts,
-        essays,
-        quizList: quizzes.items,
-        catalog: { m: materials.total, q: quizzes.total, p: prompts.total },
-        ...buildAdminAnalytics(users, attempts, essays),
-      };
-    }),
-  );
+  const overview = createMemo(() => fetchAdminOverview());
 
   const selectedStudent = () => overview().studentRows.find((s) => s.user.id === selectedId()) ?? null;
 
@@ -82,9 +61,9 @@ export function AdminPage() {
             <ErrorBanner
               error={err}
               onRetry={() => {
-                reset();
                 invalidateCache("admin:");
                 void refresh(overview);
+                reset();
               }}
             />
           )}

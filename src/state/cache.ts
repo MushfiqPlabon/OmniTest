@@ -11,18 +11,25 @@ export function syncCacheScope(token: string | null) {
   }
 }
 
+const scopedKey = (key: string) => `${scopeToken.slice(-12)}:${key}`;
+
 export function invalidateCache(prefix?: string) {
   if (!prefix) {
     store.clear();
+    inflight.clear();
     return;
   }
+  const scopedPrefix = scopedKey(prefix);
   for (const key of store.keys()) {
-    if (key.startsWith(prefix)) store.delete(key);
+    if (key.startsWith(scopedPrefix)) store.delete(key);
+  }
+  for (const key of inflight.keys()) {
+    if (key.startsWith(scopedPrefix)) inflight.delete(key);
   }
 }
 
 export async function cachedFetch<T>(key: string, fetcher: () => Promise<T>, ttlMs = 30_000): Promise<T> {
-  const scoped = `${scopeToken.slice(-12)}:${key}`;
+  const scoped = scopedKey(key);
   const hit = store.get(scoped);
   if (hit && hit.expiresAt > Date.now()) return hit.data as T;
   const pending = inflight.get(scoped);

@@ -101,6 +101,7 @@ export function ChatPage() {
         onNew={resetThread}
         onSelect={openSession}
         onDelete={(id) => setConfirmDeleteId(id)}
+        onRetry={() => void refresh(sessions)}
       />
 
       <section class="glass-surface flex min-h-[72dvh] flex-col rounded-3xl p-4 sm:p-5">

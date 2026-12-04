@@ -114,8 +114,9 @@ export function AdminStudentsPage() {
             <ErrorBanner
               error={err}
               onRetry={() => {
-                reset();
+                invalidateCache("admin:");
                 void refresh(roster);
+                reset();
               }}
             />
           )}

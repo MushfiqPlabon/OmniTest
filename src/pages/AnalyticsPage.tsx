@@ -1,7 +1,7 @@
 import { Award, CheckCircle2, PenTool, TrendingUp } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { createMemo, Errored, isPending, Loading, refresh, Show } from "solid-js";
-import { api, type Schemas, unwrap } from "@/api/client";
+import type { Schemas } from "@/api/client";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
 import { buildSubjectConfig, buildSubjectRadarConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
 import { ReadinessInsights } from "@/components/analytics/ReadinessInsights";
@@ -9,7 +9,8 @@ import { RecentActivity } from "@/components/analytics/RecentActivity";
 import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
 import { ScoreChart } from "@/components/ScoreChart";
 import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
-import { cachedFetch, invalidateCache } from "@/state/cache";
+import { invalidateCache } from "@/state/cache";
+import { fetchMyAnalytics } from "@/state/prefetch";
 
 const avgOf = (vals: number[]) => (vals.length ? `${Math.round(vals.reduce((s, n) => s + n, 0) / vals.length)}%` : "—");
 const essayPct = (e: Schemas["EssayResponse"]) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
@@ -27,15 +28,7 @@ function KpiCard(props: { label: string; value: string | number; icon: JSX.Eleme
 }
 
 export function AnalyticsPage() {
-  const summary = createMemo(async () =>
-    cachedFetch("analytics:my", async () => {
-      const [attempts, essays] = await Promise.all([
-        unwrap(api.GET("/api/v1/quizzes/attempts/my", { params: { query: { limit: 50, offset: 0 } } })),
-        unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 50, offset: 0 } } })),
-      ]);
-      return { attempts, essays };
-    }),
-  );
+  const summary = createMemo(() => fetchMyAnalytics());
 
   return (
     <div class="space-y-6">
@@ -53,9 +46,9 @@ export function AnalyticsPage() {
           <ErrorBanner
             error={err}
             onRetry={() => {
-              reset();
               invalidateCache("analytics:");
               void refresh(summary);
+              reset();
             }}
           />
         )}

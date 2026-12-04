@@ -60,8 +60,8 @@ export function AdminCurriculumPage() {
             <ErrorBanner
               error={err}
               onRetry={() => {
-                reset();
                 reloadCatalog();
+                reset();
               }}
             />
           )}

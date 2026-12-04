@@ -46,6 +46,10 @@ export function QuizzesPage() {
     invalidateCache("quizzes:");
     void refresh(listPage);
   };
+  const retry = (fn: () => void, reset: () => void) => () => {
+    fn();
+    reset();
+  };
 
   const confirmDelete = async () => {
     const id = confirmDeleteId();
@@ -84,7 +88,7 @@ export function QuizzesPage() {
         </Show>
       </div>
       <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-      <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
+      <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={retry(reloadQuizzes, reset)} />}>
         <Loading fallback={<LoadingSkeleton label="Loading quizzes…" />}>
           <Show
             when={listPage().items.length > 0}
@@ -112,7 +116,11 @@ export function QuizzesPage() {
                 onDelete={(id) => setConfirmDeleteId(id)}
                 onPageChange={setPage}
               />
-              <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={reset} />}>
+              <Errored
+                fallback={(err, reset) => (
+                  <ErrorBanner error={err} onRetry={retry(() => void refresh(activeQuiz), reset)} />
+                )}
+              >
                 <Loading fallback={<LoadingSkeleton label="Loading quiz questions…" rows={2} />}>
                   <Show when={activeQuiz()} keyed>
                     {(quiz) => <QuizRunner quiz={quiz} />}
