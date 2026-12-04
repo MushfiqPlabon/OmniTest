@@ -1,11 +1,9 @@
 import type { ChartConfiguration } from "chart.js/auto";
 import type { Schemas } from "@/api/client";
-import { computeRegressionForecast } from "@/lib/stats";
+import { computeRegressionForecast, essayPercent } from "@/lib/stats";
 
 type Attempt = Schemas["UserAttemptSummaryResponse"];
 type Essay = Schemas["EssayResponse"];
-
-const essayPct = (e: Essay) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
 
 export function chartPalette(isDark: boolean) {
   return {
@@ -38,7 +36,7 @@ function subjectBuckets(attempts: Attempt[], essays: Essay[]) {
     return bucket;
   };
   for (const a of attempts) ensure(a.quiz_subject).q.push(a.percentage);
-  for (const e of essays) ensure(e.subject).e.push(essayPct(e));
+  for (const e of essays) ensure(e.subject).e.push(essayPercent(e));
   return buckets;
 }
 
@@ -57,7 +55,7 @@ export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: b
     { label: "Quiz %", data: qScores, borderColor: c.quiz, backgroundColor: c.quiz, tension: 0.3, spanGaps: true },
     {
       label: "Essay %",
-      data: eSorted.map(essayPct),
+      data: eSorted.map(essayPercent),
       borderColor: c.essay,
       backgroundColor: c.essay,
       tension: 0.3,

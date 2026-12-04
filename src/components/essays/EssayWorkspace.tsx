@@ -5,7 +5,6 @@ import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { EssayRubricChecklist } from "@/components/essays/EssayRubricChecklist";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
 import { analyzeReadability, loadEssayDraft, saveEssayDraft } from "@/lib/readability";
-import { invalidateCache } from "@/state/cache";
 import { useToast } from "@/state/toast";
 
 interface EssayWorkspaceProps {
@@ -48,8 +47,6 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
         }),
       );
       updateDraft("");
-      invalidateCache("analytics:");
-      invalidateCache("admin:");
       setGraded(res);
       props.onGraded();
       toast.push("Essay graded", "success");

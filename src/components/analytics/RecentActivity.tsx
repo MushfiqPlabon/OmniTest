@@ -1,8 +1,8 @@
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { essayPercent } from "@/lib/stats";
 
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-const essayPct = (e: Schemas["EssayResponse"]) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
 
 export function RecentActivity(props: {
   attempts: Schemas["UserAttemptSummaryResponse"][];
@@ -45,7 +45,7 @@ export function RecentActivity(props: {
                     <p class="text-xs text-muted">{shortDate(e.created_at)}</p>
                   </div>
                   <span class="shrink-0 font-mono text-xs font-semibold text-accent tabular-nums">
-                    {e.score}/{e.max_score} ({essayPct(e)}%)
+                    {e.score}/{e.max_score} ({essayPercent(e)}%)
                   </span>
                 </li>
               )}

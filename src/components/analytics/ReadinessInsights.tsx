@@ -3,9 +3,13 @@ import { useNavigate } from "@solidjs/router";
 import { Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { dueCount } from "@/lib/srsDeck";
-import { computeRegressionForecast, computeScoreStats, computeStudyStreak, estimateExamBands } from "@/lib/stats";
-
-const essayPct = (e: Schemas["EssayResponse"]) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
+import {
+  computeRegressionForecast,
+  computeScoreStats,
+  computeStudyStreak,
+  essayPercent,
+  estimateExamBands,
+} from "@/lib/stats";
 
 function findWeakestSubject(attempts: Schemas["UserAttemptSummaryResponse"][], essays: Schemas["EssayResponse"][]) {
   const map = new Map<string, number[]>();
@@ -15,7 +19,7 @@ function findWeakestSubject(attempts: Schemas["UserAttemptSummaryResponse"][], e
   }
   for (const e of essays) {
     const k = (e.subject ?? "writing").trim().toLowerCase() || "writing";
-    map.set(k, [...(map.get(k) ?? []), essayPct(e)]);
+    map.set(k, [...(map.get(k) ?? []), essayPercent(e)]);
   }
   let weakest: { subject: string; avg: number } | null = null;
   for (const [subject, vals] of map) {
@@ -34,7 +38,7 @@ export function ReadinessInsights(props: {
     [...props.attempts]
       .sort((a, b) => a.completed_at.localeCompare(b.completed_at))
       .map((a) => Math.round(a.percentage));
-  const stats = () => computeScoreStats([...qSorted(), ...props.essays.map(essayPct)]);
+  const stats = () => computeScoreStats([...qSorted(), ...props.essays.map(essayPercent)]);
   const reg = () => computeRegressionForecast(qSorted(), 1);
   const band = () => estimateExamBands(stats().median);
   const streak = () =>

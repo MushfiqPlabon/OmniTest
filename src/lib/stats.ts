@@ -92,6 +92,9 @@ export function computeStudyStreak(isoDates: string[]) {
   return { currentStreak: streak, activeDays: days.length };
 }
 
+export const essayPercent = (e: { score: number; max_score: number }): number =>
+  e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0;
+
 export function formatRelativeTime(iso: string | null): string {
   if (!iso) return "Never";
   const diffDays = Math.round((Date.parse(iso) - Date.now()) / 86400000);

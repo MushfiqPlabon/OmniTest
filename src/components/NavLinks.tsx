@@ -10,7 +10,6 @@ import {
 } from "@lucide/solid";
 import { createMemo, For, Show } from "solid-js";
 import { dueCount } from "@/lib/srsDeck";
-import { prefetchRoute } from "@/state/prefetch";
 
 const STUDENT_NAV = [
   { path: "/chat", label: "AI Tutor", icon: MessageSquare },
@@ -49,8 +48,6 @@ export function NavLinks(props: {
           <a
             href={item.path}
             aria-current={isActive(item.path) ? "page" : undefined}
-            onMouseEnter={() => prefetchRoute(item.path, props.isAdmin)}
-            onFocus={() => prefetchRoute(item.path, props.isAdmin)}
             onClick={(e) => {
               e.preventDefault();
               props.onNavigate(item.path);

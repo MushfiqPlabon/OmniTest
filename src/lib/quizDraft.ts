@@ -1,6 +1,5 @@
 import { api, type Schemas, unwrap } from "@/api/client";
 import { recordMissedQuestions } from "@/lib/srsDeck";
-import { cachedFetch, invalidateCache } from "@/state/cache";
 import { registerEntityGroup } from "@/state/commandRegistry";
 
 export interface QuizDraftState {
@@ -86,29 +85,23 @@ export async function submitQuizAttempt(
     }),
   );
   clearQuizDraft(quiz.id);
-  invalidateCache("analytics:");
-  invalidateCache("admin:");
   const added = await recordMissedQuestions(quiz, res.details);
   return { res, added };
 }
 
 export async function fetchQuizzesPage(q: Record<string, string | number | undefined>) {
-  const hasFilter = Boolean(q.subject || q.difficulty || q.search);
-  const run = async () => {
-    const res = await unwrap(api.GET("/api/v1/quizzes", { params: { query: q } }));
-    registerEntityGroup(
-      "quiz",
-      res.items.map((item) => ({
-        id: `quiz:${item.id}`,
-        group: "Jump to Item" as const,
-        label: item.title,
-        hint: `Quiz · ${item.subject} · ${item.difficulty}`,
-        path: `/quizzes?quizId=${item.id}`,
-      })),
-    );
-    return res;
-  };
-  return hasFilter ? run() : cachedFetch(`quizzes:p=${q.page ?? 1}`, run);
+  const res = await unwrap(api.GET("/api/v1/quizzes", { params: { query: q } }));
+  registerEntityGroup(
+    "quiz",
+    res.items.map((item) => ({
+      id: `quiz:${item.id}`,
+      group: "Jump to Item" as const,
+      label: item.title,
+      hint: `Quiz · ${item.subject} · ${item.difficulty}`,
+      path: `/quizzes?quizId=${item.id}`,
+    })),
+  );
+  return res;
 }
 
 export function bindQuizShortcuts(opts: {

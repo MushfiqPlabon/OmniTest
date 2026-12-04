@@ -1,16 +1,15 @@
 import { Plus } from "@lucide/solid";
 import { useSearchParams } from "@solidjs/router";
-import { createMemo, createSignal, Errored, isPending, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
-import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
+import { AsyncBoundary, EmptyState } from "@/components/States";
 import { fetchQuizzesPage } from "@/lib/quizDraft";
 import { useAuth } from "@/state/auth";
-import { invalidateCache } from "@/state/cache";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 
@@ -42,14 +41,7 @@ export function QuizzesPage() {
     return id ? unwrap(api.GET("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: id } } })) : null;
   });
 
-  const reloadQuizzes = () => {
-    invalidateCache("quizzes:");
-    void refresh(listPage);
-  };
-  const retry = (fn: () => void, reset: () => void) => () => {
-    fn();
-    reset();
-  };
+  const reloadQuizzes = () => void refresh(listPage);
 
   const confirmDelete = async () => {
     const id = confirmDeleteId();
@@ -88,49 +80,41 @@ export function QuizzesPage() {
         </Show>
       </div>
       <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-      <Errored fallback={(err, reset) => <ErrorBanner error={err} onRetry={retry(reloadQuizzes, reset)} />}>
-        <Loading fallback={<LoadingSkeleton label="Loading quizzes…" />}>
-          <Show
-            when={listPage().items.length > 0}
-            fallback={
-              <EmptyState title="No quizzes match" message="Try clearing filters or ask AI Tutor to generate one." />
-            }
+      <AsyncBoundary label="Loading quizzes…" onRetry={reloadQuizzes}>
+        <Show
+          when={listPage().items.length > 0}
+          fallback={
+            <EmptyState title="No quizzes match" message="Try clearing filters or ask AI Tutor to generate one." />
+          }
+        >
+          <div
+            class={[
+              "grid gap-5 lg:grid-cols-[20rem_1fr]",
+              isPending(() => listPage()) ? "opacity-65 transition-opacity" : "",
+            ]}
           >
-            <div
-              class={[
-                "grid gap-5 lg:grid-cols-[20rem_1fr]",
-                isPending(() => listPage()) ? "opacity-65 transition-opacity" : "",
-              ]}
-            >
-              <QuizListPanel
-                items={listPage().items}
-                page={listPage().page}
-                pages={listPage().pages}
-                total={listPage().total}
-                activeId={effectiveId()}
-                isAdmin={auth.isAdmin()}
-                onSelect={(id) => {
-                  setSelectedId(id);
-                  setSearchParams({ quizId: undefined });
-                }}
-                onDelete={(id) => setConfirmDeleteId(id)}
-                onPageChange={setPage}
-              />
-              <Errored
-                fallback={(err, reset) => (
-                  <ErrorBanner error={err} onRetry={retry(() => void refresh(activeQuiz), reset)} />
-                )}
-              >
-                <Loading fallback={<LoadingSkeleton label="Loading quiz questions…" rows={2} />}>
-                  <Show when={activeQuiz()} keyed>
-                    {(quiz) => <QuizRunner quiz={quiz} />}
-                  </Show>
-                </Loading>
-              </Errored>
-            </div>
-          </Show>
-        </Loading>
-      </Errored>
+            <QuizListPanel
+              items={listPage().items}
+              page={listPage().page}
+              pages={listPage().pages}
+              total={listPage().total}
+              activeId={effectiveId()}
+              isAdmin={auth.isAdmin()}
+              onSelect={(id) => {
+                setSelectedId(id);
+                setSearchParams({ quizId: undefined });
+              }}
+              onDelete={(id) => setConfirmDeleteId(id)}
+              onPageChange={setPage}
+            />
+            <AsyncBoundary label="Loading quiz questions…" rows={2} onRetry={() => void refresh(activeQuiz)}>
+              <Show when={activeQuiz()} keyed>
+                {(quiz) => <QuizRunner quiz={quiz} />}
+              </Show>
+            </AsyncBoundary>
+          </div>
+        </Show>
+      </AsyncBoundary>
       <QuizAdminDialog open={createOpen()} onClose={() => setCreateOpen(false)} onCreated={reloadQuizzes} />
       <ConfirmDialog
         open={confirmDeleteId() !== null}

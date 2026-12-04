@@ -27,7 +27,7 @@
 - Root config: `index.html` (zero-FOUC color-scheme inline sync, inline SVG favicon, Google Fonts), `vite.config.ts`, `tsconfig.json`, `.env.example`, `skills-lock.json`.
 - `src/index.tsx` — mounts `App` via `@solidjs/web` `render()`, initializes `initThemeSync()`, wraps `ToastProvider` -> `AuthProvider`, gates routes inside `<Errored><Loading><Show when={auth.user()}>` with `createRouter` + `defineRoutes`.
 - `src/api/` — `client.ts` (`openapi-fetch` client, `API_ORIGIN` normalization, auth bearer injection, `unwrap`, `uploadMaterialFile`) and generated `schema.d.ts` (never edit manually).
-- `src/state/` — `auth.tsx`, `cache.ts` (scoped SWR fetch cache), `commandRegistry.ts` (`Ctrl+K` entities & actions), `filters.ts`, `network.ts` (cold-start & online status), `prefetch.ts`, `theme.ts`, `toast.tsx`.
+- `src/state/` — `auth.tsx`, `commandRegistry.ts` (`Ctrl+K` entities & actions), `filters.ts`, `network.ts` (cold-start & online status), `theme.ts`, `toast.tsx`.
 - `src/styles/` — `tokens.css` (`DM Sans` + `Plus Jakarta Sans` + `JetBrains Mono` OKLCH tokens), `glass.css`, `reading.css` (scroll progress, scrollspy, heatmap levels), `print.css` (`@media print` reports).
 - `src/lib/` — shared pure utilities: `stats.ts`, `exportCsv.ts`, `quizDraft.ts`, `offlineGuides.ts`, `srsDeck.ts` (`ts-fsrs` + `idb-keyval`), `readability.ts`.
 - `src/components/`:

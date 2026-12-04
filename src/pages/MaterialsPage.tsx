@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Errored, isPending, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
@@ -7,10 +7,9 @@ import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog"
 import { MaterialListGrid, MaterialsHeader } from "@/components/materials/MaterialListGrid";
 import { MaterialReader } from "@/components/materials/MaterialReader";
 import { deleteMaterialById, reingestMaterialById } from "@/components/materials/materialSave";
-import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
+import { AsyncBoundary, EmptyState } from "@/components/States";
 import { fetchMaterialsPage } from "@/lib/offlineGuides";
 import { useAuth } from "@/state/auth";
-import { invalidateCache } from "@/state/cache";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 
@@ -26,10 +25,7 @@ export function MaterialsPage() {
   const [deleting, setDeleting] = createSignal(false);
 
   const materials = createMemo(async () => fetchMaterialsPage(apiQuery(9)));
-  const refreshList = () => {
-    invalidateCache("materials:");
-    void refresh(materials);
-  };
+  const refreshList = () => void refresh(materials);
 
   const reingest = async (id: number) => {
     setIngestingId(id);
@@ -88,41 +84,29 @@ export function MaterialsPage() {
         fallback={
           <>
             <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-            <Errored
-              fallback={(err, reset) => (
-                <ErrorBanner
-                  error={err}
-                  onRetry={() => {
-                    refreshList();
-                    reset();
-                  }}
-                />
-              )}
-            >
-              <Loading fallback={<LoadingSkeleton label="Loading study guides…" rows={6} />}>
-                <Show
-                  when={materials().items.length > 0}
-                  fallback={
-                    <EmptyState
-                      title="No study guides found"
-                      message="Try clearing filters or ask an admin to upload materials."
-                    />
-                  }
-                >
-                  <MaterialListGrid
-                    items={materials().items}
-                    page={materials().page}
-                    pages={materials().pages}
-                    total={materials().total}
-                    pending={isPending(() => materials())}
-                    offline={materials().offline}
-                    onRead={setSelected}
-                    actionsFor={actionsFor}
-                    onPageChange={setPage}
+            <AsyncBoundary label="Loading study guides…" rows={6} onRetry={refreshList}>
+              <Show
+                when={materials().items.length > 0}
+                fallback={
+                  <EmptyState
+                    title="No study guides found"
+                    message="Try clearing filters or ask an admin to upload materials."
                   />
-                </Show>
-              </Loading>
-            </Errored>
+                }
+              >
+                <MaterialListGrid
+                  items={materials().items}
+                  page={materials().page}
+                  pages={materials().pages}
+                  total={materials().total}
+                  pending={isPending(() => materials())}
+                  offline={materials().offline}
+                  onRead={setSelected}
+                  actionsFor={actionsFor}
+                  onPageChange={setPage}
+                />
+              </Show>
+            </AsyncBoundary>
           </>
         }
       >

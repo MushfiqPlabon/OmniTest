@@ -44,7 +44,7 @@ export interface CohortKpis {
   tierCounts: { needsFocus: number; developing: number; ready: number; honors: number };
 }
 
-export const essayPercent = (e: EssayRow) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
+export { essayPercent } from "@/lib/stats";
 
 export async function updateStudentStatus(userId: number, isActive: boolean) {
   return unwrap(

@@ -1,6 +1,6 @@
 import { AlertCircle, RefreshCw } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
 
 export function LoadingSkeleton(props: { label?: string; rows?: number }) {
   const [slowNotice, setSlowNotice] = createSignal(false);
@@ -72,5 +72,31 @@ export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
         </button>
       </Show>
     </div>
+  );
+}
+
+export function AsyncBoundary(props: {
+  label?: string;
+  rows?: number;
+  fallback?: JSX.Element;
+  onRetry?: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <Errored
+      fallback={(err, reset) => (
+        <ErrorBanner
+          error={err}
+          onRetry={() => {
+            props.onRetry?.();
+            reset();
+          }}
+        />
+      )}
+    >
+      <Loading fallback={props.fallback ?? <LoadingSkeleton label={props.label} rows={props.rows} />}>
+        {props.children}
+      </Loading>
+    </Errored>
   );
 }

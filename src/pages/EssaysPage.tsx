@@ -1,5 +1,5 @@
 import { History, Plus } from "@lucide/solid";
-import { createMemo, createSignal, Errored, For, Loading, refresh, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { EssayAdminDialog } from "@/components/essays/EssayAdminDialog";
 import { EssayHistoryList } from "@/components/essays/EssayHistoryList";
@@ -7,7 +7,7 @@ import { EssayPromptCard } from "@/components/essays/EssayPromptCard";
 import { EssayWorkspace } from "@/components/essays/EssayWorkspace";
 import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
-import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
+import { AsyncBoundary, EmptyState } from "@/components/States";
 import { useAuth } from "@/state/auth";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
@@ -84,46 +84,34 @@ export function EssaysPage() {
             fallback={<EssayHistoryList items={() => history()} onRetry={() => void refresh(history)} />}
           >
             <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-            <Errored
-              fallback={(err, reset) => (
-                <ErrorBanner
-                  error={err}
-                  onRetry={() => {
-                    void refresh(prompts);
-                    reset();
-                  }}
+            <AsyncBoundary label="Loading essay prompts..." rows={4} onRetry={() => void refresh(prompts)}>
+              <Show
+                when={prompts().items.length > 0}
+                fallback={<EmptyState title="No prompts found" message="Adjust your filters or check back later." />}
+              >
+                <div class="grid gap-4 md:grid-cols-2">
+                  <For each={prompts().items}>
+                    {(p) => (
+                      <EssayPromptCard
+                        prompt={p}
+                        isAdmin={isAdmin()}
+                        onWrite={(item) => {
+                          setViewHistory(false);
+                          setSelected(item);
+                        }}
+                        onDelete={removePrompt}
+                      />
+                    )}
+                  </For>
+                </div>
+                <Pagination
+                  page={prompts().page}
+                  pages={prompts().pages}
+                  total={prompts().total}
+                  onPageChange={setPage}
                 />
-              )}
-            >
-              <Loading fallback={<LoadingSkeleton label="Loading essay prompts..." rows={4} />}>
-                <Show
-                  when={prompts().items.length > 0}
-                  fallback={<EmptyState title="No prompts found" message="Adjust your filters or check back later." />}
-                >
-                  <div class="grid gap-4 md:grid-cols-2">
-                    <For each={prompts().items}>
-                      {(p) => (
-                        <EssayPromptCard
-                          prompt={p}
-                          isAdmin={isAdmin()}
-                          onWrite={(item) => {
-                            setViewHistory(false);
-                            setSelected(item);
-                          }}
-                          onDelete={removePrompt}
-                        />
-                      )}
-                    </For>
-                  </div>
-                  <Pagination
-                    page={prompts().page}
-                    pages={prompts().pages}
-                    total={prompts().total}
-                    onPageChange={setPage}
-                  />
-                </Show>
-              </Loading>
-            </Errored>
+              </Show>
+            </AsyncBoundary>
           </Show>
         }
       >

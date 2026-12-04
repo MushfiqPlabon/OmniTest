@@ -1,19 +1,17 @@
 import { Award, CheckCircle2, PenTool, TrendingUp } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createMemo, Errored, isPending, Loading, refresh, Show } from "solid-js";
-import type { Schemas } from "@/api/client";
+import { createMemo, isPending, refresh, Show } from "solid-js";
+import { api, unwrap } from "@/api/client";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
 import { buildSubjectConfig, buildSubjectRadarConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
 import { ReadinessInsights } from "@/components/analytics/ReadinessInsights";
 import { RecentActivity } from "@/components/analytics/RecentActivity";
 import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
 import { ScoreChart } from "@/components/ScoreChart";
-import { EmptyState, ErrorBanner, LoadingSkeleton } from "@/components/States";
-import { invalidateCache } from "@/state/cache";
-import { fetchMyAnalytics } from "@/state/prefetch";
+import { AsyncBoundary, EmptyState } from "@/components/States";
+import { essayPercent } from "@/lib/stats";
 
 const avgOf = (vals: number[]) => (vals.length ? `${Math.round(vals.reduce((s, n) => s + n, 0) / vals.length)}%` : "—");
-const essayPct = (e: Schemas["EssayResponse"]) => (e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0);
 
 function KpiCard(props: { label: string; value: string | number; icon: JSX.Element }) {
   return (
@@ -28,7 +26,13 @@ function KpiCard(props: { label: string; value: string | number; icon: JSX.Eleme
 }
 
 export function AnalyticsPage() {
-  const summary = createMemo(() => fetchMyAnalytics());
+  const summary = createMemo(async () => {
+    const [attempts, essays] = await Promise.all([
+      unwrap(api.GET("/api/v1/quizzes/attempts/my", { params: { query: { limit: 50, offset: 0 } } })),
+      unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 50, offset: 0 } } })),
+    ]);
+    return { attempts, essays };
+  });
 
   return (
     <div class="space-y-6">
@@ -41,77 +45,67 @@ export function AnalyticsPage() {
         </p>
       </div>
 
-      <Errored
-        fallback={(err, reset) => (
-          <ErrorBanner
-            error={err}
-            onRetry={() => {
-              invalidateCache("analytics:");
-              void refresh(summary);
-              reset();
-            }}
-          />
-        )}
-      >
-        <Loading fallback={<LoadingSkeleton label="Loading performance analytics…" rows={4} />}>
-          <Show
-            when={summary().attempts.length > 0 || summary().essays.length > 0}
-            fallback={
-              <EmptyState
-                title="No graded activity yet"
-                message="Complete a practice quiz or submit an essay to see score trends and subject averages."
+      <AsyncBoundary label="Loading performance analytics…" rows={4} onRetry={() => void refresh(summary)}>
+        <Show
+          when={summary().attempts.length > 0 || summary().essays.length > 0}
+          fallback={
+            <EmptyState
+              title="No graded activity yet"
+              message="Complete a practice quiz or submit an essay to see score trends and subject averages."
+            />
+          }
+        >
+          <div class={["space-y-6", isPending(() => summary()) ? "opacity-70 transition-opacity" : ""]}>
+            <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <KpiCard
+                label="Quizzes Taken"
+                value={summary().attempts.length}
+                icon={<CheckCircle2 class="h-4 w-4 text-brand" />}
               />
-            }
-          >
-            <div class={["space-y-6", isPending(() => summary()) ? "opacity-70 transition-opacity" : ""]}>
-              <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <KpiCard
-                  label="Quizzes Taken"
-                  value={summary().attempts.length}
-                  icon={<CheckCircle2 class="h-4 w-4 text-brand" />}
-                />
-                <KpiCard
-                  label="Avg Quiz Score"
-                  value={avgOf(summary().attempts.map((a) => a.percentage))}
-                  icon={<TrendingUp class="h-4 w-4 text-brand" />}
-                />
-                <KpiCard
-                  label="Essays Graded"
-                  value={summary().essays.length}
-                  icon={<PenTool class="h-4 w-4 text-brand" />}
-                />
-                <KpiCard
-                  label="Avg Essay Score"
-                  value={avgOf(summary().essays.map(essayPct))}
-                  icon={<Award class="h-4 w-4 text-brand" />}
-                />
-              </div>
-              <ReadinessInsights attempts={summary().attempts} essays={summary().essays} />
-              <WhatIfSimulator
-                scores={[...summary().attempts.map((a) => Math.round(a.percentage)), ...summary().essays.map(essayPct)]}
+              <KpiCard
+                label="Avg Quiz Score"
+                value={avgOf(summary().attempts.map((a) => a.percentage))}
+                icon={<TrendingUp class="h-4 w-4 text-brand" />}
               />
-              <div class="grid gap-5 lg:grid-cols-3">
-                <ScoreChart
-                  title="Score Trend & Forecast (%)"
-                  buildConfig={(isDark) => buildTrendConfig(summary().attempts, summary().essays, isDark)}
-                />
-                <ScoreChart
-                  title="Average by Subject (%)"
-                  buildConfig={(isDark) => buildSubjectConfig(summary().attempts, summary().essays, isDark)}
-                />
-                <ScoreChart
-                  title="Subject Mastery Radar"
-                  buildConfig={(isDark) => buildSubjectRadarConfig(summary().attempts, summary().essays, isDark)}
-                />
-              </div>
-              <ActivityHeatmap
-                dates={[...summary().attempts.map((a) => a.completed_at), ...summary().essays.map((e) => e.created_at)]}
+              <KpiCard
+                label="Essays Graded"
+                value={summary().essays.length}
+                icon={<PenTool class="h-4 w-4 text-brand" />}
               />
-              <RecentActivity attempts={summary().attempts} essays={summary().essays} />
+              <KpiCard
+                label="Avg Essay Score"
+                value={avgOf(summary().essays.map(essayPercent))}
+                icon={<Award class="h-4 w-4 text-brand" />}
+              />
             </div>
-          </Show>
-        </Loading>
-      </Errored>
+            <ReadinessInsights attempts={summary().attempts} essays={summary().essays} />
+            <WhatIfSimulator
+              scores={[
+                ...summary().attempts.map((a) => Math.round(a.percentage)),
+                ...summary().essays.map(essayPercent),
+              ]}
+            />
+            <div class="grid gap-5 lg:grid-cols-3">
+              <ScoreChart
+                title="Score Trend & Forecast (%)"
+                buildConfig={(isDark) => buildTrendConfig(summary().attempts, summary().essays, isDark)}
+              />
+              <ScoreChart
+                title="Average by Subject (%)"
+                buildConfig={(isDark) => buildSubjectConfig(summary().attempts, summary().essays, isDark)}
+              />
+              <ScoreChart
+                title="Subject Mastery Radar"
+                buildConfig={(isDark) => buildSubjectRadarConfig(summary().attempts, summary().essays, isDark)}
+              />
+            </div>
+            <ActivityHeatmap
+              dates={[...summary().attempts.map((a) => a.completed_at), ...summary().essays.map((e) => e.created_at)]}
+            />
+            <RecentActivity attempts={summary().attempts} essays={summary().essays} />
+          </div>
+        </Show>
+      </AsyncBoundary>
     </div>
   );
 }
