@@ -1,9 +1,4 @@
-"""Shared async CRUD base repository for SQLAlchemy ORM models.
-
-Why this exists:
-Eliminates repeated save/get/list/update/delete boilerplate across feature
-modules while keeping SQL queries isolated in repository classes.
-"""
+"""Shared async CRUD base repository for SQLAlchemy ORM models."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -12,30 +7,28 @@ from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import Float, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
 
 
 class BaseRepository[ModelT]:
-    """Shared async persistence, filtering, and pagination for ORM models."""
+    """Shared async persistence, filtering, pagination, and stats helpers."""
 
     model: type[ModelT]
 
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def save(self, entity: Any) -> Any:
-        """Stage a row (main entity or child record), commit, and refresh DB defaults."""
+    async def save(self, entity: Any, refresh_attrs: Sequence[str] = ()) -> Any:
+        """Insert/update a row, commit, and reload DB defaults and optional relations."""
         self.session.add(entity)
         await self.session.commit()
         await self.session.refresh(entity)
+        if refresh_attrs:
+            await self.session.refresh(entity, list(refresh_attrs))
         return entity
-
-    async def create(self, entity: ModelT) -> ModelT:
-        """Persist a new primary model row and return the refreshed entity."""
-        return await self.save(entity)
 
     async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> ModelT | None:
         """Return one row by primary key ID, or `None` if absent."""
@@ -65,26 +58,34 @@ class BaseRepository[ModelT]:
             stmt = filters.filter(stmt)
 
         page_params = params or Params(page=1, size=20)
-        transformer = None
-        if schema is not None:
-
-            def _to_schema(items: Sequence[Any]) -> list[Any]:
-                return [schema.model_validate(item) for item in items]
-
-            transformer = _to_schema
+        transformer = (lambda items: [schema.model_validate(item) for item in items]) if schema else None
         return await apaginate(self.session, stmt, params=page_params, transformer=transformer)
 
     async def update(self, entity: ModelT, update_data: dict[str, Any]) -> ModelT:
-        """Apply explicit PATCH column values and commit without touching relations."""
-        allowed_columns = set(entity.__mapper__.column_attrs.keys())  # type: ignore[attr-defined]
+        """Apply explicit PATCH field values and commit."""
         for key, value in update_data.items():
-            if key in allowed_columns:
+            if hasattr(entity, key):
                 setattr(entity, key, value)
-        await self.session.commit()
-        await self.session.refresh(entity)
-        return entity
+        return await self.save(entity)
 
     async def delete(self, entity: ModelT) -> None:
         """Delete an entity row and commit the transaction."""
         await self.session.delete(entity)
         await self.session.commit()
+
+    async def score_stats(
+        self,
+        model: Any,
+        user_id: int,
+        *,
+        parent_rel: Any,
+        parent_subject_col: Any,
+        subject: str | None = None,
+    ) -> tuple[int, float]:
+        """Compute total count and average percentage directly in PostgreSQL."""
+        pct_expr = case((model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0)
+        stmt = select(func.count(model.id), func.avg(pct_expr)).where(model.user_id == user_id)
+        if subject is not None:
+            stmt = stmt.join(parent_rel).where(parent_subject_col == subject.strip().lower())
+        count, avg_pct = (await self.session.execute(stmt)).one()
+        return int(count or 0), round(float(avg_pct or 0.0), 1)

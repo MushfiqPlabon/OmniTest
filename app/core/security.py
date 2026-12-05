@@ -14,12 +14,11 @@ from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
-from pwdlib.hashers.argon2 import Argon2Hasher
 
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedError
 
-_password_hash = PasswordHash((Argon2Hasher(),))
+_password_hash = PasswordHash.recommended()
 
 
 @lru_cache(maxsize=1)

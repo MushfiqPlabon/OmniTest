@@ -1,25 +1,47 @@
 """Model Context Protocol (MCP) server exposing OmniTest tools, resources, and prompts.
 
-Why this exists:
 External AI clients connect over authenticated HTTP (`/mcp`) or local stdio
-(`python -m app.mcp.server`) to search study guides and generate quizzes.
-
-How it avoids duplication:
-Delegates directly to the canonical session-isolated runners in `app.modules.chat.tools`.
+(`python -m app.mcp.server`), delegating directly to `app.modules.chat.tools`.
 """
 
 from fastmcp import FastMCP
+from fastmcp.server.auth import AccessToken, TokenVerifier
+from fastmcp.server.dependencies import get_access_token
+from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.core.schemas import DifficultyLevel, QuestionType
+from app.core.security import extract_user_id_from_token
 from app.integrations.llm.tools import GenerateQuizArgs, SearchMaterialsArgs
-from app.mcp.auth import current_mcp_user_id
+from app.modules.auth.models import User
 from app.modules.chat.tools import run_generate_practice_quiz, run_search_study_materials
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 
-mcp = FastMCP("OmniTest MCP Server")
+
+async def _is_active_user(user_id: int) -> bool:
+    """Confirm the token's user still exists and is active in PostgreSQL."""
+    async with AsyncSessionLocal() as session:
+        stmt = select(User.is_active).where(User.id == user_id)
+        return bool((await session.execute(stmt)).scalar_one_or_none())
+
+
+class JWTAuth(TokenVerifier):
+    """Bearer JWT verifier for FastMCP HTTP requests."""
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        """Validate the JWT signature/expiry and confirm the user is active."""
+        try:
+            user_id = extract_user_id_from_token(token)
+        except UnauthorizedError:
+            return None
+        if not await _is_active_user(user_id):
+            return None
+        return AccessToken(token=token, client_id=str(user_id), scopes=[])
+
+
+mcp = FastMCP("OmniTest MCP Server", auth=JWTAuth())
 
 
 @mcp.tool()
@@ -48,8 +70,8 @@ async def generate_practice_quiz(
 ) -> str:
     """Generate and save an AI practice quiz in PostgreSQL for GED/SAT prep."""
     # On HTTP `/mcp`, derive user_id strictly from the verified JWT (never caller input).
-    mcp_uid = current_mcp_user_id.get()
-    effective_user_id = mcp_uid if mcp_uid is not None else user_id
+    access = get_access_token()
+    effective_user_id = int(access.client_id) if access else user_id
     if effective_user_id is None:
         return "Authentication required: provide user_id in stdio mode or a Bearer token over HTTP."
 

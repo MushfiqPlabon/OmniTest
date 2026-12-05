@@ -14,7 +14,7 @@ from app.core.constants import CHUNK_OVERLAP, CHUNK_SIZE
 from app.core.database import release_transaction
 from app.core.utils import chunk_text
 from app.filters import StudyMaterialFilter
-from app.integrations.embedding import embedding_service
+from app.integrations import embedding
 from app.modules.materials.models import StudyMaterial
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import (
@@ -46,7 +46,7 @@ class MaterialService:
             source=data.source,
             created_by=user_id,
         )
-        saved = await self.repo.create(material)
+        saved = await self.repo.save(material)
         response = MaterialResponse.model_validate(saved)
         await self.try_ingest_chunks(response.id, response.content)
         return response
@@ -107,7 +107,7 @@ class MaterialService:
         if not raw_chunks:
             return 0
         await release_transaction(self.repo.session)
-        vectors = await embedding_service.embed_texts(raw_chunks)
+        vectors = await embedding.embed_texts(raw_chunks)
         if len(vectors) != len(raw_chunks):
             raise ValueError("Embedding count did not match chunk count")
 
@@ -130,7 +130,7 @@ class MaterialService:
     ) -> list[KnowledgeChunkResponse]:
         """Embed a query, run pgvector cosine similarity search, and return matching chunks."""
         await release_transaction(self.repo.session)
-        query_vec = await embedding_service.embed_query(query)
+        query_vec = await embedding.embed_query(query)
         rows = await self.repo.search_similar_chunks(query_vec, limit=limit)
         results: list[KnowledgeChunkResponse] = []
         for chunk, material_title, similarity in rows:

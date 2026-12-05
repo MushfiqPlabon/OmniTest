@@ -1,9 +1,4 @@
-"""Two-turn Gemini chat gateway with RAG context framing and validated tools.
-
-When & how: Builds recent turns plus `<study_materials>` (or an explicit missing
-notice), validates Gemini tool arguments via Pydantic, and sends `FunctionResponse` as `user`.
-Why: Isolates prompt formatting, schema checks, and sanitized tool errors from services.
-"""
+"""Two-turn Gemini chat gateway with RAG context framing and validated tools."""
 
 import logging
 from collections.abc import Sequence
@@ -34,10 +29,7 @@ Guidelines:
 
 def _build_chat_config(tools: Sequence[ToolSpec] | None = None) -> types.GenerateContentConfig:
     """Build Gemini chat config with system prompt, token cap, and optional tools."""
-    gemini_tools: types.ToolListUnion | None = None
-    if tools:
-        declarations = [build_function_declaration(spec) for spec in tools]
-        gemini_tools = [types.Tool(function_declarations=declarations)]
+    gemini_tools = [types.Tool(function_declarations=[build_function_declaration(s) for s in tools])] if tools else None
     return types.GenerateContentConfig(
         system_instruction=SYSTEM_INSTRUCTION,
         tools=gemini_tools,
@@ -46,26 +38,22 @@ def _build_chat_config(tools: Sequence[ToolSpec] | None = None) -> types.Generat
     )
 
 
-def _to_gemini_turn(turn: dict[str, str]) -> types.Content:
-    """Convert one saved history message into a Gemini `Content` turn."""
-    gemini_role = "user" if turn.get("role") == "user" else "model"
-    return types.Content(role=gemini_role, parts=[types.Part.from_text(text=turn.get("content", ""))])
-
-
 def _build_contents(history: list[dict[str, str]], message: str, rag_context: str | None) -> list[types.Content]:
     """Convert chat history, retrieved study chunks, and user message to Gemini Contents."""
-    recent_turns = history[-MAX_HISTORY_TURNS:]
-    contents: list[types.Content] = []
-    for turn in recent_turns:
-        if turn.get("role") != "system":
-            contents.append(_to_gemini_turn(turn))
-
-    context_block = "No relevant study materials were found in the knowledge base."
-    if rag_context:
-        context_block = f"<study_materials>\n{rag_context}\n</study_materials>"
-
-    user_prompt = f"{context_block}\n\nQuestion: {message}"
-    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=user_prompt)]))
+    contents = [
+        types.Content(
+            role="user" if turn.get("role") == "user" else "model",
+            parts=[types.Part.from_text(text=turn.get("content", ""))],
+        )
+        for turn in history[-MAX_HISTORY_TURNS:]
+        if turn.get("role") != "system"
+    ]
+    context_block = (
+        f"<study_materials>\n{rag_context}\n</study_materials>"
+        if rag_context
+        else "No relevant study materials were found in the knowledge base."
+    )
+    contents.append(types.Content(role="user", parts=[types.Part.from_text(text=f"{context_block}\n\nQuestion: {message}")]))
     return contents
 
 
@@ -102,29 +90,6 @@ async def _execute_tool_calls(
     return executed, parts
 
 
-async def _send_turn(contents: list[types.Content], tools: Sequence[ToolSpec] | None = None) -> Any:
-    """Execute one Gemini `generate_content` call."""
-    client = get_gemini_client()
-    return await client.aio.models.generate_content(
-        model=settings.GEMINI_MODEL,
-        contents=contents,
-        config=_build_chat_config(tools),
-    )
-
-
-def _extract_reply_text(response: Any, fallback: str) -> str:
-    """Extract stripped model reply text or return a safe fallback string."""
-    text = getattr(response, "text", None) or ""
-    return text.strip() or fallback
-
-
-def _get_candidate_content(response: Any) -> types.Content | None:
-    """Return the first candidate `Content` when function calls are runnable."""
-    if not response.function_calls or not response.candidates:
-        return None
-    return response.candidates[0].content
-
-
 async def chat_with_tools(
     message: str,
     history: list[dict[str, str]],
@@ -132,16 +97,21 @@ async def chat_with_tools(
     tools: Sequence[ToolSpec],
 ) -> tuple[str, list[dict[str, Any]]]:
     """Send a chat turn to Gemini, execute any requested tools, and return the final reply."""
+    client = get_gemini_client()
     contents = _build_contents(history, message, rag_context)
-    response = await _send_turn(contents, tools=tools)
-    model_content = _get_candidate_content(response)
-    if model_content is None:
-        return _extract_reply_text(response, "I am here to help you study for GED and SAT exams."), []
+    response = await client.aio.models.generate_content(
+        model=settings.GEMINI_MODEL, contents=contents, config=_build_chat_config(tools)
+    )
+    if not response.function_calls or not response.candidates:
+        reply = (getattr(response, "text", None) or "").strip()
+        return reply or "I am here to help you study for GED and SAT exams.", []
 
-    tool_map = {spec.name: spec for spec in tools}
-    executed_calls, tool_parts = await _execute_tool_calls(response.function_calls, tool_map)
-    contents.append(model_content)
+    executed_calls, tool_parts = await _execute_tool_calls(response.function_calls, {s.name: s for s in tools})
+    contents.append(response.candidates[0].content)
     contents.append(types.Content(role="user", parts=tool_parts))
 
-    final_response = await _send_turn(contents)
-    return _extract_reply_text(final_response, "Completed requested action."), executed_calls
+    final = await client.aio.models.generate_content(
+        model=settings.GEMINI_MODEL, contents=contents, config=_build_chat_config()
+    )
+    final_reply = (getattr(final, "text", None) or "").strip()
+    return final_reply or "Completed requested action.", executed_calls

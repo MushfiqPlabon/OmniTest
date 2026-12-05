@@ -12,14 +12,14 @@ from typing import Any
 from google.genai import types
 from pydantic import BaseModel, Field
 
-from app.core.schemas import DifficultyLevel, QuestionType
+from app.core.schemas import DifficultyLevel, QuestionType, SlugField
 
 
 class GenerateQuizArgs(BaseModel):
     """Validated inputs for creating an AI-generated practice quiz."""
 
-    subject: str = Field(..., min_length=2, max_length=100, description="Subject (e.g. math, science, writing)")
-    topic: str = Field(..., min_length=2, max_length=100, description="Specific topic (e.g. algebra, genetics)")
+    subject: SlugField = Field(..., description="Subject (e.g. math, science, writing)")
+    topic: SlugField = Field(..., description="Specific topic (e.g. algebra, genetics)")
     difficulty: DifficultyLevel = Field(default="medium", description="Difficulty: easy, medium, or hard")
     num_questions: int = Field(default=5, ge=1, le=10, description="Number of questions (1-10)")
     question_type: QuestionType = Field(default="mcq", description="Question format: mcq or short_answer")

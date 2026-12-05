@@ -1,8 +1,7 @@
 """Custom application exceptions and global FastAPI error handlers.
 
-Why this exists:
-Services raise domain errors (`NotFoundError`, `ConflictError`, etc.) without
-importing HTTP response logic. FastAPI maps every failure to `ErrorResponse` JSON.
+Services raise simple domain errors (`NotFoundError`, `ConflictError`, etc.);
+these global handlers turn every failure into consistent `ErrorResponse` JSON.
 """
 
 import logging
@@ -79,30 +78,37 @@ class ValidationError(AppException):
     error_type = "validation_error"
 
 
-async def app_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+def _error_response(
+    status_code: int,
+    error: str,
+    message: str,
+    details: dict[str, Any] | None = None,
+    headers: dict[str, str] | None = None,
+) -> JSONResponse:
+    """Build a uniform `ErrorResponse` JSON response."""
+    body = ErrorResponse(error=error, message=message, details=details or {}).model_dump()
+    return JSONResponse(status_code=status_code, content=body, headers=headers)
+
+
+async def app_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Convert any `AppException` subclass into a uniform `ErrorResponse` JSON response."""
-    assert isinstance(exc, AppException)
-    body = ErrorResponse(error=exc.error_type, message=exc.message, details=exc.details).model_dump()
-    return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
+    return _error_response(exc.status_code, exc.error_type, exc.message, exc.details, exc.headers)
 
 
-async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Convert FastAPI request validation errors into a uniform 422 `ErrorResponse`."""
-    assert isinstance(exc, RequestValidationError)
-    body = ErrorResponse(
-        error="validation_error",
-        message="Invalid request parameters or payload",
-        details={"errors": jsonable_encoder(exc.errors())},
-    ).model_dump()
-    return JSONResponse(status_code=422, content=body)
+    return _error_response(
+        422,
+        "validation_error",
+        "Invalid request parameters or payload",
+        {"errors": jsonable_encoder(exc.errors())},
+    )
 
 
-async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Convert Starlette/FastAPI HTTP exceptions while preserving status and response headers."""
-    assert isinstance(exc, StarletteHTTPException)
     error_type = _HTTP_ERROR_TYPES.get(exc.status_code, "http_error")
-    body = ErrorResponse(error=error_type, message=str(exc.detail), details={}).model_dump()
-    return JSONResponse(status_code=exc.status_code, content=body, headers=exc.headers)
+    return _error_response(exc.status_code, error_type, str(exc.detail), headers=exc.headers)
 
 
 def _map_gemini_status(upstream_code: int) -> tuple[int, str, str]:
@@ -114,27 +120,20 @@ def _map_gemini_status(upstream_code: int) -> tuple[int, str, str]:
     return 502, "ai_upstream_error", "AI service request failed. Check AI provider configuration."
 
 
-async def gemini_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def gemini_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Map upstream Gemini API failures into sanitized 429/503/502 `ErrorResponse` payloads."""
-    assert isinstance(exc, GeminiAPIError)
     upstream_code = int(exc.code or 502)
     logger.warning(
         "Gemini API error %s on %s %s (%s)", upstream_code, request.method, request.url.path, exc.status or "ERROR"
     )
     status_code, error_type, message = _map_gemini_status(upstream_code)
-    body = ErrorResponse(error=error_type, message=message, details={"upstream_status": upstream_code}).model_dump()
-    return JSONResponse(status_code=status_code, content=body)
+    return _error_response(status_code, error_type, message, {"upstream_status": upstream_code})
 
 
 async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Log unexpected server errors privately and return a sanitized 500 JSON payload."""
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path, exc_info=exc)
-    body = ErrorResponse(
-        error="internal_server_error",
-        message="An unexpected error occurred. Please try again later.",
-        details={},
-    ).model_dump()
-    return JSONResponse(status_code=500, content=body)
+    return _error_response(500, "internal_server_error", "An unexpected error occurred. Please try again later.")
 
 
 def register_exception_handlers(app: FastAPI) -> None:

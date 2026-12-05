@@ -17,6 +17,11 @@
 
 OmniTest is an exam-preparation API and AI tutoring agent built for **GED and Digital SAT coaching-center instructors** (who manage study guides, quizzes, and essay prompts) and **self-study students** (who practice quizzes, submit essays for rubric grading, and ask curriculum-grounded questions). Subjects, topics, and essay grading rubrics live as structured data in PostgreSQL, so this prototype can later serve additional exam boards and local-language curricula with minimal core changes.
 
+### Target Customers & Business Model
+- **B2B Coaching Centers**: Monthly per-branch subscription giving instructors custom study-guide RAG ingestion, cohort analytics, and automated essay rubric grading.
+- **B2C Self-Study Students**: Monthly seat plan for on-demand AI tutoring, adaptive practice quizzes, and instant rubric feedback.
+- **Institutional Value**: Replaces ad-hoc PDF/spreadsheet workflows with curriculum-grounded answers and reproducible grading at low per-student LLM cost.
+
 ### Key Capabilities
 - **Curriculum-Grounded RAG (`pgvector`)**: Splits study guides into `500`-character chunks (`50`-character overlap), embeds them into `384`-dimensional vectors (`gemini-embedding-2`), and queries an HNSW cosine index in PostgreSQL. Explicitly informs users when no matching chunks pass the similarity threshold (`0.70`).
 - **Schema-Validated Tool Calling**: Gemini routes requests through Pydantic-validated `ToolSpec` tools (`generate_practice_quiz`, `get_student_progress`, `search_study_materials`) executed inside isolated `AsyncSessionLocal()` database sessions with `user_id` bound in closures.
@@ -102,17 +107,18 @@ sequenceDiagram
 
 ```text
 app/
-├── main.py             # FastAPI app, security headers, CORS, /api/v1 & Bearer-guarded /mcp mount
-├── filters.py          # fastapi-filter query specs (subject, topic, difficulty, search)
-├── core/               # Settings, async DB, BaseRepository, Argon2id/JWT security, URL helper, errors, utils
-├── integrations/       # Retry-enabled Gemini client, structured JSON, ToolSpec gateway, 384d embeddings
-├── mcp/                # FastMCP server (server.py) + ASGI Bearer auth middleware (auth.py)
-└── modules/            # auth, materials, quizzes, essays, chat (controllers/services/repos/schemas/models/deps)
-alembic/                # Async Alembic schema migration (0001_initial_schema.py with 11 tables + HNSW index)
-scripts/                # Idempotent seeding (seed.py + scripts/data/) and markdown ingestion (ingest.py)
+├── app/
+│   ├── main.py         # FastAPI app, CORS config, /api/v1 routes & /mcp HTTP mount
+│   ├── filters.py      # fastapi-filter query specs (subject, topic, difficulty, search)
+│   ├── core/           # Settings, async DB, BaseRepository, Argon2id/JWT security, errors, utils
+│   ├── integrations/   # Retry-enabled Gemini client, structured JSON, ToolSpec gateway, 384d embeddings
+│   ├── mcp/            # FastMCP server (server.py) with native TokenVerifier JWT auth
+│   └── modules/        # auth, materials, quizzes, essays, chat (controllers/services/repos/schemas/models/deps)
+├── alembic/            # Async Alembic schema migration (0001_initial_schema.py with 11 tables + HNSW index)
+└── scripts/            # Idempotent seeding (seed.py + scripts/data/) and markdown ingestion (ingest.py)
 ```
 
-All `59` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
+All `57` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
 
 ---
 
@@ -165,7 +171,7 @@ uv run uvicorn app.main:app --reload
 
 ## API & MCP Reference
 
-Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`34` `/api/v1` operations across `24` versioned paths plus `/mcp`, `41` schemas).
+Interactive OpenAPI documentation is served at `/docs` (Swagger UI) and `/redoc` (`34` `/api/v1` operations across `24` versioned paths, `41` schemas; `/mcp` is mounted as a separate FastMCP Streamable HTTP sub-app).
 
 ### Authentication
 ```bash
