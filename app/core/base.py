@@ -18,12 +18,16 @@ def utc_now() -> datetime:
 
 
 def normalize_async_database_url(url: str) -> str:
-    """Rewrite cloud `postgres://` URLs and `sslmode` params for asyncpg."""
+    """Rewrite cloud `postgres://` URLs and libpq-only query params for asyncpg."""
     parsed = make_url(url.strip())
     if parsed.drivername in ("postgres", "postgresql"):
         parsed = parsed.set(drivername="postgresql+asyncpg")
-    if "sslmode" in parsed.query:
-        clean_query = {("ssl" if k == "sslmode" else k): v for k, v in parsed.query.items()}
+    if parsed.query:
+        clean_query = {
+            ("ssl" if k == "sslmode" else k): v
+            for k, v in parsed.query.items()
+            if k != "channel_binding"
+        }
         parsed = parsed.set(query=clean_query)
     # `hide_password=False` avoids SQLAlchemy masking the password as `***`.
     return parsed.render_as_string(hide_password=False)

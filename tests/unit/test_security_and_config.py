@@ -52,7 +52,7 @@ def test_jwt_create_decode_and_expiry():
 
 
 def test_normalize_async_database_url():
-    raw = "postgres://user:pass@host:5432/db?sslmode=require"
+    raw = "postgres://user:pass@host:5432/db?sslmode=require&channel_binding=require"
     normalized = normalize_async_database_url(raw)
     assert normalized == "postgresql+asyncpg://user:pass@host:5432/db?ssl=require"
 
