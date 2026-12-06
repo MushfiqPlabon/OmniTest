@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "api:types": "openapi-typescript https://omnitest-6fed.onrender.com/openapi.json -o src/api/schema.d.ts"
+    "api:types": "openapi-typescript https://omnitest-0ttg.onrender.com/openapi.json -o src/api/schema.d.ts"
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.10.3",

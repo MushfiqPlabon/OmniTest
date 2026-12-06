@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       proxy: {
         "/api": {
-          target: env.VITE_DEV_PROXY_TARGET || "https://omnitest-6fed.onrender.com",
+          target: env.VITE_DEV_PROXY_TARGET || "https://omnitest-0ttg.onrender.com",
           changeOrigin: true,
           secure: true,
         },

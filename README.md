@@ -1,6 +1,6 @@
 # OmniTest Frontend
 
-AI-assisted exam preparation SPA for GED and Digital SAT learners, built with **SolidJS 2.0.3**, **Vite 8**, **Tailwind CSS v4**, and **Bun**. Connects directly to the deployed FastAPI backend at `https://omnitest-6fed.onrender.com` without duplicating grading, filtering, pagination, rubric clamping, or authorization on the client.
+AI-assisted exam preparation SPA for GED and Digital SAT learners, built with **SolidJS 2.0.3**, **Vite 8**, **Tailwind CSS v4**, and **Bun**. Connects directly to the deployed FastAPI backend at `https://omnitest-0ttg.onrender.com` without duplicating grading, filtering, pagination, rubric clamping, or authorization on the client.
 
 ## Stack
 
@@ -17,7 +17,7 @@ bun install
 bun run dev
 ```
 
-Vite serves on `http://localhost:5173` and proxies `/api/*` directly to `https://omnitest-6fed.onrender.com` so local dev works with an empty `VITE_API_BASE_URL` and no CORS issues.
+Vite serves on `http://localhost:5173` and proxies `/api/*` directly to `https://omnitest-0ttg.onrender.com` so local dev works with an empty `VITE_API_BASE_URL` and no CORS issues.
 
 ## Scripts
 
@@ -25,12 +25,12 @@ Vite serves on `http://localhost:5173` and proxies `/api/*` directly to `https:/
 - `bun run typecheck` — Run `tsc --noEmit`
 - `bun run build` — Production build to `dist/`
 - `bun run preview` — Preview production bundle locally
-- `bun run api:types` — Regenerate `src/api/schema.d.ts` from `https://omnitest-6fed.onrender.com/openapi.json`
+- `bun run api:types` — Regenerate `src/api/schema.d.ts` from `https://omnitest-0ttg.onrender.com/openapi.json`
 
 ## Static Deployment (Cloudflare Pages / Vercel)
 
 1. Build command: `bun run build` (output directory: `dist`)
 2. Set environment variables:
-   - `VITE_API_BASE_URL=https://omnitest-6fed.onrender.com/api/v1`
+   - `VITE_API_BASE_URL=https://omnitest-0ttg.onrender.com/api/v1`
    - `VITE_SHOW_DEMO_LOGIN=true` (or `false` to hide 1-click demo buttons)
 3. Ensure your deployed origin URL is included in the backend `CORS_ORIGINS` setting on Render, and configure SPA fallback routing (`/* -> /index.html`).

@@ -3,7 +3,7 @@
 ## 1. Overview & Branch Scope
 
 - **Purpose:** Single-page web client for **OmniTest** (AI-assisted GED & Digital SAT exam preparation: AI Tutor chat with RAG citations, practice quizzes, rubric-graded essays, study library with LaTeX rendering, and score analytics).
-- **Frontend-Only Branch:** The `frontend` branch contains only the SPA client. The FastAPI backend lives on `main` and is deployed at `https://omnitest-6fed.onrender.com`. Keep `LICENSE` (`AGPL-3.0-only`) and `NOTICE` intact.
+- **Frontend-Only Branch:** The `frontend` branch contains only the SPA client. The FastAPI backend lives on `main` and is deployed at `https://omnitest-0ttg.onrender.com`. Keep `LICENSE` (`AGPL-3.0-only`) and `NOTICE` intact.
 - **Agent Tooling:** `AGENTS.md` and `skills-lock.json` are tracked in Git as shared context and pinned skill metadata; local IDE/agent install folders (`.agents/`, `.claude/`, `.kiro/`, `.cursor/`, `.codex/`, `.gemini/`, `.windsurf/`, `.opencode/`, `.roo/`) are gitignored.
 
 ## 2. Tech Stack, Commands & Environment
@@ -16,11 +16,11 @@
   - `bun run typecheck` — run `tsc --noEmit` across `src/` and `vite.config.ts`
   - `bun run build` — build production bundle into `dist/`
   - `bun run preview` — preview built `dist/` locally
-  - `bun run api:types` — regenerate `src/api/schema.d.ts` from `https://omnitest-6fed.onrender.com/openapi.json`
+  - `bun run api:types` — regenerate `src/api/schema.d.ts` from `https://omnitest-0ttg.onrender.com/openapi.json`
 - **Environment Variables (`.env` / `.env.example`):**
-  - `VITE_API_BASE_URL` — leave empty in local dev so Vite proxies `/api/*` cleanly; set to `https://omnitest-6fed.onrender.com/api/v1` on Cloudflare Pages / Vercel static builds.
+  - `VITE_API_BASE_URL` — leave empty in local dev so Vite proxies `/api/*` cleanly; set to `https://omnitest-0ttg.onrender.com/api/v1` on Cloudflare Pages / Vercel static builds.
   - `VITE_SHOW_DEMO_LOGIN` — `"true"` enables 1-click Demo Student / Demo Admin sign-in controls; `"false"` hides them.
-  - `VITE_DEV_PROXY_TARGET` — optional `vite.config.ts` (`loadEnv`) override for `/api` proxy target during local/mock dev testing (defaults to `https://omnitest-6fed.onrender.com`).
+  - `VITE_DEV_PROXY_TARGET` — optional `vite.config.ts` (`loadEnv`) override for `/api` proxy target during local/mock dev testing (defaults to `https://omnitest-0ttg.onrender.com`).
 
 ## 3. Repository & Source Layout
 
