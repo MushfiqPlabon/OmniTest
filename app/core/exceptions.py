@@ -120,7 +120,12 @@ async def gemini_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Map upstream Gemini API failures into sanitized 429/503/502 `ErrorResponse` payloads."""
     upstream_code = int(exc.code or 502)
     logger.warning(
-        "Gemini API error %s on %s %s (%s)", upstream_code, request.method, request.url.path, exc.status or "ERROR"
+        "Gemini API error %s on %s %s (%s): %s",
+        upstream_code,
+        request.method,
+        request.url.path,
+        exc.status or "ERROR",
+        getattr(exc, "message", "") or "No upstream detail",
     )
     status_code, error_type, message = _map_gemini_status(upstream_code)
     return _error_response(status_code, error_type, message, {"upstream_status": upstream_code})
