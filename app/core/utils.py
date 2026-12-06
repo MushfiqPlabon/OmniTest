@@ -15,24 +15,25 @@ def normalize_vector(raw_values: Sequence[float]) -> list[float]:
 
 
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHUNK_OVERLAP) -> list[str]:
-    """Split text into overlapping chunks along spaces in O(n) time."""
+    """Split text into overlapping chunks along spaces or newlines in O(n) time."""
     text = text.strip()
     if not text:
         return []
+    overlap = min(chunk_overlap, chunk_size - 1) if chunk_size > 1 else 0
     chunks: list[str] = []
     start, n = 0, len(text)
     while start < n:
         end = min(start + chunk_size, n)
         if end < n:
-            space = text.rfind(" ", start, end)
-            if space > start:
-                end = space
+            split_at = max(text.rfind(" ", start, end), text.rfind("\n", start, end))
+            if split_at > start + overlap:
+                end = split_at
         chunk = text[start:end].strip()
         if chunk:
             chunks.append(chunk)
         if end >= n:
             break
-        start = max(start + 1, end - chunk_overlap)
+        start = max(start + 1, end - overlap)
     return chunks
 
 

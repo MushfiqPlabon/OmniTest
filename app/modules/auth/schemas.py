@@ -65,6 +65,11 @@ class UserResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_validator("role", mode="before")
+    @classmethod
+    def _extract_role_name(cls, value: object) -> str:
+        return value.name if hasattr(value, "name") else str(value or "student")
+
 
 class UserStatusUpdate(BaseModel):
     """Admin `PATCH` payload for enabling or disabling a student account."""

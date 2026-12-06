@@ -5,26 +5,19 @@ Async SQLAlchemy cannot lazily load `quiz.questions` outside an open query,
 so `selectinload(...)` fetches related rows in a single batched SELECT.
 """
 
-from collections.abc import Sequence
-from typing import Any
-
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
-from app.core.repository import BaseRepository
+from app.core.repository import BaseRepository, compute_score_stats
+from app.core.schemas import normalize_optional_slug
 from app.modules.quizzes.models import Quiz, QuizAttempt
 
 
 class QuizRepository(BaseRepository[Quiz]):
-    """Inherits quiz CRUD from `BaseRepository` and loads nested questions/attempts."""
+    """Inherits quiz CRUD from `BaseRepository` and loads attempts/stats."""
 
     model = Quiz
-
-    async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> Quiz | None:
-        """Load one quiz together with its `questions` relationship pre-populated."""
-        load_options = options or (selectinload(Quiz.questions),)
-        return await super().get_by_id(entity_id, options=load_options)
 
     async def get_attempts(
         self,
@@ -33,11 +26,16 @@ class QuizRepository(BaseRepository[Quiz]):
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
+        *,
+        include_quiz: bool = True,
     ) -> list[QuizAttempt]:
         """List quiz attempts filtered by quiz, user, and/or subject, newest first."""
-        stmt = select(QuizAttempt).options(selectinload(QuizAttempt.quiz))
-        if subject is not None:
-            stmt = stmt.join(QuizAttempt.quiz).where(Quiz.subject == subject.strip().lower())
+        stmt = select(QuizAttempt)
+        if include_quiz:
+            stmt = stmt.options(selectinload(QuizAttempt.quiz))
+        clean_subject = normalize_optional_slug(subject)
+        if clean_subject is not None:
+            stmt = stmt.join(QuizAttempt.quiz).where(Quiz.subject == clean_subject)
         if quiz_id is not None:
             stmt = stmt.where(QuizAttempt.quiz_id == quiz_id)
         if user_id is not None:
@@ -48,6 +46,6 @@ class QuizRepository(BaseRepository[Quiz]):
 
     async def get_progress_stats(self, user_id: int, subject: str | None = None) -> tuple[int, float]:
         """Compute total attempt count and mean percentage directly in PostgreSQL."""
-        return await self.score_stats(
-            QuizAttempt, user_id, parent_rel=QuizAttempt.quiz, parent_subject_col=Quiz.subject, subject=subject
+        return await compute_score_stats(
+            self.session, QuizAttempt, user_id, parent_rel=QuizAttempt.quiz, parent_subject_col=Quiz.subject, subject=subject
         )

@@ -14,14 +14,9 @@ from app.modules.materials.dependencies import get_material_service
 from app.modules.materials.services import MaterialService
 
 
-def get_chat_repo(session: AsyncSession = Depends(get_db_session)) -> ChatRepository:
-    """Create a per-request `ChatRepository` bound to the active DB session."""
-    return ChatRepository(session)
-
-
 def get_chat_service(
-    chat_repo: ChatRepository = Depends(get_chat_repo),
+    session: AsyncSession = Depends(get_db_session),
     material_service: MaterialService = Depends(get_material_service),
 ) -> ChatService:
     """Assemble `ChatService` with chat history storage and RAG material search."""
-    return ChatService(chat_repo, material_service)
+    return ChatService(ChatRepository(session), material_service)

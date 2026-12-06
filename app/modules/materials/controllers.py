@@ -10,25 +10,29 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi_filter import FilterDepends
-from fastapi_pagination import Page, Params
+from fastapi_pagination import Page
 
 from app.core.schemas import DifficultyLevel
 from app.filters import StudyMaterialFilter
-from app.modules.auth.dependencies import get_current_user, require_admin
-from app.modules.auth.models import User
+from app.modules.auth.dependencies import AdminUser, PageParams, get_current_user, require_admin
 from app.modules.materials.dependencies import get_material_service
 from app.modules.materials.schemas import IngestResponse, MaterialCreate, MaterialResponse, MaterialUpdate
 from app.modules.materials.services import MaterialService
 
 router = APIRouter(prefix="/materials", tags=["Study Materials"])
+MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]
 
 
-@router.get("", response_model=Page[MaterialResponse], status_code=status.HTTP_200_OK)
+@router.get(
+    "",
+    response_model=Page[MaterialResponse],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
+)
 async def list_materials(
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    _: Annotated[User, Depends(get_current_user)],
+    service: MaterialServiceDep,
     filters: Annotated[StudyMaterialFilter, FilterDepends(StudyMaterialFilter)],
-    params: Annotated[Params, Depends()],
+    params: PageParams,
 ) -> Page[MaterialResponse]:
     """List study materials with optional subject, topic, difficulty, keyword search, and paging."""
     return await service.list_materials(filters=filters, params=params)
@@ -37,8 +41,8 @@ async def list_materials(
 @router.post("", response_model=MaterialResponse, status_code=status.HTTP_201_CREATED)
 async def create_material(
     payload: MaterialCreate,
-    current_user: Annotated[User, Depends(require_admin)],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    current_user: AdminUser,
+    service: MaterialServiceDep,
 ) -> MaterialResponse:
     """Create a new study material from a JSON body (admin only)."""
     return await service.create_material(payload, user_id=current_user.id)
@@ -49,8 +53,8 @@ async def upload_material_file(
     title: Annotated[str, Form()],
     subject: Annotated[str, Form()],
     topic: Annotated[str, Form()],
-    current_user: Annotated[User, Depends(require_admin)],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    current_user: AdminUser,
+    service: MaterialServiceDep,
     difficulty: Annotated[DifficultyLevel, Form()] = "medium",
     file: UploadFile = File(...),
 ) -> MaterialResponse:
@@ -65,42 +69,48 @@ async def upload_material_file(
     )
 
 
-@router.get("/{material_id}", response_model=MaterialResponse, status_code=status.HTTP_200_OK)
-async def get_material(
-    material_id: int,
-    service: Annotated[MaterialService, Depends(get_material_service)],
-    _: Annotated[User, Depends(get_current_user)],
-) -> MaterialResponse:
+@router.get(
+    "/{material_id}",
+    response_model=MaterialResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(get_current_user)],
+)
+async def get_material(material_id: int, service: MaterialServiceDep) -> MaterialResponse:
     """Fetch a single study material by ID (raises HTTP 404 if missing)."""
     return await service.get_by_id(material_id)
 
 
-@router.patch("/{material_id}", response_model=MaterialResponse, status_code=status.HTTP_200_OK)
+@router.patch(
+    "/{material_id}",
+    response_model=MaterialResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
 async def update_material(
     material_id: int,
     payload: MaterialUpdate,
-    _: Annotated[User, Depends(require_admin)],
-    service: Annotated[MaterialService, Depends(get_material_service)],
+    service: MaterialServiceDep,
 ) -> MaterialResponse:
     """Partially update a study material and re-embed chunks if text changed (admin only)."""
     return await service.update_material(material_id, payload)
 
 
-@router.delete("/{material_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_material(
-    material_id: int,
-    _: Annotated[User, Depends(require_admin)],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-) -> None:
+@router.delete(
+    "/{material_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
+async def delete_material(material_id: int, service: MaterialServiceDep) -> None:
     """Delete a study material and cascade-delete all of its vector chunks (admin only)."""
     await service.delete_material(material_id)
 
 
-@router.post("/{material_id}/ingest", response_model=IngestResponse, status_code=status.HTTP_200_OK)
-async def reingest_material(
-    material_id: int,
-    _: Annotated[User, Depends(require_admin)],
-    service: Annotated[MaterialService, Depends(get_material_service)],
-) -> IngestResponse:
+@router.post(
+    "/{material_id}/ingest",
+    response_model=IngestResponse,
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
+async def reingest_material(material_id: int, service: MaterialServiceDep) -> IngestResponse:
     """Rebuild vector embeddings for an existing material (admin only)."""
     return await service.reingest_material(material_id)

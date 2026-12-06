@@ -1,9 +1,9 @@
 """Shared Pydantic schemas, normalized field types, and reusable query helpers."""
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from fastapi import Query
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationInfo, field_validator
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
 
@@ -19,11 +19,12 @@ def normalize_slug(value: Any) -> Any:
     return value
 
 
-def reject_null(value: Any) -> Any:
-    """Reject explicit `null` for fields that are optional only in PATCH payloads."""
+def normalize_optional_slug(value: Any) -> str | None:
+    """Normalize optional string query parameters, turning blank values into `None`."""
     if value is None:
-        raise ValueError("Field cannot be null")
-    return value
+        return None
+    clean = str(value).strip().lower()
+    return clean or None
 
 
 SlugField = Annotated[
@@ -31,9 +32,19 @@ SlugField = Annotated[
     BeforeValidator(normalize_slug),
     StringConstraints(min_length=2, max_length=100),
 ]
-# PATCH helpers: omitted fields stay unchanged, while explicit JSON null is rejected.
-NonNullSlug = Annotated[SlugField, BeforeValidator(reject_null)]
-NonNullDifficulty = Annotated[DifficultyLevel, BeforeValidator(reject_null)]
+
+
+class PatchModel(BaseModel):
+    """Base schema for PATCH payloads: omitted fields stay unset, explicit JSON nulls fail 422."""
+
+    nullable_fields: ClassVar[frozenset[str]] = frozenset()
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _reject_null_values(cls, value: Any, info: ValidationInfo) -> Any:
+        if value is None and info.field_name not in cls.nullable_fields:
+            raise ValueError("Field cannot be null")
+        return value
 
 
 class HistoryParams:

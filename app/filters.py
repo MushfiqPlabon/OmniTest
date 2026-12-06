@@ -5,12 +5,10 @@ Maps query parameters (`?subject=...&topic=...&difficulty=...&search=...`) to
 SQLAlchemy filters using `fastapi-filter`'s built-in `search_model_fields`.
 """
 
-from typing import Any
-
 from fastapi_filter.contrib.sqlalchemy import Filter
 from pydantic import field_validator
 
-from app.core.schemas import normalize_slug
+from app.core.schemas import normalize_optional_slug
 from app.modules.essays.models import EssayPrompt
 from app.modules.materials.models import StudyMaterial
 from app.modules.quizzes.models import Quiz
@@ -24,11 +22,20 @@ class SearchFilterFields(Filter):
     difficulty: str | None = None
     search: str | None = None
 
-    @field_validator("subject", "topic", mode="after")
+    @field_validator("subject", "topic", "difficulty", mode="after")
     @classmethod
-    def _normalize_slug_fields(cls, value: str | None) -> Any:
-        """Lowercase and trim filter slugs so `?subject=Math` matches `'math'`."""
-        return normalize_slug(value)
+    def _normalize_slug_fields(cls, value: str | None) -> str | None:
+        """Normalize optional slug filters and convert blank values to `None`."""
+        return normalize_optional_slug(value)
+
+    @field_validator("search", mode="after")
+    @classmethod
+    def _normalize_search_field(cls, value: str | None) -> str | None:
+        """Trim keyword searches and drop empty strings so SQL avoids `ILIKE '%%'` scans."""
+        if value is None:
+            return None
+        clean = value.strip()
+        return clean or None
 
 
 class StudyMaterialFilter(SearchFilterFields):

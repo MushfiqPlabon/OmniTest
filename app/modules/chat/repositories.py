@@ -71,13 +71,22 @@ class ChatRepository(BaseRepository[ChatSession]):
     ) -> None:
         """Persist user and assistant messages together in a single database commit."""
         msgs = [
-            ChatMessage(
-                session_id=session_id,
-                role=role,
-                content=content,
-                tool_calls=tool_calls,
-            )
+            ChatMessage(session_id=session_id, role=role, content=content, tool_calls=tool_calls)
             for role, content, tool_calls in items
         ]
         self.session.add_all(msgs)
         await self.session.commit()
+
+    async def create_session_with_messages(
+        self,
+        user_id: int,
+        title: str,
+        items: list[tuple[str, str, list[dict[str, Any]] | None]],
+    ) -> ChatSession:
+        """Create a new chat session and its initial turns atomically in one commit."""
+        session = ChatSession(
+            user_id=user_id,
+            title=title,
+            messages=[ChatMessage(role=r, content=c, tool_calls=t) for r, c, t in items],
+        )
+        return await self.save(session)

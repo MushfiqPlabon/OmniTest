@@ -21,6 +21,8 @@ class StoredChatMessageSchema(BaseModel):
     role: str
     content: str
 
+    model_config = ConfigDict(from_attributes=True)
+
 
 class ChatRequest(BaseModel):
     """Incoming student question with optional recent turns and persistent `session_id`."""

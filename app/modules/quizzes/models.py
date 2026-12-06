@@ -7,7 +7,7 @@ Table relationships:
 
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import Base, TimestampMixin, utc_now
@@ -64,12 +64,13 @@ class QuizAttempt(Base):
     """Recorded student submission and graded score for a quiz."""
 
     __tablename__ = "quiz_attempts"
+    __table_args__ = (Index("ix_quiz_attempts_user_completed", "user_id", "completed_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     quiz_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
     score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     answers: Mapped[dict[str, str]] = mapped_column(JSON, nullable=False, default=dict)

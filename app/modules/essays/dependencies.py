@@ -8,11 +8,6 @@ from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.services import EssayService
 
 
-def get_essay_repo(session: AsyncSession = Depends(get_db_session)) -> EssayRepository:
-    """Create a per-request `EssayRepository` using the active database session."""
-    return EssayRepository(session)
-
-
-def get_essay_service(repo: EssayRepository = Depends(get_essay_repo)) -> EssayService:
+def get_essay_service(session: AsyncSession = Depends(get_db_session)) -> EssayService:
     """Create a per-request `EssayService` backed by `EssayRepository`."""
-    return EssayService(repo)
+    return EssayService(EssayRepository(session))

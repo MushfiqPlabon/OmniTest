@@ -40,3 +40,14 @@ def test_essay_prompt_filter_search_compiles():
     sql = _compile_sql(flt.filter(select(EssayPrompt)))
     assert "essay_prompts.topic ILIKE '%%micro-grids%%'" in sql
     assert "essay_prompts.prompt_text ILIKE '%%micro-grids%%'" in sql
+
+
+def test_filter_normalizes_blank_and_uppercase_fields():
+    flt = StudyMaterialFilter(subject="  ", difficulty="MEDIUM", search="   ")
+    assert flt.subject is None
+    assert flt.difficulty == "medium"
+    assert flt.search is None
+
+    sql = _compile_sql(flt.filter(select(StudyMaterial)))
+    assert "study_materials.difficulty = 'medium'" in sql
+    assert "ILIKE" not in sql

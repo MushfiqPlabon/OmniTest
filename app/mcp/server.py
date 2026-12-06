@@ -4,20 +4,22 @@ External AI clients connect over authenticated HTTP (`/mcp`) or local stdio
 (`python -m app.mcp.server`), delegating directly to `app.modules.chat.tools`.
 """
 
+from typing import Annotated
+
 from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
+from pydantic import Field
 from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.exceptions import NotFoundError, UnauthorizedError
+from app.core.exceptions import UnauthorizedError
 from app.core.schemas import DifficultyLevel, QuestionType
 from app.core.security import extract_user_id_from_token
 from app.integrations.llm.tools import GenerateQuizArgs, SearchMaterialsArgs
 from app.modules.auth.models import User
 from app.modules.chat.tools import run_generate_practice_quiz, run_search_study_materials
 from app.modules.materials.repositories import MaterialRepository
-from app.modules.materials.services import MaterialService
 
 
 async def _is_active_user(user_id: int) -> bool:
@@ -45,7 +47,10 @@ mcp = FastMCP("OmniTest MCP Server", auth=JWTAuth())
 
 
 @mcp.tool()
-async def search_study_materials(query: str, limit: int = 5) -> str:
+async def search_study_materials(
+    query: Annotated[str, Field(min_length=1, max_length=500)],
+    limit: Annotated[int, Field(ge=1, le=20)] = 5,
+) -> str:
     """Search the OmniTest knowledge base by semantic similarity using pgvector."""
     data = await run_search_study_materials(SearchMaterialsArgs(query=query, limit=limit))
     results = data["results"]
@@ -64,7 +69,7 @@ async def generate_practice_quiz(
     subject: str,
     topic: str,
     difficulty: DifficultyLevel = "medium",
-    num_questions: int = 3,
+    num_questions: Annotated[int, Field(ge=1, le=10)] = 3,
     question_type: QuestionType = "mcq",
     user_id: int | None = None,
 ) -> str:
@@ -98,9 +103,8 @@ async def get_study_material_resource(material_id: str) -> str:
         return "Invalid material_id format"
 
     async with AsyncSessionLocal() as session:
-        try:
-            material = await MaterialService(MaterialRepository(session)).get_by_id(parsed_id)
-        except NotFoundError:
+        material = await MaterialRepository(session).get_by_id(parsed_id)
+        if not material:
             return f"Study material #{material_id} not found."
 
     return (

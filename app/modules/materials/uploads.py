@@ -26,7 +26,10 @@ async def parse_uploaded_material(
     if len(content_bytes) > MAX_UPLOAD_BYTES:
         raise ValidationError("Uploaded file exceeds the 2 MB limit")
 
-    content_text = content_bytes.decode("utf-8", errors="replace").strip()
+    try:
+        content_text = content_bytes.decode("utf-8").strip()
+    except UnicodeDecodeError:
+        raise ValidationError("Uploaded file must be valid UTF-8 text") from None
     try:
         return MaterialCreate(
             title=title,

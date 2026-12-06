@@ -11,10 +11,12 @@ from typing import Annotated, Any
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi_pagination import Params
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.core.exceptions import ForbiddenError, UnauthorizedError
+from app.core.schemas import HistoryParams
 from app.core.security import extract_user_id_from_token
 from app.modules.auth.models import User
 from app.modules.auth.repositories import AuthRepository
@@ -74,3 +76,8 @@ def require_role(allowed_role: str) -> Callable[..., Any]:
 
 
 require_admin = require_role("admin")
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+AdminUser = Annotated[User, Depends(require_admin)]
+HistoryPaging = Annotated[HistoryParams, Depends()]
+PageParams = Annotated[Params, Depends()]

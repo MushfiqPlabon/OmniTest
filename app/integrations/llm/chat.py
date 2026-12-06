@@ -102,7 +102,7 @@ async def chat_with_tools(
     response = await client.aio.models.generate_content(
         model=settings.GEMINI_MODEL, contents=contents, config=_build_chat_config(tools)
     )
-    if not response.function_calls or not response.candidates:
+    if not response.function_calls or not response.candidates or not response.candidates[0].content:
         reply = (getattr(response, "text", None) or "").strip()
         return reply or "I am here to help you study for GED and SAT exams.", []
 

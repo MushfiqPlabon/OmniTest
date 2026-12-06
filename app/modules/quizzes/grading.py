@@ -15,8 +15,10 @@ _MCQ_NUMBERS = {"1": "A", "2": "B", "3": "C", "4": "D"}
 
 
 def normalize_mcq_answer(answer: str) -> str:
-    """Normalize MCQ inputs (`'1'` -> `'A'`, `'b'` -> `'B'`)."""
+    """Normalize MCQ inputs (`'1'` -> `'A'`, `'b'` -> `'B'`, `'A. 2'` -> `'A'`)."""
     cleaned = answer.strip().upper()
+    if len(cleaned) >= 2 and cleaned[0] in "ABCD" and cleaned[1] in ".): ":
+        return cleaned[0]
     return _MCQ_NUMBERS.get(cleaned, cleaned)
 
 
