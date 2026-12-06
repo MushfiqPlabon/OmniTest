@@ -128,8 +128,30 @@ async def test_pagination_bounds_and_upload_validation_return_422():
                 files={"file": ("notes.md", b"Valid study notes content here.")},
             )
             assert r_bad_diff.status_code == 422
+
+            r_bad_utf8 = await client.post(
+                "/api/v1/materials/upload",
+                data={"title": "Valid Title", "subject": "math", "topic": "algebra", "difficulty": "easy"},
+                files={"file": ("notes.md", b"\xff\xfe\xfd\x80")},
+            )
+            assert r_bad_utf8.status_code == 422
+
+            r_short = await client.post(
+                "/api/v1/materials/upload",
+                data={"title": "Valid Title", "subject": "math", "topic": "algebra", "difficulty": "easy"},
+                files={"file": ("notes.md", b"tiny")},
+            )
+            assert r_short.status_code == 422 and "errors" in r_short.json()["details"]
+
+            assert (await client.patch("/api/v1/materials/1", json={"title": None})).status_code == 422
+            assert (await client.patch("/api/v1/quizzes/1", json={"difficulty": None})).status_code == 422
+            assert (await client.patch("/api/v1/essays/prompts/1", json={"rubric": None})).status_code == 422
     finally:
         app.dependency_overrides.clear()
+
+    from app.modules.materials.schemas import MaterialUpdate
+
+    assert MaterialUpdate.model_validate({"source": None}).model_dump(exclude_unset=True) == {"source": None}
 
 
 @pytest.mark.asyncio

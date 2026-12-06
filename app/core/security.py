@@ -75,12 +75,11 @@ def create_access_token(
     expire = now + delta
 
     to_encode: dict[str, Any] = {
+        **(extra_claims or {}),
         "sub": str(subject),
         "iat": int(now.timestamp()),
         "exp": int(expire.timestamp()),
     }
-    if extra_claims:
-        to_encode.update(extra_claims)
 
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
@@ -88,7 +87,12 @@ def create_access_token(
 def decode_access_token(token: str) -> dict[str, Any]:
     """Decode and validate a JWT access token, raising UnauthorizedError on failure."""
     try:
-        return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        return jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub"]},
+        )
     except jwt.ExpiredSignatureError:
         raise UnauthorizedError("Token has expired") from None
     except jwt.InvalidTokenError:

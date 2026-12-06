@@ -7,11 +7,10 @@ submission.
 """
 
 from datetime import datetime
-from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from app.core.schemas import DifficultyLevel, NonNullDifficulty, NonNullSlug, QuestionType, SlugField, reject_null
+from app.core.schemas import DifficultyLevel, PatchModel, QuestionType, SlugField
 
 
 class QuestionCreate(BaseModel):
@@ -22,7 +21,7 @@ class QuestionCreate(BaseModel):
     options: list[str] | None = None
     correct_answer: str = Field(..., min_length=1)
     explanation: str | None = None
-    order_num: int = 1
+    order_num: int | None = Field(default=None, ge=1)
 
 
 class QuestionResponse(BaseModel):
@@ -48,13 +47,13 @@ class QuizCreate(BaseModel):
     questions: list[QuestionCreate] = Field(..., min_length=1)
 
 
-class QuizUpdate(BaseModel):
+class QuizUpdate(PatchModel):
     """Partial `PATCH` payload for updating quiz metadata."""
 
-    title: Annotated[str, BeforeValidator(reject_null), Field(min_length=2, max_length=255)] | None = None
-    subject: NonNullSlug | None = None
-    topic: NonNullSlug | None = None
-    difficulty: NonNullDifficulty | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=255)
+    subject: SlugField | None = None
+    topic: SlugField | None = None
+    difficulty: DifficultyLevel | None = None
 
 
 class QuizResponse(BaseModel):
@@ -110,22 +109,6 @@ class AttemptDetailItem(BaseModel):
     explanation: str | None = None
 
 
-class AttemptResponse(BaseModel):
-    """Full graded quiz result including percentage score and per-question feedback."""
-
-    id: int
-    quiz_id: int
-    user_id: int
-    score: int
-    max_score: int
-    percentage: float
-    feedback: str
-    details: list[AttemptDetailItem]
-    completed_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 class AttemptSummaryResponse(BaseModel):
     """Compact summary row used on `GET /quizzes/{id}/attempts`."""
 
@@ -136,6 +119,15 @@ class AttemptSummaryResponse(BaseModel):
     completed_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AttemptResponse(AttemptSummaryResponse):
+    """Full graded quiz result including percentage score and per-question feedback."""
+
+    quiz_id: int
+    percentage: float
+    feedback: str
+    details: list[AttemptDetailItem]
 
 
 class UserAttemptSummaryResponse(AttemptSummaryResponse):

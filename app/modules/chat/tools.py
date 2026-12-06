@@ -9,6 +9,7 @@ from typing import Any
 
 from app.core.constants import MIN_RAG_SIMILARITY
 from app.core.database import AsyncSessionLocal
+from app.core.schemas import normalize_optional_slug
 from app.integrations.llm.tools import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs, ToolSpec
 from app.modules.essays.repositories import EssayRepository
 from app.modules.materials.repositories import MaterialRepository
@@ -51,7 +52,7 @@ async def run_search_study_materials(args: SearchMaterialsArgs) -> dict[str, Any
 
 async def run_get_student_progress(user_id: int, args: GetProgressArgs) -> dict[str, Any]:
     """Summarize quiz and essay analytics in SQL for one student, optionally filtered by subject."""
-    clean_subject = args.subject.strip().lower() if args.subject else None
+    clean_subject = normalize_optional_slug(args.subject)
     async with AsyncSessionLocal() as session:
         quiz_count, avg_quiz = await QuizRepository(session).get_progress_stats(user_id, subject=clean_subject)
         essay_count, avg_essay = await EssayRepository(session).get_progress_stats(user_id, subject=clean_subject)

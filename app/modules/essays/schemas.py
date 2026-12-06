@@ -1,11 +1,10 @@
 """Pydantic schemas for essay prompts, scoring rubrics, student submissions, and Gemini evaluation."""
 
 from datetime import datetime
-from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.schemas import DifficultyLevel, NonNullDifficulty, NonNullSlug, SlugField, reject_null
+from app.core.schemas import DifficultyLevel, PatchModel, SlugField
 
 
 class RubricCriterion(BaseModel):
@@ -45,14 +44,14 @@ class PromptCreate(BaseModel):
     difficulty: DifficultyLevel = "medium"
 
 
-class PromptUpdate(BaseModel):
+class PromptUpdate(PatchModel):
     """Partial `PATCH` payload for editing an existing essay prompt."""
 
-    subject: NonNullSlug | None = None
-    topic: NonNullSlug | None = None
-    prompt_text: Annotated[str, BeforeValidator(reject_null), Field(min_length=10)] | None = None
-    rubric: Annotated[EssayRubric, BeforeValidator(reject_null)] | None = None
-    difficulty: NonNullDifficulty | None = None
+    subject: SlugField | None = None
+    topic: SlugField | None = None
+    prompt_text: str | None = Field(default=None, min_length=10)
+    rubric: EssayRubric | None = None
+    difficulty: DifficultyLevel | None = None
 
 
 class PromptResponse(BaseModel):

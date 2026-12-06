@@ -1,11 +1,11 @@
 """Pydantic request and response schemas for study materials and RAG search chunks."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.schemas import DifficultyLevel, NonNullDifficulty, NonNullSlug, SlugField, reject_null
+from app.core.schemas import DifficultyLevel, PatchModel, SlugField
 
 
 class MaterialCreate(BaseModel):
@@ -19,14 +19,16 @@ class MaterialCreate(BaseModel):
     source: str | None = Field(default=None, max_length=255)
 
 
-class MaterialUpdate(BaseModel):
+class MaterialUpdate(PatchModel):
     """Partial update payload (`PATCH`); omitted fields stay unchanged, `source: null` clears source."""
 
-    title: Annotated[str, BeforeValidator(reject_null), Field(min_length=2, max_length=255)] | None = None
-    subject: NonNullSlug | None = None
-    topic: NonNullSlug | None = None
-    difficulty: NonNullDifficulty | None = None
-    content: Annotated[str, BeforeValidator(reject_null), Field(min_length=10, max_length=200_000)] | None = None
+    nullable_fields = frozenset({"source"})
+
+    title: str | None = Field(default=None, min_length=2, max_length=255)
+    subject: SlugField | None = None
+    topic: SlugField | None = None
+    difficulty: DifficultyLevel | None = None
+    content: str | None = Field(default=None, min_length=10, max_length=200_000)
     source: str | None = Field(default=None, max_length=255)
 
 
@@ -56,8 +58,6 @@ class KnowledgeChunkResponse(BaseModel):
     content: str
     chunk_index: int
     similarity: float | None = None
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class IngestResponse(BaseModel):

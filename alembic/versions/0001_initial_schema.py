@@ -40,6 +40,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
+    op.create_index("ix_users_role_id", "users", ["role_id"])
 
     op.create_table(
         "study_materials",
@@ -54,6 +55,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
+    op.create_index("ix_users_role_id", "users", ["role_id"])
     op.create_index("ix_study_materials_title", "study_materials", ["title"])
     op.create_index("ix_study_materials_subject", "study_materials", ["subject"])
     op.create_index("ix_study_materials_topic", "study_materials", ["topic"])
@@ -84,6 +86,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
+    op.create_index("ix_users_role_id", "users", ["role_id"])
     op.create_index("ix_quizzes_title", "quizzes", ["title"])
     op.create_index("ix_quizzes_subject", "quizzes", ["subject"])
     op.create_index("ix_quizzes_topic", "quizzes", ["topic"])
@@ -112,7 +115,7 @@ def upgrade() -> None:
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_quiz_attempts_quiz_id", "quiz_attempts", ["quiz_id"])
-    op.create_index("ix_quiz_attempts_user_id", "quiz_attempts", ["user_id"])
+    op.create_index("ix_quiz_attempts_user_completed", "quiz_attempts", ["user_id", "completed_at"])
 
     op.create_table(
         "essay_prompts",
@@ -126,6 +129,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
+    op.create_index("ix_users_role_id", "users", ["role_id"])
     op.create_index("ix_essay_prompts_subject", "essay_prompts", ["subject"])
     op.create_index("ix_essay_prompts_topic", "essay_prompts", ["topic"])
 
@@ -141,7 +145,7 @@ def upgrade() -> None:
         sa.Column("criteria_scores", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_essays_user_id", "essays", ["user_id"])
+    op.create_index("ix_essays_user_created", "essays", ["user_id", "created_at"])
     op.create_index("ix_essays_prompt_id", "essays", ["prompt_id"])
 
     op.create_table(
@@ -151,7 +155,7 @@ def upgrade() -> None:
         sa.Column("title", sa.String(length=255), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_chat_sessions_user_id", "chat_sessions", ["user_id"])
+    op.create_index("ix_chat_sessions_user_created", "chat_sessions", ["user_id", "created_at"])
 
     op.create_table(
         "chat_messages",
@@ -162,7 +166,7 @@ def upgrade() -> None:
         sa.Column("tool_calls", sa.JSON(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_chat_messages_session_id", "chat_messages", ["session_id"])
+    op.create_index("ix_chat_messages_session_id_id", "chat_messages", ["session_id", "id"])
 
 
 def downgrade() -> None:

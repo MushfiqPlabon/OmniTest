@@ -118,6 +118,8 @@ def test_chunk_text_overlap_large_input_and_vector_dimension_validation():
     large = ("Paragraph text segment. " * 25 + "\n\n") * 70
     large_chunks = chunk_text(large, chunk_size=500, chunk_overlap=50)
     assert len(large_chunks) > 50 and all(len(c) <= 500 for c in large_chunks)
+    spaceless = chunk_text("Title line\n" + "x" * 600, chunk_size=500, chunk_overlap=50)
+    assert len(spaceless) == 2 and all(len(c) > 50 for c in spaceless)
     with pytest.raises(ValueError, match="384-dimensional"):
         normalize_vector([1.0, 2.0])
 

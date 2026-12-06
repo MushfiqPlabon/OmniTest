@@ -9,49 +9,41 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.schemas import HistoryParams
-from app.modules.auth.dependencies import get_auth_service, get_current_user, require_admin
-from app.modules.auth.models import User
+from app.modules.auth.dependencies import AdminUser, CurrentUser, HistoryPaging, get_auth_service, require_admin
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, UserStatusUpdate
 from app.modules.auth.services import AuthService
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def register(
-    payload: RegisterRequest,
-    service: Annotated[AuthService, Depends(get_auth_service)],
-) -> TokenResponse:
+async def register(payload: RegisterRequest, service: AuthServiceDep) -> TokenResponse:
     """Create a new student account and immediately return a signed JWT access token."""
     return await service.register(payload)
 
 
 @router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
-async def login(
-    payload: LoginRequest,
-    service: Annotated[AuthService, Depends(get_auth_service)],
-) -> TokenResponse:
+async def login(payload: LoginRequest, service: AuthServiceDep) -> TokenResponse:
     """Verify email + password and return a fresh JWT access token."""
     return await service.login(payload)
 
 
 @router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
-async def get_me(
-    # `get_current_user` reads the `Authorization: Bearer <token>` header automatically
-    # and raises 401 before this handler even runs if the token is missing or invalid.
-    current_user: Annotated[User, Depends(get_current_user)],
-    service: Annotated[AuthService, Depends(get_auth_service)],
-) -> UserResponse:
+async def get_me(current_user: CurrentUser) -> UserResponse:
     """Return the logged-in user's public profile from their Bearer token."""
-    return await service.get_me(current_user)
+    return UserResponse.model_validate(current_user)
 
 
-@router.get("/users", response_model=list[UserResponse], status_code=status.HTTP_200_OK)
+@router.get(
+    "/users",
+    response_model=list[UserResponse],
+    status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_admin)],
+)
 async def list_users(
-    _: Annotated[User, Depends(require_admin)],
-    service: Annotated[AuthService, Depends(get_auth_service)],
-    paging: Annotated[HistoryParams, Depends()],
+    service: AuthServiceDep,
+    paging: HistoryPaging,
     role: str | None = None,
 ) -> list[UserResponse]:
     """List registered user accounts with optional role filter (admin only)."""
@@ -62,8 +54,8 @@ async def list_users(
 async def set_user_active(
     user_id: int,
     payload: UserStatusUpdate,
-    current_user: Annotated[User, Depends(require_admin)],
-    service: Annotated[AuthService, Depends(get_auth_service)],
+    current_user: AdminUser,
+    service: AuthServiceDep,
 ) -> UserResponse:
     """Enable or disable a user account for institutional access control (admin only)."""
     return await service.set_user_active(user_id, payload.is_active, current_user.id)

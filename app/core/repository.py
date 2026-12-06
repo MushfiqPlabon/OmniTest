@@ -7,14 +7,34 @@ from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import Float, case, cast, func, select
+from sqlalchemy import Float, case, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import NotFoundError
+from app.core.schemas import normalize_optional_slug
+
+
+async def compute_score_stats(
+    session: AsyncSession,
+    model: Any,
+    user_id: int,
+    *,
+    parent_rel: Any,
+    parent_subject_col: Any,
+    subject: str | None = None,
+) -> tuple[int, float]:
+    """Compute total count and average percentage directly in PostgreSQL."""
+    pct_expr = case((model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0)
+    stmt = select(func.count(model.id), func.avg(pct_expr)).where(model.user_id == user_id)
+    clean_subject = normalize_optional_slug(subject)
+    if clean_subject is not None:
+        stmt = stmt.join(parent_rel).where(parent_subject_col == clean_subject)
+    count, avg_pct = (await session.execute(stmt)).one()
+    return int(count or 0), round(float(avg_pct or 0.0), 1)
 
 
 class BaseRepository[ModelT]:
-    """Shared async persistence, filtering, pagination, and stats helpers."""
+    """Shared async persistence, filtering, pagination, and existence checks."""
 
     model: type[ModelT]
 
@@ -22,13 +42,18 @@ class BaseRepository[ModelT]:
         self.session = session
 
     async def save(self, entity: Any, refresh_attrs: Sequence[str] = ()) -> Any:
-        """Insert/update a row, commit, and reload DB defaults and optional relations."""
+        """Insert or update a row, commit, and reload requested relationships."""
         self.session.add(entity)
         await self.session.commit()
-        await self.session.refresh(entity)
         if refresh_attrs:
             await self.session.refresh(entity, list(refresh_attrs))
         return entity
+
+    async def ensure_exists(self, entity_id: int, label: str = "Resource") -> None:
+        """Raise `NotFoundError` (HTTP 404) if no row matches `entity_id`."""
+        exists = (await self.session.execute(select(self.model.id).where(self.model.id == entity_id))).scalar_one_or_none()  # type: ignore[attr-defined]
+        if exists is None:
+            raise NotFoundError(f"{label} with id {entity_id} not found")
 
     async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> ModelT | None:
         """Return one row by primary key ID, or `None` if absent."""
@@ -68,24 +93,10 @@ class BaseRepository[ModelT]:
                 setattr(entity, key, value)
         return await self.save(entity)
 
-    async def delete(self, entity: ModelT) -> None:
-        """Delete an entity row and commit the transaction."""
-        await self.session.delete(entity)
+    async def delete_by_id(self, entity_id: int, label: str = "Resource") -> None:
+        """Delete one row by ID in a single SQL query or raise `NotFoundError`."""
+        stmt = delete(self.model).where(self.model.id == entity_id).returning(self.model.id)  # type: ignore[attr-defined]
+        deleted_id = (await self.session.execute(stmt)).scalar_one_or_none()
         await self.session.commit()
-
-    async def score_stats(
-        self,
-        model: Any,
-        user_id: int,
-        *,
-        parent_rel: Any,
-        parent_subject_col: Any,
-        subject: str | None = None,
-    ) -> tuple[int, float]:
-        """Compute total count and average percentage directly in PostgreSQL."""
-        pct_expr = case((model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0)
-        stmt = select(func.count(model.id), func.avg(pct_expr)).where(model.user_id == user_id)
-        if subject is not None:
-            stmt = stmt.join(parent_rel).where(parent_subject_col == subject.strip().lower())
-        count, avg_pct = (await self.session.execute(stmt)).one()
-        return int(count or 0), round(float(avg_pct or 0.0), 1)
+        if deleted_id is None:
+            raise NotFoundError(f"{label} with id {entity_id} not found")

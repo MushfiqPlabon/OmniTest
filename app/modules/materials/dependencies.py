@@ -12,11 +12,6 @@ from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 
 
-def get_material_repo(session: AsyncSession = Depends(get_db_session)) -> MaterialRepository:
-    """Create a per-request repository bound to the active database session."""
-    return MaterialRepository(session)
-
-
-def get_material_service(repo: MaterialRepository = Depends(get_material_repo)) -> MaterialService:
+def get_material_service(session: AsyncSession = Depends(get_db_session)) -> MaterialService:
     """Create a per-request `MaterialService` backed by `MaterialRepository`."""
-    return MaterialService(repo)
+    return MaterialService(MaterialRepository(session))

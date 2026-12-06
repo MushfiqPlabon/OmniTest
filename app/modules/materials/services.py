@@ -37,15 +37,7 @@ class MaterialService:
 
     async def create_material(self, data: MaterialCreate, user_id: int | None = None) -> MaterialResponse:
         """Save a new study guide and immediately generate searchable vector chunks."""
-        material = StudyMaterial(
-            title=data.title,
-            subject=data.subject,
-            topic=data.topic,
-            difficulty=data.difficulty,
-            content=data.content,
-            source=data.source,
-            created_by=user_id,
-        )
+        material = StudyMaterial(**data.model_dump(), created_by=user_id)
         saved = await self.repo.save(material)
         response = MaterialResponse.model_validate(saved)
         await self.try_ingest_chunks(response.id, response.content)
@@ -91,14 +83,14 @@ class MaterialService:
 
     async def delete_material(self, material_id: int) -> None:
         """Delete a study guide (child chunks cascade-delete in PostgreSQL)."""
-        material = await self.repo.get_or_404(material_id, "Study material")
-        await self.repo.delete(material)
+        await self.repo.delete_by_id(material_id, "Study material")
 
     async def try_ingest_chunks(self, material_id: int, content: str) -> None:
-        """Best-effort chunk ingestion so transient API errors do not abort saves or boot."""
+        """Best-effort chunk ingestion so transient API errors or rollbacks never abort boot loops."""
         try:
             await self.ingest_material_chunks(material_id, content)
         except Exception as exc:
+            await release_transaction(self.repo.session)
             logger.warning("Failed to ingest chunks for material %s: %s", material_id, exc)
 
     async def ingest_material_chunks(self, material_id: int, content: str) -> int:
@@ -132,18 +124,15 @@ class MaterialService:
         await release_transaction(self.repo.session)
         query_vec = await embedding.embed_query(query)
         rows = await self.repo.search_similar_chunks(query_vec, limit=limit)
-        results: list[KnowledgeChunkResponse] = []
-        for chunk, material_title, similarity in rows:
-            if similarity < min_similarity:
-                continue
-            results.append(
-                KnowledgeChunkResponse(
-                    id=chunk.id,
-                    material_id=chunk.material_id,
-                    material_title=material_title,
-                    content=chunk.content,
-                    chunk_index=chunk.chunk_index,
-                    similarity=round(similarity, 4),
-                )
+        return [
+            KnowledgeChunkResponse(
+                id=chunk_id,
+                material_id=material_id,
+                material_title=material_title,
+                content=content,
+                chunk_index=chunk_index,
+                similarity=round(similarity, 4),
             )
-        return results
+            for chunk_id, material_id, content, chunk_index, material_title, similarity in rows
+            if similarity >= min_similarity
+        ]

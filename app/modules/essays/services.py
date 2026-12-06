@@ -51,21 +51,8 @@ def _clamp_criteria_scores(evaluation: EssayEvaluationResult, rubric: dict[str, 
 
 def _to_essay_response(essay: Essay, subject: str | None = None) -> EssayResponse:
     """Convert an `Essay` ORM instance into an API `EssayResponse`."""
-    resolved_subject = subject
-    if resolved_subject is None and essay.prompt is not None:
-        resolved_subject = essay.prompt.subject
-    return EssayResponse(
-        id=essay.id,
-        user_id=essay.user_id,
-        prompt_id=essay.prompt_id,
-        subject=resolved_subject,
-        response_text=essay.response_text,
-        score=essay.score,
-        max_score=essay.max_score,
-        feedback=essay.feedback,
-        criteria_scores=essay.criteria_scores,
-        created_at=essay.created_at,
-    )
+    resolved_subject = subject if subject is not None else (essay.prompt.subject if essay.prompt else None)
+    return EssayResponse.model_validate(essay).model_copy(update={"subject": resolved_subject})
 
 
 class EssayService:
@@ -76,14 +63,7 @@ class EssayService:
 
     async def create_prompt(self, data: PromptCreate, user_id: int | None = None) -> PromptResponse:
         """Save a new essay prompt with its structured grading rubric."""
-        prompt = EssayPrompt(
-            subject=data.subject,
-            topic=data.topic,
-            prompt_text=data.prompt_text,
-            rubric=data.rubric.model_dump(),
-            difficulty=data.difficulty,
-            created_by=user_id,
-        )
+        prompt = EssayPrompt(**data.model_dump(), created_by=user_id)
         saved = await self.repo.save(prompt)
         return PromptResponse.model_validate(saved)
 
@@ -108,8 +88,7 @@ class EssayService:
 
     async def delete_prompt(self, prompt_id: int) -> None:
         """Delete an essay prompt (linked student essays cascade-delete in PostgreSQL)."""
-        prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
-        await self.repo.delete(prompt)
+        await self.repo.delete_by_id(prompt_id, "Essay prompt")
 
     async def evaluate_and_submit_essay(self, prompt_id: int, user_id: int, data: EssaySubmit) -> EssayResponse:
         """Grade a student essay against the prompt rubric via Gemini and persist the result."""

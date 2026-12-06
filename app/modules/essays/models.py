@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import Base, TimestampMixin, utc_now
@@ -35,9 +35,10 @@ class Essay(Base):
     """Student's written essay along with its AI score, rubric breakdown, and feedback."""
 
     __tablename__ = "essays"
+    __table_args__ = (Index("ix_essays_user_created", "user_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False, index=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
     prompt_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("essay_prompts.id", ondelete="CASCADE"), nullable=False, index=True
     )

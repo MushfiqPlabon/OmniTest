@@ -106,7 +106,6 @@ sequenceDiagram
 ## Project Structure
 
 ```text
-app/
 ├── app/
 │   ├── main.py         # FastAPI app, CORS config, /api/v1 routes & /mcp HTTP mount
 │   ├── filters.py      # fastapi-filter query specs (subject, topic, difficulty, search)
@@ -118,7 +117,7 @@ app/
 └── scripts/            # Idempotent seeding (seed.py + scripts/data/) and markdown ingestion (ingest.py)
 ```
 
-All `57` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
+All `56` non-`__init__.py` source files across `app/` and `scripts/` are kept concise (`<= 150` lines each) with module and public-function docstrings.
 
 ---
 

@@ -7,15 +7,15 @@ prompts in one transaction, then runs best-effort vector chunk embedding.
 
 import asyncio
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.database import AsyncSessionLocal
+from app.core.database import AsyncSessionLocal, engine
 from app.core.security import hash_password
 from app.modules.auth.models import Role, User
 from app.modules.essays.models import EssayPrompt
-from app.modules.materials.models import StudyMaterial
+from app.modules.materials.models import KnowledgeChunk, StudyMaterial
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 from app.modules.quizzes.models import Quiz
@@ -59,11 +59,12 @@ async def _seed_roles_and_users(session: AsyncSession) -> int | None:
 
 
 async def _seed_materials(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str]]:
-    """Insert missing starter study guides in one batch and return `(id, content)` pairs."""
+    """Insert missing starter guides and return `(id, content)` pairs for any needing chunks."""
     titles = [item["title"] for item in MATERIALS_DATA]
-    existing_titles = set(
-        (await session.execute(select(StudyMaterial.title).where(StudyMaterial.title.in_(titles)))).scalars().all()
-    )
+    existing_rows = (
+        await session.execute(select(StudyMaterial.id, StudyMaterial.title, StudyMaterial.content).where(StudyMaterial.title.in_(titles)))
+    ).all()
+    existing_titles = {title for _, title, _ in existing_rows}
     added: list[StudyMaterial] = []
     for item in MATERIALS_DATA:
         if item["title"] not in existing_titles:
@@ -72,8 +73,18 @@ async def _seed_materials(session: AsyncSession, admin_id: int | None) -> list[t
             added.append(mat)
     if added:
         await session.flush()
+
+    existing_ids = [mid for mid, _, _ in existing_rows]
+    chunked_ids: set[int] = set()
+    if existing_ids:
+        chunked_ids = set(
+            (await session.execute(select(KnowledgeChunk.material_id).where(KnowledgeChunk.material_id.in_(existing_ids)).group_by(KnowledgeChunk.material_id)))
+            .scalars()
+            .all()
+        )
     print(f"  [ok] Seeded {len(added)} new study material(s) ({len(MATERIALS_DATA)} total checked)")
-    return [(mat.id, mat.content) for mat in added]
+    unembedded = [(mid, text) for mid, _, text in existing_rows if mid not in chunked_ids]
+    return [(mat.id, mat.content) for mat in added] + unembedded
 
 
 async def _seed_quizzes(session: AsyncSession, admin_id: int | None) -> None:
@@ -103,16 +114,19 @@ async def _seed_essay_prompts(session: AsyncSession, admin_id: int | None) -> No
 async def seed() -> None:
     """Commit starter relational data atomically, then embed newly added study materials."""
     print("Starting OmniTest database seeding...")
-    async with AsyncSessionLocal() as session:
-        admin_id = await _seed_roles_and_users(session)
-        to_embed = await _seed_materials(session, admin_id)
-        await _seed_quizzes(session, admin_id)
-        await _seed_essay_prompts(session, admin_id)
-        await session.commit()
+    try:
+        async with AsyncSessionLocal() as session:
+            admin_id = await _seed_roles_and_users(session)
+            to_embed = await _seed_materials(session, admin_id)
+            await _seed_quizzes(session, admin_id)
+            await _seed_essay_prompts(session, admin_id)
+            await session.commit()
 
-        material_service = MaterialService(MaterialRepository(session))
-        for material_id, content in to_embed:
-            await material_service.try_ingest_chunks(material_id, content)
+            material_service = MaterialService(MaterialRepository(session))
+            for material_id, content in to_embed:
+                await material_service.try_ingest_chunks(material_id, content)
+    finally:
+        await engine.dispose()
     print("OmniTest database seeding completed successfully.")
 
 

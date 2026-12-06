@@ -32,12 +32,13 @@ class AppException(Exception):
 
     status_code: int = 500
     error_type: str = "internal_error"
+    default_headers: dict[str, str] | None = None
 
     def __init__(self, message: str, details: dict[str, Any] | None = None, headers: dict[str, str] | None = None):
         super().__init__(message)
         self.message = message
         self.details = details or {}
-        self.headers = headers
+        self.headers = headers if headers is not None else self.default_headers
 
 
 class NotFoundError(AppException):
@@ -59,9 +60,7 @@ class UnauthorizedError(AppException):
 
     status_code = 401
     error_type = "unauthorized"
-
-    def __init__(self, message: str, details: dict[str, Any] | None = None, headers: dict[str, str] | None = None):
-        super().__init__(message, details=details, headers=headers or {"WWW-Authenticate": "Bearer"})
+    default_headers = {"WWW-Authenticate": "Bearer"}
 
 
 class ForbiddenError(AppException):
@@ -85,8 +84,8 @@ def _error_response(
     details: dict[str, Any] | None = None,
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
-    """Build a uniform `ErrorResponse` JSON response."""
-    body = ErrorResponse(error=error, message=message, details=details or {}).model_dump()
+    """Build a uniform JSON-safe `ErrorResponse` HTTP payload."""
+    body = ErrorResponse(error=error, message=message, details=jsonable_encoder(details or {})).model_dump()
     return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 
@@ -98,10 +97,7 @@ async def app_exception_handler(request: Request, exc: Any) -> JSONResponse:
 async def validation_exception_handler(request: Request, exc: Any) -> JSONResponse:
     """Convert FastAPI request validation errors into a uniform 422 `ErrorResponse`."""
     return _error_response(
-        422,
-        "validation_error",
-        "Invalid request parameters or payload",
-        {"errors": jsonable_encoder(exc.errors())},
+        422, "validation_error", "Invalid request parameters or payload", {"errors": exc.errors()}
     )
 
 

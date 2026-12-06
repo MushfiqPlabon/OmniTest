@@ -33,10 +33,10 @@ services:
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-2}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       ENABLE_DEMO_ACCOUNTS: ${ENABLE_DEMO_ACCOUNTS:-true}
-      ENVIRONMENT: development
-      LOG_LEVEL: INFO
-      HOST: 0.0.0.0
-      PORT: 8000
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      HOST: ${HOST:-0.0.0.0}
+      PORT: ${PORT:-8000}
     ports:
       - "8000:8000"
     depends_on:

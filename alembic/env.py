@@ -1,7 +1,7 @@
 import asyncio
-import os
 from logging.config import fileConfig
 
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
@@ -23,18 +23,13 @@ if config.config_file_name is not None:
 
 target_metadata = Base.metadata
 
-# Read DATABASE_URL safely without requiring non-database secrets (e.g. GEMINI_API_KEY)
-db_url = os.getenv("DATABASE_URL")
-if not db_url:
-    try:
-        from app.core.config import settings
+class _AlembicSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    DATABASE_URL: str = "postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest"
 
-        db_url = settings.DATABASE_URL
-    except Exception:
-        db_url = "postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest"
 
 # Escape `%` so configparser does not fail on URL-encoded DB passwords.
-config.set_main_option("sqlalchemy.url", normalize_async_database_url(db_url).replace("%", "%%"))
+config.set_main_option("sqlalchemy.url", normalize_async_database_url(_AlembicSettings().DATABASE_URL).replace("%", "%%"))
 
 
 def run_migrations_offline() -> None:

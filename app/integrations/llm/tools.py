@@ -22,7 +22,7 @@ class GenerateQuizArgs(BaseModel):
     topic: SlugField = Field(..., description="Specific topic (e.g. algebra, genetics)")
     difficulty: DifficultyLevel = Field(default="medium", description="Difficulty: easy, medium, or hard")
     num_questions: int = Field(default=5, ge=1, le=10, description="Number of questions (1-10)")
-    question_type: QuestionType = Field(default="mcq", description="Question format: mcq or short_answer")
+    question_type: QuestionType = Field(default="mcq", description="Question format: mcq, fill_blank, or short_answer")
 
 
 class SearchMaterialsArgs(BaseModel):

@@ -1,5 +1,6 @@
 """FastAPI application entry point, CORS configuration, and router wiring."""
 
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -19,6 +20,8 @@ from app.modules.chat.controllers import router as chat_router
 from app.modules.essays.controllers import router as essays_router
 from app.modules.materials.controllers import router as materials_router
 from app.modules.quizzes.controllers import router as quizzes_router
+
+logging.basicConfig(level=settings.LOG_LEVEL.upper())
 
 mcp_app = mcp.http_app(path="/mcp", stateless_http=True, json_response=True)
 

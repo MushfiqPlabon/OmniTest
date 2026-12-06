@@ -5,7 +5,7 @@ from pydantic import ValidationError
 
 from app.modules.quizzes.grading import grade_quiz_attempt, normalize_mcq_answer
 from app.modules.quizzes.models import Question, Quiz
-from app.modules.quizzes.schemas import AttemptCreate, QuestionResponse, QuizCreate
+from app.modules.quizzes.schemas import AttemptCreate, QuestionCreate, QuestionResponse, QuizCreate
 
 
 def _sample_quiz() -> Quiz:
@@ -73,3 +73,8 @@ def test_short_answer_whitespace_punctuation_and_full_score_feedback():
 def test_mcq_number_normalization():
     assert normalize_mcq_answer("2") == "B"
     assert normalize_mcq_answer(" c ") == "C"
+    assert normalize_mcq_answer("A. 2") == "A"
+    assert normalize_mcq_answer("B) four") == "B"
+
+    q = QuestionCreate(prompt="What is 1+1?", correct_answer="2")
+    assert q.order_num is None

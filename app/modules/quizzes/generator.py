@@ -17,6 +17,8 @@ async def generate_quiz_questions(args: GenerateQuizArgs) -> list[QuestionCreate
         "For mcq, provide 4 options labeled A-D and set correct_answer to a single letter A-D."
     )
     questions = await generate_structured(prompt, list[QuestionCreate])
+    if not questions:
+        raise ValueError("Gemini generated no practice questions")
     for item in questions:
         if item.type == "mcq":
             item.correct_answer = normalize_mcq_answer(item.correct_answer)
