@@ -1,4 +1,6 @@
 import { Activity, BookOpen, CheckSquare, FileText, Plus, Shield, Users } from "@lucide/solid";
+import { For } from "solid-js";
+import { KpiCard } from "@/components/KpiCard";
 
 export function AdminOverviewBanner() {
   return (
@@ -89,15 +91,7 @@ export function AdminKpiStrip(props: { materials: number; quizzes: number; promp
 
   return (
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {cards().map((card) => (
-        <div class="reading-surface rounded-2xl p-4">
-          <div class="flex items-center justify-between text-xs font-medium text-muted">
-            <span>{card.label}</span>
-            {card.icon}
-          </div>
-          <p class="mt-2 text-xl font-bold text-ink tabular-nums">{card.val}</p>
-        </div>
-      ))}
+      <For each={cards()}>{(card) => <KpiCard label={card.label} value={card.val} icon={card.icon} />}</For>
     </div>
   );
 }

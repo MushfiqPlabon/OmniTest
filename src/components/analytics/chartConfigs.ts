@@ -1,5 +1,6 @@
-import type { ChartConfiguration } from "chart.js/auto";
+import type { ChartConfiguration } from "chart.js";
 import type { Schemas } from "@/api/client";
+import { meanOrNull } from "@/lib/format";
 import { computeRegressionForecast, essayPercent } from "@/lib/stats";
 
 type Attempt = Schemas["UserAttemptSummaryResponse"];
@@ -46,10 +47,10 @@ export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: b
   const eSorted = [...essays].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-12);
   const qScores = qSorted.map((a) => Math.round(a.percentage));
   const reg = computeRegressionForecast(qScores, 2);
-  const baseLen = Math.max(qScores.length, eSorted.length, 1);
-  const labelCount = Math.max(baseLen, reg ? qScores.length + 2 : 0);
+  const forecastHorizon = reg ? qScores.length + 2 : 0;
+  const labelCount = Math.max(qScores.length, eSorted.length, forecastHorizon, 1);
   const labels = Array.from({ length: labelCount }, (_, i) =>
-    i >= baseLen ? `Proj +${i - baseLen + 1}` : `#${i + 1}`,
+    reg && i >= qScores.length && eSorted.length <= qScores.length ? `Proj +${i - qScores.length + 1}` : `#${i + 1}`,
   );
   const datasets: ChartConfiguration["data"]["datasets"] = [
     { label: "Quiz %", data: qScores, borderColor: c.quiz, backgroundColor: c.quiz, tension: 0.3, spanGaps: true },
@@ -79,7 +80,6 @@ export function buildSubjectConfig(attempts: Attempt[], essays: Essay[], isDark:
   const c = chartPalette(isDark);
   const buckets = subjectBuckets(attempts, essays);
   const labels = [...buckets.keys()];
-  const avg = (vals: number[]) => (vals.length ? Math.round(vals.reduce((s, n) => s + n, 0) / vals.length) : 0);
   return {
     type: "bar",
     data: {
@@ -87,13 +87,13 @@ export function buildSubjectConfig(attempts: Attempt[], essays: Essay[], isDark:
       datasets: [
         {
           label: "Quiz Avg %",
-          data: labels.map((l) => avg(buckets.get(l)?.q ?? [])),
+          data: labels.map((l) => meanOrNull(buckets.get(l)?.q ?? [])),
           backgroundColor: c.quiz,
           borderRadius: 6,
         },
         {
           label: "Essay Avg %",
-          data: labels.map((l) => avg(buckets.get(l)?.e ?? [])),
+          data: labels.map((l) => meanOrNull(buckets.get(l)?.e ?? [])),
           backgroundColor: c.essay,
           borderRadius: 6,
         },
@@ -110,8 +110,7 @@ export function buildSubjectRadarConfig(attempts: Attempt[], essays: Essay[], is
   const active = labels.length ? labels : ["general"];
   const avgAll = (k: string) => {
     const b = buckets.get(k);
-    const all = [...(b?.q ?? []), ...(b?.e ?? [])];
-    return all.length ? Math.round(all.reduce((s, n) => s + n, 0) / all.length) : 0;
+    return meanOrNull([...(b?.q ?? []), ...(b?.e ?? [])]) ?? 0;
   };
   return {
     type: "radar",

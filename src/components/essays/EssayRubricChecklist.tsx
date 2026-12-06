@@ -1,10 +1,10 @@
 import { CheckSquare, Pause, Play, Timer } from "@lucide/solid";
 import { createSignal, For, onCleanup } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { formatClock } from "@/lib/format";
 
 const TARGET_WORDS = 250;
 const GED_RLA_SECONDS = 45 * 60;
-const fmtClock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
 export function EssayRubricChecklist(props: { rubric: Schemas["EssayRubric"]; wordCount: number }) {
   const [remaining, setRemaining] = createSignal(GED_RLA_SECONDS);
@@ -17,7 +17,14 @@ export function EssayRubricChecklist(props: { rubric: Schemas["EssayRubric"]; wo
     clearInterval(timer);
     if (next) {
       timer = setInterval(() => {
-        setRemaining((r) => (r > 0 ? r - 1 : 0));
+        setRemaining((r) => {
+          if (r <= 1) {
+            clearInterval(timer);
+            setRunning(false);
+            return 0;
+          }
+          return r - 1;
+        });
       }, 1000);
     }
   };
@@ -33,7 +40,7 @@ export function EssayRubricChecklist(props: { rubric: Schemas["EssayRubric"]; wo
           onClick={toggleTimer}
         >
           <Timer class="h-3.5 w-3.5 text-brand" />
-          {fmtClock(remaining())}
+          {formatClock(remaining())}
           {running() ? <Pause class="h-3 w-3" /> : <Play class="h-3 w-3" />}
         </button>
       </div>

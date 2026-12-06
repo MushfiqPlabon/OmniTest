@@ -1,8 +1,7 @@
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { formatShortDate } from "@/lib/format";
 import { essayPercent } from "@/lib/stats";
-
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export function RecentActivity(props: {
   attempts: Schemas["UserAttemptSummaryResponse"][];
@@ -20,7 +19,7 @@ export function RecentActivity(props: {
                   <div class="min-w-0">
                     <p class="truncate font-medium text-ink">{a.quiz_title ?? `Quiz #${a.quiz_id}`}</p>
                     <p class="text-xs text-muted">
-                      {a.quiz_subject ?? "general"} · {shortDate(a.completed_at)}
+                      {a.quiz_subject ?? "general"} · {formatShortDate(a.completed_at)}
                     </p>
                   </div>
                   <span class="shrink-0 font-mono text-xs font-semibold text-brand tabular-nums">
@@ -42,7 +41,7 @@ export function RecentActivity(props: {
                 <li class="flex items-center justify-between gap-3 py-2.5">
                   <div class="min-w-0">
                     <p class="truncate font-medium text-ink capitalize">{e.subject ?? `Prompt #${e.prompt_id}`}</p>
-                    <p class="text-xs text-muted">{shortDate(e.created_at)}</p>
+                    <p class="text-xs text-muted">{formatShortDate(e.created_at)}</p>
                   </div>
                   <span class="shrink-0 font-mono text-xs font-semibold text-accent tabular-nums">
                     {e.score}/{e.max_score} ({essayPercent(e)}%)

@@ -12,7 +12,9 @@ export function ReadAloudButton(props: { text: string; label?: string }) {
     setSpeaking(false);
   };
 
-  onCleanup(stop);
+  onCleanup(() => {
+    if (speaking()) stop();
+  });
 
   const toggle = () => {
     if (!supported) return;
@@ -21,7 +23,7 @@ export function ReadAloudButton(props: { text: string; label?: string }) {
       return;
     }
     const clean = props.text
-      .replace(/[$#*`_>-]/g, " ")
+      .replace(/[$#*`_>]/g, " ")
       .replace(/\s+/g, " ")
       .trim();
     if (!clean) return;

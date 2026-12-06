@@ -5,26 +5,27 @@ import "@/styles/print.css";
 import { GraduationCap } from "@lucide/solid";
 import { createRouter, defineRoutes } from "@solidjs/router";
 import { render } from "@solidjs/web";
-import { Errored, isPending, Loading, onSettled, Show } from "solid-js";
+import { Errored, isPending, Loading, lazy, onSettled, Show } from "solid-js";
 import { AppShell } from "@/components/AppShell";
 import { ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ToastHost } from "@/components/ToastHost";
 import { WakeupBanner } from "@/components/WakeupBanner";
-import { loadDeck } from "@/lib/srsDeck";
-import { AdminCurriculumPage } from "@/pages/AdminCurriculumPage";
-import { AdminPage } from "@/pages/AdminPage";
-import { AdminStudentsPage } from "@/pages/AdminStudentsPage";
-import { AnalyticsPage } from "@/pages/AnalyticsPage";
-import { AuthPage } from "@/pages/AuthPage";
-import { ChatPage } from "@/pages/ChatPage";
-import { EssaysPage } from "@/pages/EssaysPage";
-import { MaterialsPage } from "@/pages/MaterialsPage";
-import { QuizzesPage } from "@/pages/QuizzesPage";
-import { ReviewPage } from "@/pages/ReviewPage";
 import { AuthProvider, useAuth } from "@/state/auth";
+import { bindNetworkStatusListeners } from "@/state/network";
 import { initThemeSync } from "@/state/theme";
 import { ToastProvider } from "@/state/toast";
+
+const AdminCurriculumPage = lazy(() => import("@/pages/AdminCurriculumPage"), { export: "AdminCurriculumPage" });
+const AdminPage = lazy(() => import("@/pages/AdminPage"), { export: "AdminPage" });
+const AdminStudentsPage = lazy(() => import("@/pages/AdminStudentsPage"), { export: "AdminStudentsPage" });
+const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"), { export: "AnalyticsPage" });
+const AuthPage = lazy(() => import("@/pages/AuthPage"), { export: "AuthPage" });
+const ChatPage = lazy(() => import("@/pages/ChatPage"), { export: "ChatPage" });
+const EssaysPage = lazy(() => import("@/pages/EssaysPage"), { export: "EssaysPage" });
+const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"), { export: "MaterialsPage" });
+const QuizzesPage = lazy(() => import("@/pages/QuizzesPage"), { export: "QuizzesPage" });
+const ReviewPage = lazy(() => import("@/pages/ReviewPage"), { export: "ReviewPage" });
 
 function HomeRoute() {
   const auth = useAuth();
@@ -112,9 +113,7 @@ function Workspace() {
 
 function App() {
   initThemeSync();
-  onSettled(() => {
-    void loadDeck();
-  });
+  onSettled(() => bindNetworkStatusListeners());
   return (
     <ToastProvider>
       <AuthProvider>

@@ -67,7 +67,7 @@ export function ChatToolCards(props: { calls: Schemas["ToolCallRecord"][] }) {
                 <details class="mt-1 text-[11px] text-muted">
                   <summary class="inline-flex cursor-pointer items-center gap-1 font-medium text-accent">
                     <Wrench class="h-3 w-3" />
-                    Tools used ({props.calls.length}): {call.tool}
+                    Tool: {call.tool}
                   </summary>
                   <pre class="mt-1 overflow-x-auto rounded bg-surface p-1.5 font-mono text-[10px] text-ink">
                     {JSON.stringify(call, null, 2)}

@@ -2,8 +2,7 @@ import { Printer } from "@lucide/solid";
 import { createSignal, For, Show } from "solid-js";
 import { essayPercent, type StudentSummary } from "@/components/admin/adminStats";
 import { GlassDialog } from "@/components/GlassDialog";
-
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+import { formatShortDate } from "@/lib/format";
 
 export function StudentDetailDialog(props: {
   student: StudentSummary | null;
@@ -25,7 +24,7 @@ export function StudentDetailDialog(props: {
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge bg-canvas p-3">
               <div>
                 <p class="text-xs font-medium text-ink">{s.user.email}</p>
-                <p class="text-[11px] text-muted">Joined {fmtDate(s.user.created_at)}</p>
+                <p class="text-[11px] text-muted">Joined {formatShortDate(s.user.created_at)}</p>
               </div>
               <div class="no-print flex items-center gap-2">
                 <button
@@ -84,7 +83,7 @@ export function StudentDetailDialog(props: {
                         <div>
                           <p class="font-medium text-ink">{a.quiz_title ?? `Quiz #${a.quiz_id}`}</p>
                           <p class="text-[11px] text-muted">
-                            {a.quiz_subject ?? "general"} · {fmtDate(a.completed_at)}
+                            {a.quiz_subject ?? "general"} · {formatShortDate(a.completed_at)}
                           </p>
                         </div>
                         <span class="font-mono font-semibold text-brand tabular-nums">

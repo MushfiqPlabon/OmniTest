@@ -1,5 +1,6 @@
 import { Search, X } from "@lucide/solid";
-import { Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { SUBJECT_SUGGESTIONS } from "@/lib/format";
 
 export interface FilterState {
   search: string;
@@ -7,7 +8,6 @@ export interface FilterState {
   difficulty: string;
 }
 
-const SUBJECTS = ["math", "science", "reading", "writing", "social_studies"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
 
 export function FilterBar(props: {
@@ -15,7 +15,28 @@ export function FilterBar(props: {
   onChange: (next: Partial<FilterState>) => void;
   onClear: () => void;
 }) {
-  const hasFilters = () => Boolean(props.value.search || props.value.subject || props.value.difficulty);
+  const [searchDraft, setSearchDraft] = createSignal(() => props.value.search);
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+
+  createEffect(
+    () => props.value.search,
+    (ext) => {
+      setSearchDraft(ext);
+    },
+  );
+  onCleanup(() => clearTimeout(debounceTimer));
+
+  const queueSearch = (val: string) => {
+    setSearchDraft(val);
+    clearTimeout(debounceTimer);
+    if (!val.trim()) {
+      props.onChange({ search: val });
+      return;
+    }
+    debounceTimer = setTimeout(() => props.onChange({ search: val }), 280);
+  };
+
+  const hasFilters = () => Boolean(searchDraft() || props.value.subject || props.value.difficulty);
 
   return (
     <div class="reading-surface flex flex-wrap items-center gap-3 rounded-2xl p-3">
@@ -25,8 +46,8 @@ export function FilterBar(props: {
           type="search"
           aria-label="Search by keyword"
           placeholder="Search topic, title, or keyword..."
-          value={props.value.search}
-          onInput={(e) => props.onChange({ search: e.currentTarget.value })}
+          value={searchDraft()}
+          onInput={(e) => queueSearch(e.currentTarget.value)}
           class="w-full rounded-xl border border-edge bg-canvas py-2 pr-3 pl-9 text-sm text-ink placeholder:text-muted"
         />
       </div>
@@ -38,7 +59,7 @@ export function FilterBar(props: {
         class="rounded-xl border border-edge bg-canvas px-3 py-2 text-sm text-ink"
       >
         <option value="">All subjects</option>
-        {SUBJECTS.map((subj) => (
+        {SUBJECT_SUGGESTIONS.map((subj) => (
           <option value={subj}>{subj.replace("_", " ")}</option>
         ))}
       </select>
@@ -59,7 +80,11 @@ export function FilterBar(props: {
         <button
           type="button"
           class="glass-btn inline-flex items-center gap-1 rounded-xl border border-edge px-3 py-2 text-xs font-medium text-muted hover:text-ink"
-          onClick={() => props.onClear()}
+          onClick={() => {
+            clearTimeout(debounceTimer);
+            setSearchDraft("");
+            props.onClear();
+          }}
         >
           <X class="h-3.5 w-3.5" />
           Reset

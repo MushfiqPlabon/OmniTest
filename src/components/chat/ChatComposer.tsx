@@ -11,6 +11,7 @@ export function ChatComposer(props: {
     <form onSubmit={(e) => props.onSend(e)} class="mt-4 flex items-end gap-2 border-t border-edge pt-3">
       <textarea
         rows={2}
+        maxlength={4000}
         value={props.draft}
         onInput={(e) => props.onDraft(e.currentTarget.value)}
         onKeyDown={(e) => {

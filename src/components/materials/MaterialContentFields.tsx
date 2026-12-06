@@ -44,6 +44,8 @@ export function MaterialContentFields(props: {
                 <textarea
                   class={`${props.inputClass} min-h-36 font-mono text-xs`}
                   required
+                  minlength={10}
+                  maxlength={200000}
                   value={props.content}
                   onInput={(e) => props.onContent(e.currentTarget.value)}
                 />

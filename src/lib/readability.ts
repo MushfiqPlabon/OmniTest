@@ -1,4 +1,6 @@
-export interface ReadabilityMetrics {
+import { scopedStorageKey } from "@/lib/format";
+
+interface ReadabilityMetrics {
   words: number;
   paragraphs: number;
   avgSentenceLen: number;
@@ -27,7 +29,7 @@ export function analyzeReadability(text: string): ReadabilityMetrics {
   return { words, paragraphs, avgSentenceLen, gradeLevel };
 }
 
-const draftKey = (id: number) => `omnitest_essay_draft_${id}`;
+const draftKey = (id: number) => scopedStorageKey(`omnitest_essay_draft_${id}`);
 
 export function loadEssayDraft(id: number): string {
   try {

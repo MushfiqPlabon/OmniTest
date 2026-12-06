@@ -1,14 +1,15 @@
 import { GraduationCap, LogOut, Menu, Search } from "@lucide/solid";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { CommandPalette } from "@/components/CommandPalette";
 import { GlassDialog } from "@/components/GlassDialog";
 import { NavLinks } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WakeupBanner } from "@/components/WakeupBanner";
+import { setStorageUserScope } from "@/lib/format";
+import { loadDeck } from "@/lib/srsDeck";
 import { useAuth } from "@/state/auth";
-import { bindNetworkStatusListeners } from "@/state/network";
 
 function transitionNav(runNav: () => void) {
   const focusHeading = () => document.getElementById("page-heading")?.focus();
@@ -30,7 +31,13 @@ export function AppShell(props: { children: JSX.Element }) {
   const [drawerOpen, setDrawerOpen] = createSignal(false);
   const [cmdOpen, setCmdOpen] = createSignal(false);
 
-  onSettled(() => bindNetworkStatusListeners());
+  createEffect(
+    () => auth.user()?.id ?? null,
+    (uid) => {
+      setStorageUserScope(uid);
+      if (uid !== null) void loadDeck();
+    },
+  );
 
   const homePath = () => (auth.isAdmin() ? "/admin" : "/chat");
   const goTo = (href: string) => {
@@ -47,16 +54,14 @@ export function AppShell(props: { children: JSX.Element }) {
         ]}
       >
         <div class="flex items-center gap-3">
-          <Show when={auth.user()}>
-            <button
-              type="button"
-              aria-label="Open navigation menu"
-              class="glass-btn rounded-xl border border-edge p-2 text-ink lg:hidden"
-              onClick={() => setDrawerOpen(true)}
-            >
-              <Menu class="h-4 w-4" />
-            </button>
-          </Show>
+          <button
+            type="button"
+            aria-label="Open navigation menu"
+            class="glass-btn rounded-xl border border-edge p-2 text-ink lg:hidden"
+            onClick={() => setDrawerOpen(true)}
+          >
+            <Menu class="h-4 w-4" />
+          </button>
           <a
             href={homePath()}
             onClick={(e) => {
@@ -75,43 +80,35 @@ export function AppShell(props: { children: JSX.Element }) {
           </Show>
         </div>
 
-        <Show when={auth.user()}>
-          <nav aria-label="Workspace sections" class="hidden items-center gap-1 lg:flex">
-            <NavLinks isAdmin={auth.isAdmin()} pathname={location.pathname} onNavigate={goTo} />
-          </nav>
-        </Show>
+        <nav aria-label="Workspace sections" class="hidden items-center gap-1 lg:flex">
+          <NavLinks isAdmin={auth.isAdmin()} pathname={location.pathname} onNavigate={goTo} />
+        </nav>
 
         <div class="flex items-center gap-2">
-          <Show when={auth.user()}>
+          <button
+            type="button"
+            aria-label="Quick jump (Ctrl+K)"
+            class="glass-btn hidden items-center gap-1.5 rounded-full border border-edge bg-surface/80 px-2.5 py-1 text-xs font-medium text-muted hover:text-ink sm:inline-flex"
+            onClick={() => setCmdOpen(true)}
+          >
+            <Search class="h-3.5 w-3.5" />
+            <kbd class="font-mono text-[10px]">Ctrl+K</kbd>
+          </button>
+          <ThemeToggle />
+          <div class="flex items-center gap-2">
+            <span class="hidden rounded-full border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink sm:inline-flex">
+              {auth.user()?.full_name} · {auth.user()?.role.toUpperCase()}
+            </span>
             <button
               type="button"
-              aria-label="Quick jump (Ctrl+K)"
-              class="glass-btn hidden items-center gap-1.5 rounded-full border border-edge bg-surface/80 px-2.5 py-1 text-xs font-medium text-muted hover:text-ink sm:inline-flex"
-              onClick={() => setCmdOpen(true)}
+              aria-label="Sign out"
+              class="glass-btn inline-flex items-center gap-1 rounded-full border border-edge bg-surface/80 px-2.5 py-1.5 text-xs font-medium text-muted hover:text-danger"
+              onClick={() => auth.logout()}
             >
-              <Search class="h-3.5 w-3.5" />
-              <kbd class="font-mono text-[10px]">Ctrl+K</kbd>
+              <LogOut class="h-3.5 w-3.5" />
+              <span class="hidden md:inline">Sign out</span>
             </button>
-          </Show>
-          <ThemeToggle />
-          <Show when={auth.user()} keyed>
-            {(u) => (
-              <div class="flex items-center gap-2">
-                <span class="hidden rounded-full border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink sm:inline-flex">
-                  {u.full_name} · {u.role.toUpperCase()}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Sign out"
-                  class="glass-btn inline-flex items-center gap-1 rounded-full border border-edge bg-surface/80 px-2.5 py-1.5 text-xs font-medium text-muted hover:text-danger"
-                  onClick={() => auth.logout()}
-                >
-                  <LogOut class="h-3.5 w-3.5" />
-                  <span class="hidden md:inline">Sign out</span>
-                </button>
-              </div>
-            )}
-          </Show>
+          </div>
         </div>
       </header>
 

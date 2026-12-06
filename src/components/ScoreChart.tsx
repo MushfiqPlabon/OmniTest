@@ -1,7 +1,43 @@
 import { Download } from "@lucide/solid";
-import Chart, { type ChartConfiguration } from "chart.js/auto";
+import {
+  ArcElement,
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart,
+  type ChartConfiguration,
+  DoughnutController,
+  Filler,
+  Legend,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  RadarController,
+  RadialLinearScale,
+  ScatterController,
+  Tooltip,
+} from "chart.js";
 import { createEffect, createSignal } from "solid-js";
 import { resolvedScheme } from "@/state/theme";
+
+Chart.register(
+  LineController,
+  BarController,
+  DoughnutController,
+  ScatterController,
+  RadarController,
+  LinearScale,
+  CategoryScale,
+  RadialLinearScale,
+  PointElement,
+  LineElement,
+  BarElement,
+  ArcElement,
+  Legend,
+  Tooltip,
+  Filler,
+);
 
 export function ScoreChart(props: {
   title: string;
@@ -11,7 +47,7 @@ export function ScoreChart(props: {
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
 
   createEffect(
-    () => ({ el: canvas(), scheme: resolvedScheme(), cfg: props.buildConfig(resolvedScheme() === "dark") }),
+    () => ({ el: canvas(), cfg: props.buildConfig(resolvedScheme() === "dark") }),
     ({ el, cfg }) => {
       if (!el) return;
       const instance = new Chart(el, cfg);

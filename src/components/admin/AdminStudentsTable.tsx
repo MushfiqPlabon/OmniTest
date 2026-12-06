@@ -4,20 +4,18 @@ import { createSignal, For, Show } from "solid-js";
 import type { StudentSummary } from "@/components/admin/adminStats";
 import { formatRelativeTime } from "@/lib/stats";
 
-const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "—");
-
 export type StudentSortKey = "name" | "quizzes" | "essays" | "readiness" | "lastActive";
 export type SortDir = "ascending" | "descending";
 
-const SORT_COLS: { key: StudentSortKey; label: string }[] = [
-  { key: "name", label: "Student" },
-  { key: "quizzes", label: "Quizzes" },
-  { key: "essays", label: "Essays" },
-  { key: "readiness", label: "Readiness" },
-  { key: "lastActive", label: "Last Active" },
+const SORT_COLS: readonly [StudentSortKey, string][] = [
+  ["name", "Student"],
+  ["quizzes", "Quizzes"],
+  ["essays", "Essays"],
+  ["readiness", "Readiness"],
+  ["lastActive", "Last Active"],
 ];
 
-interface AdminStudentsTableProps {
+export function AdminStudentsTable(props: {
   items: StudentSummary[];
   sortKey: StudentSortKey;
   sortDir: SortDir;
@@ -25,15 +23,14 @@ interface AdminStudentsTableProps {
   onSort: (key: StudentSortKey) => void;
   onToggleActive: (userId: number, nextActive: boolean) => void;
   onInspect: (userId: number) => void;
-}
-
-export function AdminStudentsTable(props: AdminStudentsTableProps) {
+}) {
   const [sortStatus, setSortStatus] = createSignal("");
 
-  const triggerSort = (col: { key: StudentSortKey; label: string }) => {
-    const nextDir = props.sortKey === col.key && props.sortDir === "ascending" ? "descending" : "ascending";
-    props.onSort(col.key);
-    setSortStatus(`Sorted by ${col.label}, ${nextDir}`);
+  const triggerSort = (key: StudentSortKey, label: string) => {
+    const toggled = props.sortDir === "ascending" ? "descending" : "ascending";
+    const nextDir = props.sortKey === key ? toggled : key === "name" ? "ascending" : "descending";
+    props.onSort(key);
+    setSortStatus(`Sorted by ${label}, ${nextDir}`);
   };
 
   return (
@@ -46,15 +43,15 @@ export function AdminStudentsTable(props: AdminStudentsTableProps) {
         <thead class="border-b border-edge text-xs uppercase text-muted">
           <tr>
             <For each={SORT_COLS}>
-              {(col) => (
-                <th scope="col" class="px-4 py-3" aria-sort={props.sortKey === col.key ? props.sortDir : undefined}>
+              {([key, label]) => (
+                <th scope="col" class="px-4 py-3" aria-sort={props.sortKey === key ? props.sortDir : undefined}>
                   <button
                     type="button"
                     aria-description="Sortable"
-                    onClick={() => triggerSort(col)}
+                    onClick={() => triggerSort(key, label)}
                     class="inline-flex items-center gap-1 uppercase hover:text-ink"
                   >
-                    {col.label}
+                    {label}
                     <ArrowUpDown class="h-3 w-3 opacity-60" />
                   </button>
                 </th>
@@ -109,7 +106,10 @@ export function AdminStudentsTable(props: AdminStudentsTableProps) {
                     </Show>
                   </div>
                 </td>
-                <td class="px-4 py-3 text-xs text-muted" title={fmtDate(s.lastActivity)}>
+                <td
+                  class="px-4 py-3 text-xs text-muted"
+                  title={s.lastActivity ? new Date(s.lastActivity).toLocaleDateString() : "—"}
+                >
                   {formatRelativeTime(s.lastActivity)}
                 </td>
                 <td class="px-4 py-3 text-right">

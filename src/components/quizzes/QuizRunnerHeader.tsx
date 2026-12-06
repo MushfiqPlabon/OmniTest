@@ -1,9 +1,7 @@
 import { Calculator, Flag, Focus, List, Pause, Play, Timer } from "@lucide/solid";
 import { Show } from "solid-js";
 import type { Schemas } from "@/api/client";
-
-const fmtTime = (sec: number) =>
-  `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+import { formatClock } from "@/lib/format";
 
 export function QuizRunnerHeader(props: {
   quiz: Schemas["QuizWithQuestionsResponse"];
@@ -65,7 +63,7 @@ export function QuizRunnerHeader(props: {
             onClick={() => props.onToggleTimer()}
           >
             <Timer class="h-3.5 w-3.5 text-brand" />
-            {fmtTime(props.elapsed)}
+            {formatClock(props.elapsed)}
             {props.timerOn ? <Pause class="h-3 w-3" /> : <Play class="h-3 w-3" />}
           </button>
           <span class="rounded-full bg-canvas px-3 py-1 font-mono text-ink tabular-nums">

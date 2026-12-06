@@ -6,7 +6,7 @@ import type { QuizDraftState } from "@/lib/quizDraft";
 
 export function QuizQuestionList(props: {
   quizId: number;
-  questions: Schemas["QuestionResponse"][];
+  indexById: Map<number, number>;
   visible: Schemas["QuestionResponse"][];
   draft: QuizDraftState;
   submitting: boolean;
@@ -22,7 +22,7 @@ export function QuizQuestionList(props: {
           <QuizQuestionCard
             quizId={props.quizId}
             question={q}
-            index={props.questions.findIndex((i) => i.id === q.id)}
+            index={props.indexById.get(q.id) ?? 0}
             value={props.draft.answers[String(q.id)] ?? ""}
             flagged={Boolean(props.draft.flagged[String(q.id)])}
             eliminated={props.draft.eliminated[String(q.id)] ?? []}

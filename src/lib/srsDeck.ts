@@ -2,6 +2,7 @@ import { get, set } from "idb-keyval";
 import { createSignal } from "solid-js";
 import { type Card, createEmptyCard, fsrs, type Grade, Grades, Rating, show_diff_message } from "ts-fsrs";
 import type { Schemas } from "@/api/client";
+import { scopedStorageKey } from "@/lib/format";
 
 export interface SrsCardEntry {
   id: string;
@@ -15,11 +16,16 @@ export interface SrsCardEntry {
   card: Card;
 }
 
-const DECK_KEY = "omnitest_srs_deck_v1";
+const DECK_BASE = "omnitest_srs_deck_v1";
+const deckKey = () => scopedStorageKey(DECK_BASE);
 const scheduler = fsrs();
 const [dueCount, setDueCount] = createSignal(0);
 
 export { dueCount };
+
+export function resetDueCount(): void {
+  setDueCount(0);
+}
 
 const isDue = (c: SrsCardEntry, now = new Date()) => new Date(c.card.due).getTime() <= now.getTime();
 const normalizeCard = (c: Card): Card => ({
@@ -30,7 +36,7 @@ const normalizeCard = (c: Card): Card => ({
 
 export async function loadDeck(): Promise<SrsCardEntry[]> {
   try {
-    const raw = (await get<SrsCardEntry[]>(DECK_KEY)) ?? [];
+    const raw = (await get<SrsCardEntry[]>(deckKey())) ?? [];
     const list = raw.map((e) => ({ ...e, card: normalizeCard(e.card) }));
     setDueCount(list.filter((c) => isDue(c)).length);
     return list;
@@ -42,7 +48,7 @@ export async function loadDeck(): Promise<SrsCardEntry[]> {
 async function saveDeck(list: SrsCardEntry[]): Promise<SrsCardEntry[]> {
   setDueCount(list.filter((c) => isDue(c)).length);
   try {
-    await set(DECK_KEY, list);
+    await set(deckKey(), list);
   } catch {
     // Ignore storage quota/privacy restrictions.
   }
@@ -55,6 +61,7 @@ export async function recordMissedQuestions(
 ): Promise<number> {
   const missed = details.filter((d) => !d.is_correct);
   if (missed.length === 0) return 0;
+  const now = new Date();
   const deck = await loadDeck();
   const byId = new Map(deck.map((c) => [c.id, c]));
   let added = 0;
@@ -62,6 +69,7 @@ export async function recordMissedQuestions(
     const id = `${quiz.id}:${m.question_id}`;
     const prev = byId.get(id);
     if (!prev) added += 1;
+    const nextCard = prev ? scheduler.next(normalizeCard(prev.card), now, Rating.Again).card : createEmptyCard(now);
     byId.set(id, {
       id,
       quizId: quiz.id,
@@ -71,7 +79,7 @@ export async function recordMissedQuestions(
       studentAnswer: m.student_answer,
       correctAnswer: m.correct_answer,
       explanation: m.explanation ?? "",
-      card: createEmptyCard(new Date()),
+      card: nextCard,
     });
   }
   await saveDeck([...byId.values()]);

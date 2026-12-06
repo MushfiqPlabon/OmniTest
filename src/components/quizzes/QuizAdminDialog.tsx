@@ -1,17 +1,17 @@
 import { createSignal, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
+import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { GlassDialog } from "@/components/GlassDialog";
 import { ErrorBanner } from "@/components/States";
+import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
 
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-ink";
-
-export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onCreated: () => void }) {
+function QuizAdminForm(props: { onClose: () => void; onCreated: () => void }) {
   const toast = useToast();
   const [title, setTitle] = createSignal("");
   const [subject, setSubject] = createSignal("math");
   const [topic, setTopic] = createSignal("linear equations");
-  const [difficulty, setDifficulty] = createSignal<"easy" | "medium" | "hard">("medium");
+  const [difficulty, setDifficulty] = createSignal<Difficulty>("medium");
   const [prompt, setPrompt] = createSignal("");
   const [optionsText, setOptionsText] = createSignal("A. x = 2\nB. x = 4\nC. x = 6\nD. x = 8");
   const [correct, setCorrect] = createSignal("B");
@@ -26,7 +26,7 @@ export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onC
     try {
       const options = optionsText()
         .split("\n")
-        .map((line) => line.trim())
+        .map((l) => l.trim())
         .filter(Boolean);
       await unwrap(
         api.POST("/api/v1/quizzes", {
@@ -52,14 +52,14 @@ export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onC
       props.onCreated();
       props.onClose();
     } catch (error) {
-      setErr(error instanceof Error ? error.message : "Failed to create quiz");
+      setErr(errorMessage(error, "Failed to create quiz"));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <GlassDialog open={props.open} title="Create Practice Quiz" onClose={() => props.onClose()}>
+    <>
       <Show when={err()}>
         {(msg) => (
           <div class="mb-3">
@@ -72,37 +72,31 @@ export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onC
           <span class="font-medium text-ink">Title</span>
           <input
             required
-            minlength={3}
+            minlength={2}
+            maxlength={255}
             value={title()}
             onInput={(e) => setTitle(e.currentTarget.value)}
             class={INPUT_CLS}
           />
         </label>
-        <div class="grid gap-3 sm:grid-cols-3">
-          <label class="block space-y-1">
-            <span class="font-medium text-ink">Subject</span>
-            <input required value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} class={INPUT_CLS} />
-          </label>
-          <label class="block space-y-1">
-            <span class="font-medium text-ink">Topic</span>
-            <input required value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} class={INPUT_CLS} />
-          </label>
-          <label class="block space-y-1">
-            <span class="font-medium text-ink">Difficulty</span>
-            <select
-              value={difficulty()}
-              onChange={(e) => setDifficulty(e.currentTarget.value as "easy" | "medium" | "hard")}
-              class={INPUT_CLS}
-            >
-              <option value="easy">easy</option>
-              <option value="medium">medium</option>
-              <option value="hard">hard</option>
-            </select>
-          </label>
-        </div>
+        <CurriculumMetaFields
+          listId="quiz-subjects"
+          subject={subject()}
+          topic={topic()}
+          difficulty={difficulty()}
+          onSubject={setSubject}
+          onTopic={setTopic}
+          onDifficulty={setDifficulty}
+        />
         <label class="block space-y-1">
           <span class="font-medium text-ink">Question prompt</span>
-          <input required value={prompt()} onInput={(e) => setPrompt(e.currentTarget.value)} class={INPUT_CLS} />
+          <input
+            required
+            minlength={3}
+            value={prompt()}
+            onInput={(e) => setPrompt(e.currentTarget.value)}
+            class={INPUT_CLS}
+          />
         </label>
         <label class="block space-y-1">
           <span class="font-medium text-ink">Options (one per line, leave blank for short answer)</span>
@@ -140,6 +134,16 @@ export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onC
           </button>
         </div>
       </form>
+    </>
+  );
+}
+
+export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onCreated: () => void }) {
+  return (
+    <GlassDialog open={props.open} title="Create Practice Quiz" onClose={() => props.onClose()}>
+      <Show when={props.open}>
+        <QuizAdminForm onClose={() => props.onClose()} onCreated={() => props.onCreated()} />
+      </Show>
     </GlassDialog>
   );
 }

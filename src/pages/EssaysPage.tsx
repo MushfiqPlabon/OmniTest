@@ -1,6 +1,7 @@
 import { History, Plus } from "@lucide/solid";
 import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EssayAdminDialog } from "@/components/essays/EssayAdminDialog";
 import { EssayHistoryList } from "@/components/essays/EssayHistoryList";
 import { EssayPromptCard } from "@/components/essays/EssayPromptCard";
@@ -11,6 +12,7 @@ import { AsyncBoundary, EmptyState } from "@/components/States";
 import { useAuth } from "@/state/auth";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
+import { useConfirmDelete } from "@/state/useConfirmDelete";
 
 export function EssaysPage() {
   const { isAdmin } = useAuth();
@@ -18,6 +20,7 @@ export function EssaysPage() {
   const { filters, updateFilters, clearFilters, setPage, apiQuery } = usePagedFilters();
   const [selected, setSelected] = createSignal<Schemas["PromptResponse"] | null>(null);
   const [viewHistory, setViewHistory] = createSignal(false);
+  const [historyLimit, setHistoryLimit] = createSignal(15);
   const [adminOpen, setAdminOpen] = createSignal(false);
 
   const prompts = createMemo(async () => {
@@ -27,19 +30,16 @@ export function EssaysPage() {
 
   const history = createMemo(async () => {
     if (!viewHistory()) return [];
-    return unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 15, offset: 0 } } }));
+    const limit = historyLimit();
+    return unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit, offset: 0 } } }));
   });
 
-  const removePrompt = async (id: number) => {
-    try {
-      await unwrap(api.DELETE("/api/v1/essays/prompts/{prompt_id}", { params: { path: { prompt_id: id } } }));
-      if (selected()?.id === id) setSelected(null);
-      void refresh(prompts);
-      toast.push("Prompt deleted", "info");
-    } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Delete failed", "error");
-    }
-  };
+  const del = useConfirmDelete(async (id) => {
+    await unwrap(api.DELETE("/api/v1/essays/prompts/{prompt_id}", { params: { path: { prompt_id: id } } }));
+    if (selected()?.id === id) setSelected(null);
+    void refresh(prompts);
+    toast.push("Prompt deleted", "info");
+  });
 
   return (
     <div class="space-y-5">
@@ -81,7 +81,14 @@ export function EssaysPage() {
         fallback={
           <Show
             when={!viewHistory()}
-            fallback={<EssayHistoryList items={() => history()} onRetry={() => void refresh(history)} />}
+            fallback={
+              <EssayHistoryList
+                items={() => history()}
+                hasMore={() => history().length >= historyLimit() && historyLimit() < 100}
+                onLoadMore={() => setHistoryLimit((n) => Math.min(100, n + 15))}
+                onRetry={() => void refresh(history)}
+              />
+            }
           >
             <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
             <AsyncBoundary label="Loading essay prompts..." rows={4} onRetry={() => void refresh(prompts)}>
@@ -99,7 +106,7 @@ export function EssaysPage() {
                           setViewHistory(false);
                           setSelected(item);
                         }}
-                        onDelete={removePrompt}
+                        onDelete={(id) => del.setTargetId(id)}
                       />
                     )}
                   </For>
@@ -122,6 +129,14 @@ export function EssaysPage() {
         open={adminOpen()}
         onClose={() => setAdminOpen(false)}
         onCreated={() => void refresh(prompts)}
+      />
+      <ConfirmDialog
+        open={del.targetId() !== null}
+        title="Delete Essay Prompt?"
+        message="This permanently removes the prompt and all student essay submissions for it."
+        busy={del.deleting()}
+        onCancel={() => del.setTargetId(null)}
+        onConfirm={() => void del.confirm()}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 import { Plus } from "@lucide/solid";
 import { useSearchParams } from "@solidjs/router";
-import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, isPending, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
@@ -8,10 +8,11 @@ import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-import { fetchQuizzesPage } from "@/lib/quizDraft";
+import { fetchQuizzesPage, syncQuizPalette } from "@/lib/quizDraft";
 import { useAuth } from "@/state/auth";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
+import { useConfirmDelete } from "@/state/useConfirmDelete";
 
 export function QuizzesPage() {
   const auth = useAuth();
@@ -20,20 +21,34 @@ export function QuizzesPage() {
   const { filters, updateFilters, clearFilters, setPage, apiQuery } = usePagedFilters();
   const [selectedId, setSelectedId] = createSignal<number | null>(null);
   const [createOpen, setCreateOpen] = createSignal(false);
-  const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
-  const [deleting, setDeleting] = createSignal(false);
 
   const listPage = createMemo(async () => fetchQuizzesPage(apiQuery(8)));
 
+  createEffect(
+    () => {
+      if (isPending(() => listPage())) return null;
+      try {
+        return listPage().items;
+      } catch {
+        return null;
+      }
+    },
+    (items) => {
+      if (items) syncQuizPalette(items);
+    },
+  );
+
   const deepLinkQuizId = () => {
     const raw = typeof searchParams.quizId === "string" ? Number(searchParams.quizId) : 0;
-    return Number.isFinite(raw) && raw > 0 ? raw : null;
+    return Number.isInteger(raw) && raw > 0 ? raw : null;
   };
 
   const effectiveId = createMemo(() => {
-    const cur = selectedId() ?? deepLinkQuizId();
+    const dl = deepLinkQuizId();
+    if (dl) return dl;
+    const cur = selectedId();
     const items = listPage().items;
-    return cur && (items.some((q) => q.id === cur) || deepLinkQuizId() === cur) ? cur : (items[0]?.id ?? null);
+    return cur && items.some((q) => q.id === cur) ? cur : (items[0]?.id ?? null);
   });
 
   const activeQuiz = createMemo(async () => {
@@ -43,22 +58,13 @@ export function QuizzesPage() {
 
   const reloadQuizzes = () => void refresh(listPage);
 
-  const confirmDelete = async () => {
-    const id = confirmDeleteId();
-    if (id === null) return;
-    setDeleting(true);
-    try {
-      await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: id } } }));
-      if (selectedId() === id) setSelectedId(null);
-      setConfirmDeleteId(null);
-      toast.push("Quiz deleted.", "info");
-      reloadQuizzes();
-    } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Delete failed", "error");
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const del = useConfirmDelete(async (id) => {
+    await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: id } } }));
+    if (selectedId() === id) setSelectedId(null);
+    if (deepLinkQuizId() === id) setSearchParams({ quizId: undefined });
+    toast.push("Quiz deleted.", "info");
+    reloadQuizzes();
+  });
 
   return (
     <div class="space-y-5">
@@ -82,7 +88,7 @@ export function QuizzesPage() {
       <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
       <AsyncBoundary label="Loading quizzes…" onRetry={reloadQuizzes}>
         <Show
-          when={listPage().items.length > 0}
+          when={listPage().items.length > 0 || deepLinkQuizId() !== null}
           fallback={
             <EmptyState title="No quizzes match" message="Try clearing filters or ask AI Tutor to generate one." />
           }
@@ -93,20 +99,27 @@ export function QuizzesPage() {
               isPending(() => listPage()) ? "opacity-65 transition-opacity" : "",
             ]}
           >
-            <QuizListPanel
-              items={listPage().items}
-              page={listPage().page}
-              pages={listPage().pages}
-              total={listPage().total}
-              activeId={effectiveId()}
-              isAdmin={auth.isAdmin()}
-              onSelect={(id) => {
-                setSelectedId(id);
-                setSearchParams({ quizId: undefined });
-              }}
-              onDelete={(id) => setConfirmDeleteId(id)}
-              onPageChange={setPage}
-            />
+            <Show
+              when={listPage().items.length > 0}
+              fallback={
+                <EmptyState title="No filtered matches" message="Showing your deep-linked quiz on the right." />
+              }
+            >
+              <QuizListPanel
+                items={listPage().items}
+                page={listPage().page}
+                pages={listPage().pages}
+                total={listPage().total}
+                activeId={effectiveId()}
+                isAdmin={auth.isAdmin()}
+                onSelect={(id) => {
+                  setSelectedId(id);
+                  setSearchParams({ quizId: undefined });
+                }}
+                onDelete={(id) => del.setTargetId(id)}
+                onPageChange={setPage}
+              />
+            </Show>
             <AsyncBoundary label="Loading quiz questions…" rows={2} onRetry={() => void refresh(activeQuiz)}>
               <Show when={activeQuiz()} keyed>
                 {(quiz) => <QuizRunner quiz={quiz} />}
@@ -117,12 +130,12 @@ export function QuizzesPage() {
       </AsyncBoundary>
       <QuizAdminDialog open={createOpen()} onClose={() => setCreateOpen(false)} onCreated={reloadQuizzes} />
       <ConfirmDialog
-        open={confirmDeleteId() !== null}
+        open={del.targetId() !== null}
         title="Delete Quiz?"
         message="This permanently removes the quiz, all its questions, and recorded attempts."
-        busy={deleting()}
-        onCancel={() => setConfirmDeleteId(null)}
-        onConfirm={() => void confirmDelete()}
+        busy={del.deleting()}
+        onCancel={() => del.setTargetId(null)}
+        onConfirm={() => void del.confirm()}
       />
     </div>
   );

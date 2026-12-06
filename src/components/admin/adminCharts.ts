@@ -1,4 +1,4 @@
-import type { ChartConfiguration } from "chart.js/auto";
+import type { ChartConfiguration } from "chart.js";
 import {
   type AttemptRow,
   type CohortKpis,

@@ -1,7 +1,8 @@
 import { ArrowRight, Compass, Flame, GraduationCap, Sparkles } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
-import { Show } from "solid-js";
+import { createMemo, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { meanOrNull } from "@/lib/format";
 import { dueCount } from "@/lib/srsDeck";
 import {
   computeRegressionForecast,
@@ -13,18 +14,21 @@ import {
 
 function findWeakestSubject(attempts: Schemas["UserAttemptSummaryResponse"][], essays: Schemas["EssayResponse"][]) {
   const map = new Map<string, number[]>();
-  for (const a of attempts) {
-    const k = (a.quiz_subject ?? "general").trim().toLowerCase() || "general";
-    map.set(k, [...(map.get(k) ?? []), a.percentage]);
-  }
-  for (const e of essays) {
-    const k = (e.subject ?? "writing").trim().toLowerCase() || "writing";
-    map.set(k, [...(map.get(k) ?? []), essayPercent(e)]);
-  }
+  const pushScore = (key: string, val: number) => {
+    let list = map.get(key);
+    if (!list) {
+      list = [];
+      map.set(key, list);
+    }
+    list.push(val);
+  };
+  for (const a of attempts) pushScore((a.quiz_subject ?? "general").trim().toLowerCase() || "general", a.percentage);
+  for (const e of essays) pushScore((e.subject ?? "writing").trim().toLowerCase() || "writing", essayPercent(e));
+
   let weakest: { subject: string; avg: number } | null = null;
   for (const [subject, vals] of map) {
-    const avg = Math.round(vals.reduce((s, n) => s + n, 0) / vals.length);
-    if (!weakest || avg < weakest.avg) weakest = { subject, avg };
+    const avg = meanOrNull(vals);
+    if (avg !== null && (!weakest || avg < weakest.avg)) weakest = { subject, avg };
   }
   return weakest;
 }
@@ -34,16 +38,18 @@ export function ReadinessInsights(props: {
   essays: Schemas["EssayResponse"][];
 }) {
   const navigate = useNavigate();
-  const qSorted = () =>
+  const qSorted = createMemo(() =>
     [...props.attempts]
       .sort((a, b) => a.completed_at.localeCompare(b.completed_at))
-      .map((a) => Math.round(a.percentage));
-  const stats = () => computeScoreStats([...qSorted(), ...props.essays.map(essayPercent)]);
-  const reg = () => computeRegressionForecast(qSorted(), 1);
-  const band = () => estimateExamBands(stats().median);
-  const streak = () =>
-    computeStudyStreak([...props.attempts.map((a) => a.completed_at), ...props.essays.map((e) => e.created_at)]);
-  const weakest = () => findWeakestSubject(props.attempts, props.essays);
+      .map((a) => Math.round(a.percentage)),
+  );
+  const stats = createMemo(() => computeScoreStats([...qSorted(), ...props.essays.map(essayPercent)]));
+  const reg = createMemo(() => computeRegressionForecast(qSorted(), 1));
+  const band = createMemo(() => estimateExamBands(stats().median));
+  const streak = createMemo(() =>
+    computeStudyStreak([...props.attempts.map((a) => a.completed_at), ...props.essays.map((e) => e.created_at)]),
+  );
+  const weakest = createMemo(() => findWeakestSubject(props.attempts, props.essays));
 
   return (
     <div class="grid gap-4 lg:grid-cols-3">

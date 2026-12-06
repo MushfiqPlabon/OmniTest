@@ -3,6 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { MarkdownView } from "@/components/MarkdownView";
+import { toPercent } from "@/lib/format";
 
 interface EssayFeedbackProps {
   essay: Schemas["EssayResponse"];
@@ -12,7 +13,7 @@ interface EssayFeedbackProps {
 
 export function EssayFeedback(props: EssayFeedbackProps) {
   const navigate = useNavigate();
-  const pct = () => (props.essay.max_score > 0 ? Math.round((props.essay.score / props.essay.max_score) * 100) : 0);
+  const pct = () => toPercent(props.essay.score, props.essay.max_score);
 
   const criterionRows = createMemo(() => {
     const scores = props.essay.criteria_scores ?? {};
@@ -96,12 +97,14 @@ export function EssayFeedback(props: EssayFeedbackProps) {
                     <Show when={row.max !== null}> / {row.max}</Show>
                   </span>
                 </div>
-                <div class="h-1.5 overflow-hidden rounded-full bg-edge">
-                  <div
-                    class="h-full rounded-full bg-brand transition-[width] duration-500 ease-out"
-                    style={{ width: `${row.max ? row.ratio : 100}%` }}
-                  />
-                </div>
+                <Show when={row.max !== null}>
+                  <div class="h-1.5 overflow-hidden rounded-full bg-edge">
+                    <div
+                      class="h-full rounded-full bg-brand transition-[width] duration-500 ease-out"
+                      style={{ width: `${row.ratio}%` }}
+                    />
+                  </div>
+                </Show>
                 <Show when={row.desc}>
                   <p class="text-[11px] text-muted">{row.desc}</p>
                 </Show>

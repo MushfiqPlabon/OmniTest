@@ -1,5 +1,5 @@
 import { Layers } from "@lucide/solid";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 
 interface SubjectRow {
@@ -32,7 +32,7 @@ export function CurriculumCoverageCard(props: {
   quizzes: Schemas["QuizResponse"][];
   prompts: Schemas["PromptResponse"][];
 }) {
-  const rows = () => buildCoverage(props.materials, props.quizzes, props.prompts);
+  const rows = createMemo(() => buildCoverage(props.materials, props.quizzes, props.prompts));
 
   return (
     <Show when={rows().length > 0}>

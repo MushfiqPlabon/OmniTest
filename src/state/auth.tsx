@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createContext, createMemo, createSignal, untrack, useContext } from "solid-js";
-import { api, configureApiAuth, type Schemas, unwrap } from "@/api/client";
+import { ApiError, api, configureApiAuth, type Schemas, unwrap } from "@/api/client";
+import { setStorageUserScope } from "@/lib/format";
+import { resetDueCount } from "@/lib/srsDeck";
 import { clearPaletteRegistry } from "@/state/commandRegistry";
 import { useToast } from "@/state/toast";
 
@@ -31,7 +33,11 @@ export function AuthProvider(props: { children: JSX.Element }) {
   const [token, setToken] = createSignal<string | null>(readToken());
 
   const persistToken = (next: string | null) => {
-    if (!next) clearPaletteRegistry();
+    if (!next) {
+      setStorageUserScope(null);
+      resetDueCount();
+      clearPaletteRegistry();
+    }
     setToken(next);
     try {
       if (next) localStorage.setItem(TOKEN_KEY, next);
@@ -55,7 +61,12 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
   configureApiAuth(
     () => untrack(token),
-    () => persistToken(null),
+    () => {
+      if (!untrack(token)) return;
+      toast.push("Session expired. Please sign in again.", "error");
+      resetHomeUrl();
+      persistToken(null);
+    },
   );
 
   const user = createMemo<Schemas["UserResponse"] | null>(async () => {
@@ -63,8 +74,9 @@ export function AuthProvider(props: { children: JSX.Element }) {
     if (!activeToken) return null;
     try {
       return await unwrap(api.GET("/api/v1/auth/me"));
-    } catch {
-      return null;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) return null;
+      throw err;
     }
   });
 

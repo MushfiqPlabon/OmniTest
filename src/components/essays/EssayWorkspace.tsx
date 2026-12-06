@@ -1,9 +1,10 @@
 import { ArrowLeft, Send } from "@lucide/solid";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show, untrack } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { EssayRubricChecklist } from "@/components/essays/EssayRubricChecklist";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
+import { errorMessage } from "@/lib/format";
 import { analyzeReadability, loadEssayDraft, saveEssayDraft } from "@/lib/readability";
 import { useToast } from "@/state/toast";
 
@@ -15,24 +16,16 @@ interface EssayWorkspaceProps {
 
 export function EssayWorkspace(props: EssayWorkspaceProps) {
   const toast = useToast();
-  const [draft, setDraft] = createSignal(loadEssayDraft(props.prompt.id));
+  const [draft, setDraft] = createSignal(untrack(() => loadEssayDraft(props.prompt.id)));
   const [submitting, setSubmitting] = createSignal(false);
   const [graded, setGraded] = createSignal<Schemas["EssayResponse"] | null>(null);
-
-  createEffect(
-    () => props.prompt.id,
-    (id) => {
-      setDraft(loadEssayDraft(id));
-      setGraded(null);
-    },
-  );
 
   const updateDraft = (val: string) => {
     setDraft(val);
     saveEssayDraft(props.prompt.id, val);
   };
 
-  const metrics = () => analyzeReadability(draft());
+  const metrics = createMemo(() => analyzeReadability(draft()));
   const wordCount = () => metrics().words;
 
   const submitEssay = async (e: SubmitEvent) => {
@@ -51,7 +44,7 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
       props.onGraded();
       toast.push("Essay graded", "success");
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to grade essay", "error");
+      toast.push(errorMessage(err, "Failed to grade essay"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -104,6 +97,8 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
               <textarea
                 class="min-h-60 w-full rounded-xl border border-edge bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink"
                 required
+                minlength={20}
+                maxlength={15000}
                 placeholder="Write a structured response addressing the prompt..."
                 value={draft()}
                 onInput={(e) => updateDraft(e.currentTarget.value)}

@@ -1,15 +1,17 @@
-import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { ExamToolsDrawer } from "@/components/quizzes/ExamToolsDrawer";
 import { QuizNavigator, QuizQuestionList } from "@/components/quizzes/QuizNavigator";
 import { QuizResults } from "@/components/quizzes/QuizResults";
 import { QuizRunnerHeader } from "@/components/quizzes/QuizRunnerHeader";
+import { errorMessage } from "@/lib/format";
 import * as qd from "@/lib/quizDraft";
 import { useToast } from "@/state/toast";
 
 export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }) {
   const toast = useToast();
-  const [draft, setDraft] = createSignal<qd.QuizDraftState>(qd.loadQuizDraft(props.quiz.id));
+  const [draft, setDraft] = createSignal<qd.QuizDraftState>(untrack(() => qd.loadQuizDraft(props.quiz.id)));
+  const [elapsed, setElapsed] = createSignal(untrack(() => draft().elapsed));
   const [timerOn, setTimerOn] = createSignal(false);
   const [focusMode, setFocusMode] = createSignal(false);
   const [flaggedOnly, setFlaggedOnly] = createSignal(false);
@@ -18,42 +20,42 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
   const [submitting, setSubmitting] = createSignal(false);
   const [result, setResult] = createSignal<Schemas["AttemptResponse"] | null>(null);
 
+  const persist = (next: qd.QuizDraftState) => qd.saveQuizDraft(props.quiz.id, { ...next, elapsed: untrack(elapsed) });
   const patchDraft = (fn: (cur: qd.QuizDraftState) => qd.QuizDraftState) => {
     const next = fn(draft());
     setDraft(next);
-    qd.saveQuizDraft(props.quiz.id, next);
+    persist(next);
   };
 
-  createEffect(
-    () => props.quiz.id,
-    (id) => {
-      setDraft(qd.loadQuizDraft(id));
-      setTimerOn(false);
-      setFlaggedOnly(false);
-      setCurrentIdx(0);
-      setResult(null);
-    },
-  );
-
-  let interval: ReturnType<typeof setInterval> | undefined;
   createEffect(
     () => timerOn(),
     (running) => {
-      clearInterval(interval);
-      if (running) interval = setInterval(() => patchDraft((d) => ({ ...d, elapsed: d.elapsed + 1 })), 1000);
+      if (!running) return void persist(untrack(draft));
+      const id = setInterval(() => setElapsed((s) => s + 1), 1000);
+      return () => clearInterval(id);
     },
   );
-  onCleanup(() => clearInterval(interval));
+  onCleanup(() => !result() && persist(draft()));
 
-  const questions = () => [...(props.quiz.questions ?? [])].sort((a, b) => a.order_num - b.order_num);
-  const visibleQuestions = () => {
+  const questions = createMemo(() => [...(props.quiz.questions ?? [])].sort((a, b) => a.order_num - b.order_num));
+  const indexById = createMemo(() => new Map(questions().map((q, i) => [q.id, i])));
+  const flaggedCount = createMemo(() => Object.values(draft().flagged).filter(Boolean).length);
+  const visibleQuestions = createMemo(() => {
     const all = questions();
     if (flaggedOnly()) return all.filter((q) => draft().flagged[String(q.id)]);
     return focusMode() && all.length > 0 ? [all[Math.min(currentIdx(), all.length - 1)]] : all;
-  };
-  const answeredCount = () => questions().filter((q) => Boolean((draft().answers[String(q.id)] ?? "").trim())).length;
+  });
+  const answeredCount = createMemo(
+    () => questions().filter((q) => Boolean((draft().answers[String(q.id)] ?? "").trim())).length,
+  );
   const setAnswer = (qid: number, val: string) => patchDraft((d) => qd.withDraftAnswer(d, qid, val));
-  const toggleFlag = (qid: number) => patchDraft((d) => qd.withDraftFlag(d, qid));
+  const toggleFlag = (qid: number) => {
+    patchDraft((d) => {
+      const next = qd.withDraftFlag(d, qid);
+      if (flaggedOnly() && !Object.values(next.flagged).some(Boolean)) setFlaggedOnly(false);
+      return next;
+    });
+  };
   const toggleEliminate = (qid: number, opt: string) => patchDraft((d) => qd.withDraftEliminated(d, qid, opt));
 
   onSettled(() =>
@@ -74,14 +76,10 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
     try {
       const { res, added } = await qd.submitQuizAttempt(props.quiz, questions(), draft().answers);
       setResult(res);
-      toast.push(
-        added > 0
-          ? `Score: ${res.percentage}% · ${added} added to Review`
-          : `Score: ${res.score}/${res.max_score} (${res.percentage}%)`,
-        "success",
-      );
+      const suffix = added > 0 ? ` · ${added} added to Review` : "";
+      toast.push(`Score: ${res.score}/${res.max_score} (${res.percentage}%)${suffix}`, "success");
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to submit quiz", "error");
+      toast.push(errorMessage(err, "Failed to submit quiz"), "error");
     } finally {
       setSubmitting(false);
     }
@@ -94,8 +92,8 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
           quiz={props.quiz}
           answeredCount={answeredCount()}
           totalCount={questions().length}
-          flaggedCount={Object.values(draft().flagged).filter(Boolean).length}
-          elapsed={draft().elapsed}
+          flaggedCount={flaggedCount()}
+          elapsed={elapsed()}
           timerOn={timerOn()}
           focusMode={focusMode()}
           flaggedOnly={flaggedOnly()}
@@ -125,7 +123,7 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
           />
           <QuizQuestionList
             quizId={props.quiz.id}
-            questions={questions()}
+            indexById={indexById()}
             visible={visibleQuestions()}
             draft={draft()}
             submitting={submitting()}

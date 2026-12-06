@@ -524,69 +524,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/mcp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Model Context Protocol (Streamable HTTP)
-         * @description Authenticated FastMCP Streamable HTTP endpoint (also accepts GET/DELETE for session streams). Exposes tools (`search_study_materials`, `generate_practice_quiz`), resource (`study-material://{material_id}`), and prompt (`ged_sat_tutor_prompt`).
-         */
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    /**
-                     * @example {
-                     *       "jsonrpc": "2.0",
-                     *       "id": 1,
-                     *       "method": "initialize",
-                     *       "params": {
-                     *         "protocolVersion": "2024-11-05",
-                     *         "capabilities": {},
-                     *         "clientInfo": {
-                     *           "name": "swagger",
-                     *           "version": "1.0"
-                     *         }
-                     *       }
-                     *     }
-                     */
-                    "application/json": Record<string, never>;
-                };
-            };
-            responses: {
-                /** @description MCP JSON-RPC response */
-                200: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-                /** @description Missing, invalid, expired, or inactive Bearer JWT */
-                401: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -629,25 +566,25 @@ export interface components {
         AttemptResponse: {
             /** Id */
             id: number;
-            /** Quiz Id */
-            quiz_id: number;
             /** User Id */
             user_id: number;
             /** Score */
             score: number;
             /** Max Score */
             max_score: number;
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+            /** Quiz Id */
+            quiz_id: number;
             /** Percentage */
             percentage: number;
             /** Feedback */
             feedback: string;
             /** Details */
             details: components["schemas"]["AttemptDetailItem"][];
-            /**
-             * Completed At
-             * Format: date-time
-             */
-            completed_at: string;
         };
         /**
          * AttemptSummaryResponse
@@ -1033,11 +970,8 @@ export interface components {
             correct_answer: string;
             /** Explanation */
             explanation?: string | null;
-            /**
-             * Order Num
-             * @default 1
-             */
-            order_num: number;
+            /** Order Num */
+            order_num?: number | null;
         };
         /**
          * QuestionResponse

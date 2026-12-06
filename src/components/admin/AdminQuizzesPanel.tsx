@@ -4,6 +4,7 @@ import { api, type Schemas, unwrap } from "@/api/client";
 import { QuizAttemptsDialog } from "@/components/admin/QuizAttemptsDialog";
 import { QuizEditDialog } from "@/components/admin/QuizEditDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
 
 export function AdminQuizzesPanel(props: {
@@ -21,6 +22,7 @@ export function AdminQuizzesPanel(props: {
 
   const openAttempts = async (q: Schemas["QuizResponse"]) => {
     setViewing(q);
+    setAttempts([]);
     setLoadingAttempts(true);
     try {
       const list = await unwrap(
@@ -28,11 +30,11 @@ export function AdminQuizzesPanel(props: {
           params: { path: { quiz_id: q.id }, query: { limit: 50, offset: 0 } },
         }),
       );
-      setAttempts(list);
+      if (viewing()?.id === q.id) setAttempts(list);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to load attempts", "error");
+      if (viewing()?.id === q.id) toast.push(errorMessage(err, "Failed to load attempts"), "error");
     } finally {
-      setLoadingAttempts(false);
+      if (viewing()?.id === q.id) setLoadingAttempts(false);
     }
   };
 
@@ -46,7 +48,7 @@ export function AdminQuizzesPanel(props: {
       setDeleteTarget(null);
       props.onChanged();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Delete failed", "error");
+      toast.push(errorMessage(err, "Delete failed"), "error");
     } finally {
       setDeleting(false);
     }

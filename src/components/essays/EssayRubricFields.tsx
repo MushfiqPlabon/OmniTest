@@ -1,8 +1,7 @@
 import { Plus, Trash2 } from "@lucide/solid";
 import { For } from "solid-js";
 import type { Schemas } from "@/api/client";
-
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-sm text-ink";
+import { INPUT_CLS } from "@/lib/format";
 
 export function EssayRubricFields(props: {
   maxScore: number;
@@ -39,6 +38,7 @@ export function EssayRubricFields(props: {
         {(c, idx) => (
           <div class="grid grid-cols-[1fr_4rem_1fr_auto] items-center gap-2">
             <input
+              aria-label={`Criterion ${idx() + 1} name`}
               class={INPUT_CLS}
               placeholder="Criterion"
               value={c.name}
@@ -46,12 +46,14 @@ export function EssayRubricFields(props: {
             />
             <input
               type="number"
+              aria-label={`Criterion ${idx() + 1} max points`}
               min={1}
               class={`${INPUT_CLS} text-center tabular-nums`}
               value={c.max}
               onInput={(e) => updateAt(idx(), { max: Number(e.currentTarget.value) || 1 })}
             />
             <input
+              aria-label={`Criterion ${idx() + 1} description`}
               class={INPUT_CLS}
               placeholder="Description"
               value={c.desc}

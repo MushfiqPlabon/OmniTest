@@ -9,7 +9,9 @@ import {
   zScore,
 } from "simple-statistics";
 
-export interface ScoreStats {
+import { toPercent } from "@/lib/format";
+
+interface ScoreStats {
   count: number;
   mean: number | null;
   median: number | null;
@@ -69,19 +71,37 @@ export function computeZScores(values: number[]): number[] {
   return values.map((v) => Math.round(zScore(v, avg, sd) * 100) / 100);
 }
 
+export type ReadinessTierKey = "needsFocus" | "developing" | "ready" | "honors";
+
+const READINESS_TIERS: { key: ReadinessTierKey; label: string; min: number }[] = [
+  { key: "honors", label: "Honors Ready", min: 90 },
+  { key: "ready", label: "Exam Ready", min: 75 },
+  { key: "developing", label: "Developing", min: 60 },
+  { key: "needsFocus", label: "Needs Focus", min: 0 },
+];
+
+export function classifyReadinessTier(pct: number): { key: ReadinessTierKey; label: string } {
+  const clamped = Math.max(0, Math.min(100, pct));
+  return READINESS_TIERS.find((t) => clamped >= t.min) ?? READINESS_TIERS[3];
+}
+
 export function estimateExamBands(avgPct: number | null) {
   if (avgPct === null) return { ged: null, sat: null, tier: "No Data" };
   const clamped = Math.max(0, Math.min(100, avgPct));
   const ged = Math.round(100 + clamped);
   const sat = Math.round((400 + clamped * 12) / 10) * 10;
-  const tier =
-    clamped >= 85 ? "Honors Ready" : clamped >= 70 ? "Exam Ready" : clamped >= 55 ? "Developing" : "Needs Focus";
-  return { ged, sat, tier };
+  return { ged, sat, tier: classifyReadinessTier(clamped).label };
 }
 
 export function computeStudyStreak(isoDates: string[]) {
   if (isoDates.length === 0) return { currentStreak: 0, activeDays: 0 };
   const days = [...new Set(isoDates.map((d) => new Date(d).toISOString().slice(0, 10)))].sort().reverse();
+  const todayDay = new Date().toISOString().slice(0, 10);
+  const daysSinceLast = Math.round(
+    (Date.parse(`${todayDay}T00:00:00Z`) - Date.parse(`${days[0]}T00:00:00Z`)) / 86400000,
+  );
+  if (daysSinceLast > 1) return { currentStreak: 0, activeDays: days.length };
+
   let streak = 1;
   for (let i = 1; i < days.length; i++) {
     const prev = Date.parse(`${days[i - 1]}T00:00:00Z`);
@@ -92,8 +112,7 @@ export function computeStudyStreak(isoDates: string[]) {
   return { currentStreak: streak, activeDays: days.length };
 }
 
-export const essayPercent = (e: { score: number; max_score: number }): number =>
-  e.max_score > 0 ? Math.round((e.score / e.max_score) * 100) : 0;
+export const essayPercent = (e: { score: number; max_score: number }): number => toPercent(e.score, e.max_score);
 
 export function formatRelativeTime(iso: string | null): string {
   if (!iso) return "Never";

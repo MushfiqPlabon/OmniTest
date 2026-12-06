@@ -1,17 +1,24 @@
 import { Clock, ListTree } from "@lucide/solid";
 import { Marked } from "marked";
-import { createEffect, For, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import { slugifyHeading } from "@/components/MarkdownView";
 
 const lexer = new Marked();
 
-export interface TocHeading {
+interface TocHeading {
   id: string;
   text: string;
   depth: 2 | 3;
 }
 
-export function extractOutline(content: string): { headings: TocHeading[]; readMinutes: number } {
+function stripInlineMd(raw: string): string {
+  return raw
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[`*_~$]/g, "")
+    .trim();
+}
+
+function extractOutline(content: string): { headings: TocHeading[]; readMinutes: number } {
   const words = content.trim() ? content.trim().split(/\s+/).length : 0;
   const readMinutes = Math.max(1, Math.ceil(words / 220));
   const tokens = lexer.lexer(content ?? "");
@@ -19,10 +26,11 @@ export function extractOutline(content: string): { headings: TocHeading[]; readM
   const headings: TocHeading[] = [];
   for (const t of tokens) {
     if (t.type === "heading" && (t.depth === 2 || t.depth === 3)) {
-      const base = slugifyHeading(t.text);
+      const label = stripInlineMd(t.text);
+      const base = slugifyHeading(label);
       const count = seen.get(base) ?? 0;
       seen.set(base, count + 1);
-      headings.push({ id: count === 0 ? base : `${base}-${count}`, text: t.text, depth: t.depth });
+      headings.push({ id: count === 0 ? base : `${base}-${count}`, text: label, depth: t.depth });
     }
   }
   return { headings, readMinutes };
@@ -30,7 +38,7 @@ export function extractOutline(content: string): { headings: TocHeading[]; readM
 
 export function MaterialToc(props: { content: string; renderTick: number }) {
   let navEl: HTMLElement | undefined;
-  const outline = () => extractOutline(props.content);
+  const outline = createMemo(() => extractOutline(props.content));
 
   createEffect(
     () => [props.content, props.renderTick] as const,

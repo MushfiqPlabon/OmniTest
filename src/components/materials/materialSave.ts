@@ -1,6 +1,5 @@
 import { api, type Schemas, unwrap, uploadMaterialFile } from "@/api/client";
-
-export type Diff = "easy" | "medium" | "hard";
+import type { Difficulty } from "@/lib/format";
 
 export async function saveMaterialSubmission(opts: {
   editingId: number | null;
@@ -8,7 +7,7 @@ export async function saveMaterialSubmission(opts: {
   title: string;
   subject: string;
   topic: string;
-  difficulty: Diff;
+  difficulty: Difficulty;
   source: string;
   content: string;
   file: File | null;
@@ -31,7 +30,7 @@ export async function saveMaterialSubmission(opts: {
     return "Study material updated";
   }
   if (opts.mode === "file") {
-    if (!opts.file) throw new Error("Choose a .pdf, .md, or .txt file to upload");
+    if (!opts.file) throw new Error("Choose a .md or .txt file to upload");
     const fd = new FormData();
     fd.append("title", payload.title);
     fd.append("subject", payload.subject);

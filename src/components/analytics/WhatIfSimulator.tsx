@@ -1,17 +1,17 @@
 import { SlidersHorizontal } from "@lucide/solid";
-import { createSignal } from "solid-js";
+import { createMemo, createSignal } from "solid-js";
 import { computeScoreStats, estimateExamBands } from "@/lib/stats";
 
 export function WhatIfSimulator(props: { scores: number[] }) {
   const [extraCount, setExtraCount] = createSignal(3);
   const [targetPct, setTargetPct] = createSignal(85);
 
-  const projected = () => {
+  const projected = createMemo(() => {
     const combined = [...props.scores, ...Array.from({ length: extraCount() }, () => targetPct())];
     const stats = computeScoreStats(combined);
     const bands = estimateExamBands(stats.median);
     return { median: stats.median, bands };
-  };
+  });
 
   return (
     <section class="reading-surface space-y-4 rounded-2xl p-5" aria-label="What-If Readiness Simulator">

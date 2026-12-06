@@ -1,5 +1,7 @@
 import { CheckCircle2, PenTool, TrendingUp, Users } from "@lucide/solid";
+import { For } from "solid-js";
 import type { CohortKpis } from "@/components/admin/adminStats";
+import { KpiCard } from "@/components/KpiCard";
 
 const pctLabel = (v: number | null) => (v === null ? "—" : `${v}%`);
 
@@ -33,16 +35,7 @@ export function CohortKpiStrip(props: { kpis: CohortKpis; catalog: { m: number; 
 
   return (
     <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {cards().map((c) => (
-        <div class="reading-surface rounded-2xl p-4">
-          <div class="flex items-center justify-between text-xs font-medium text-muted">
-            <span>{c.label}</span>
-            {c.icon}
-          </div>
-          <p class="mt-2 text-xl font-bold text-ink tabular-nums">{c.val}</p>
-          <p class="mt-0.5 text-xs text-muted tabular-nums">{c.sub}</p>
-        </div>
-      ))}
+      <For each={cards()}>{(c) => <KpiCard label={c.label} value={c.val} sub={c.sub} icon={c.icon} />}</For>
     </div>
   );
 }

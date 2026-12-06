@@ -1,11 +1,13 @@
 import { useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, refresh } from "solid-js";
+import { createMemo, createSignal, onSettled, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatMessageList, type DisplayMsg } from "@/components/chat/ChatMessageList";
 import { ChatSessionSidebar } from "@/components/chat/ChatSessionSidebar";
+import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
+import { useConfirmDelete } from "@/state/useConfirmDelete";
 
 export function ChatPage() {
   const toast = useToast();
@@ -14,70 +16,69 @@ export function ChatPage() {
   const [messages, setMessages] = createSignal<DisplayMsg[]>([]);
   const [draft, setDraft] = createSignal("");
   const [sending, setSending] = createSignal(false);
-  const [confirmDeleteId, setConfirmDeleteId] = createSignal<number | null>(null);
-  const [deleting, setDeleting] = createSignal(false);
+  let loadSeq = 0;
 
-  createEffect(
-    () => (typeof searchParams.prompt === "string" ? searchParams.prompt : ""),
-    (qPrompt) => {
-      if (qPrompt.trim()) {
-        setDraft(qPrompt);
-        setSearchParams({ prompt: undefined });
-      }
-    },
-  );
+  onSettled(() => {
+    const qPrompt = typeof searchParams.prompt === "string" ? searchParams.prompt : "";
+    if (qPrompt.trim()) {
+      setDraft(qPrompt);
+      setSearchParams({ prompt: undefined });
+    }
+  });
 
   const sessions = createMemo(async () => unwrap(api.GET("/api/v1/chat/sessions")));
 
   const resetThread = () => {
+    loadSeq += 1;
     setSessionId(null);
     setMessages([]);
   };
 
   const openSession = async (id: number) => {
+    const seq = ++loadSeq;
     try {
       const detail = await unwrap(
         api.GET("/api/v1/chat/sessions/{session_id}", { params: { path: { session_id: id } } }),
       );
+      if (seq !== loadSeq) return;
       setSessionId(detail.id);
       setMessages(
         (detail.messages ?? []).map((m) => ({ role: m.role === "user" ? "user" : "assistant", content: m.content })),
       );
     } catch (err) {
+      if (seq !== loadSeq) return;
       resetThread();
       void refresh(sessions);
-      toast.push(err instanceof Error ? err.message : "Failed to load conversation", "error");
+      toast.push(errorMessage(err, "Failed to load conversation"), "error");
     }
   };
 
-  const confirmDelete = async () => {
-    const id = confirmDeleteId();
-    if (id === null) return;
-    setDeleting(true);
-    try {
-      await unwrap(api.DELETE("/api/v1/chat/sessions/{session_id}", { params: { path: { session_id: id } } }));
-      if (sessionId() === id) resetThread();
-      setConfirmDeleteId(null);
-      void refresh(sessions);
-      toast.push("Conversation deleted", "info");
-    } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to delete conversation", "error");
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const del = useConfirmDelete(async (id) => {
+    await unwrap(api.DELETE("/api/v1/chat/sessions/{session_id}", { params: { path: { session_id: id } } }));
+    if (sessionId() === id) resetThread();
+    void refresh(sessions);
+    toast.push("Conversation deleted", "info");
+  }, "Failed to delete conversation");
 
   const sendMessage = async (e?: Event) => {
     e?.preventDefault();
-    const text = draft().trim();
+    const rawDraft = draft();
+    const text = rawDraft.trim();
     if (!text || sending()) return;
-    const priorHistory = messages().map((m) => ({ role: m.role, content: m.content }));
+    const activeSessionId = sessionId();
+    const priorHistory =
+      activeSessionId !== null
+        ? []
+        : messages()
+            .slice(-40)
+            .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }));
+    const msgIdx = messages().length;
     setDraft("");
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     setSending(true);
     try {
       const res = await unwrap(
-        api.POST("/api/v1/chat", { body: { message: text, history: priorHistory, session_id: sessionId() } }),
+        api.POST("/api/v1/chat", { body: { message: text, history: priorHistory, session_id: activeSessionId } }),
       );
       setSessionId(res.session_id);
       setMessages((prev) => [
@@ -86,8 +87,10 @@ export function ChatPage() {
       ]);
       void refresh(sessions);
     } catch (err) {
+      setMessages((prev) => prev.filter((_, idx) => idx !== msgIdx));
+      if (!draft().trim()) setDraft(rawDraft);
       void refresh(sessions);
-      toast.push(err instanceof Error ? err.message : "Tutor request failed", "error");
+      toast.push(errorMessage(err, "Tutor request failed"), "error");
     } finally {
       setSending(false);
     }
@@ -100,7 +103,7 @@ export function ChatPage() {
         activeId={sessionId()}
         onNew={resetThread}
         onSelect={openSession}
-        onDelete={(id) => setConfirmDeleteId(id)}
+        onDelete={(id) => del.setTargetId(id)}
         onRetry={() => void refresh(sessions)}
       />
 
@@ -126,12 +129,12 @@ export function ChatPage() {
       </section>
 
       <ConfirmDialog
-        open={confirmDeleteId() !== null}
+        open={del.targetId() !== null}
         title="Delete Conversation?"
         message="This permanently removes the saved chat thread and its messages."
-        busy={deleting()}
-        onCancel={() => setConfirmDeleteId(null)}
-        onConfirm={() => void confirmDelete()}
+        busy={del.deleting()}
+        onCancel={() => del.setTargetId(null)}
+        onConfirm={() => void del.confirm()}
       />
     </div>
   );

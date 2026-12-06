@@ -25,38 +25,40 @@ export function ExamToolsDrawer(props: { open: boolean; initialTab?: "calc" | "f
 
   return (
     <GlassDialog open={props.open} title="Exam Reference & Calculator" onClose={() => props.onClose()}>
-      <div class="space-y-4">
-        <div class="inline-flex rounded-xl border border-edge bg-canvas p-1 text-xs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab() === "calc" ? "true" : "false"}
-            onClick={() => setTab("calc")}
-            class={[
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium",
-              tab() === "calc" ? "bg-brand text-brand-ink" : "text-muted hover:text-ink",
-            ]}
-          >
-            <Calculator class="h-3.5 w-3.5" /> Scientific Calculator
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab() === "formulas" ? "true" : "false"}
-            onClick={() => setTab("formulas")}
-            class={[
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium",
-              tab() === "formulas" ? "bg-brand text-brand-ink" : "text-muted hover:text-ink",
-            ]}
-          >
-            <Sigma class="h-3.5 w-3.5" /> Formula Sheet
-          </button>
-        </div>
+      <Show when={props.open}>
+        <div class="space-y-4">
+          <div class="inline-flex rounded-xl border border-edge bg-canvas p-1 text-xs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab() === "calc" ? "true" : "false"}
+              onClick={() => setTab("calc")}
+              class={[
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium",
+                tab() === "calc" ? "bg-brand text-brand-ink" : "text-muted hover:text-ink",
+              ]}
+            >
+              <Calculator class="h-3.5 w-3.5" /> Scientific Calculator
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab() === "formulas" ? "true" : "false"}
+              onClick={() => setTab("formulas")}
+              class={[
+                "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium",
+                tab() === "formulas" ? "bg-brand text-brand-ink" : "text-muted hover:text-ink",
+              ]}
+            >
+              <Sigma class="h-3.5 w-3.5" /> Formula Sheet
+            </button>
+          </div>
 
-        <Show when={tab() === "calc"} fallback={<MarkdownView content={FORMULA_MD} />}>
-          <CalculatorPad />
-        </Show>
-      </div>
+          <Show when={tab() === "calc"} fallback={<MarkdownView content={FORMULA_MD} />}>
+            <CalculatorPad />
+          </Show>
+        </div>
+      </Show>
     </GlassDialog>
   );
 }

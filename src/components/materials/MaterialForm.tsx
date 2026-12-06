@@ -1,10 +1,10 @@
 import { createSignal, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { MaterialContentFields } from "@/components/materials/MaterialContentFields";
-import { type Diff, saveMaterialSubmission } from "@/components/materials/materialSave";
+import { saveMaterialSubmission } from "@/components/materials/materialSave";
+import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
-
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-sm text-ink";
 
 export function MaterialForm(props: {
   editing: Schemas["MaterialResponse"] | null;
@@ -16,7 +16,9 @@ export function MaterialForm(props: {
   const [title, setTitle] = createSignal(() => props.editing?.title ?? "");
   const [subject, setSubject] = createSignal(() => props.editing?.subject ?? "");
   const [topic, setTopic] = createSignal(() => props.editing?.topic ?? "");
-  const [difficulty, setDifficulty] = createSignal<Diff>(() => (props.editing?.difficulty as Diff) ?? "medium");
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(
+    () => (props.editing?.difficulty as Difficulty) ?? "medium",
+  );
   const [source, setSource] = createSignal(() => props.editing?.source ?? "");
   const [content, setContent] = createSignal(() => props.editing?.content ?? "");
   const [file, setFile] = createSignal<File | null>(null);
@@ -41,7 +43,7 @@ export function MaterialForm(props: {
       props.onSaved();
       props.onClose();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to save material", "error");
+      toast.push(errorMessage(err, "Failed to save material"), "error");
     } finally {
       setSaving(false);
     }
@@ -68,27 +70,25 @@ export function MaterialForm(props: {
 
       <label class="block space-y-1 text-xs font-medium text-ink">
         <span>Title</span>
-        <input class={INPUT_CLS} required value={title()} onInput={(e) => setTitle(e.currentTarget.value)} />
+        <input
+          class={INPUT_CLS}
+          required
+          minlength={2}
+          maxlength={255}
+          value={title()}
+          onInput={(e) => setTitle(e.currentTarget.value)}
+        />
       </label>
 
-      <div class="grid gap-3 sm:grid-cols-3">
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Subject</span>
-          <input class={INPUT_CLS} required value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Topic</span>
-          <input class={INPUT_CLS} required value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Difficulty</span>
-          <select class={INPUT_CLS} value={difficulty()} onChange={(e) => setDifficulty(e.currentTarget.value as Diff)}>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </label>
-      </div>
+      <CurriculumMetaFields
+        listId="material-subjects"
+        subject={subject()}
+        topic={topic()}
+        difficulty={difficulty()}
+        onSubject={setSubject}
+        onTopic={setTopic}
+        onDifficulty={setDifficulty}
+      />
 
       <MaterialContentFields
         isFileMode={!props.editing && mode() === "file"}

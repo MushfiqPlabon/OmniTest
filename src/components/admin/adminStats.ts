@@ -1,4 +1,5 @@
-import { computeQuizEssayCorrelation, computeScoreStats, computeZScores } from "@/lib/stats";
+import { groupBy, meanOrNull } from "@/lib/format";
+import { classifyReadinessTier, computeQuizEssayCorrelation, computeScoreStats, computeZScores } from "@/lib/stats";
 import {
   type ActivityItem,
   type AttemptRow,
@@ -11,23 +12,12 @@ import {
 
 export * from "./adminTypes";
 
-const meanOrNull = (vals: number[]): number | null =>
-  vals.length ? Math.round(vals.reduce((s, n) => s + n, 0) / vals.length) : null;
-
-function groupByUser<T extends { user_id: number }>(rows: T[]) {
-  const map = new Map<number, T[]>();
-  for (const row of rows) {
-    const list = map.get(row.user_id) ?? [];
-    list.push(row);
-    map.set(row.user_id, list);
-  }
-  return map;
-}
-
-export function buildAdminAnalytics(users: UserRow[], attempts: AttemptRow[], essays: EssayRow[]) {
+export function buildAdminAnalytics(users: UserRow[], rawAttempts: AttemptRow[], rawEssays: EssayRow[]) {
   const userMap = new Map<number, UserRow>(users.map((u) => [u.id, u]));
-  const attemptsByUser = groupByUser(attempts);
-  const essaysByUser = groupByUser(essays);
+  const studentAttempts = rawAttempts.filter((a) => userMap.has(a.user_id));
+  const studentEssays = rawEssays.filter((e) => userMap.has(e.user_id));
+  const attemptsByUser = groupBy(studentAttempts, (a) => a.user_id);
+  const essaysByUser = groupBy(studentEssays, (e) => e.user_id);
 
   const rawRows = users.map((user) => {
     const uAttempts = attemptsByUser.get(user.id) ?? [];
@@ -54,27 +44,23 @@ export function buildAdminAnalytics(users: UserRow[], attempts: AttemptRow[], es
     return { ...r, zScore: z, atRisk: r.overallAvg !== null && (r.overallAvg < 60 || z <= -1.0) };
   });
 
-  const allScores = [...attempts.map((a) => Math.round(a.percentage)), ...essays.map(essayPercent)];
+  const allScores = [...studentAttempts.map((a) => Math.round(a.percentage)), ...studentEssays.map(essayPercent)];
   const stats = computeScoreStats(allScores);
   const pairs: [number, number][] = studentRows
     .filter((s) => s.quizAvg !== null && s.essayAvg !== null)
     .map((s) => [s.quizAvg as number, s.essayAvg as number]);
   const tierCounts = { needsFocus: 0, developing: 0, ready: 0, honors: 0 };
   for (const s of studentRows) {
-    if (s.overallAvg === null) continue;
-    if (s.overallAvg < 60) tierCounts.needsFocus++;
-    else if (s.overallAvg < 75) tierCounts.developing++;
-    else if (s.overallAvg < 90) tierCounts.ready++;
-    else tierCounts.honors++;
+    if (s.overallAvg !== null) tierCounts[classifyReadinessTier(s.overallAvg).key] += 1;
   }
 
   const cohortKpis: CohortKpis = {
     totalStudents: users.length,
     activeStudents: users.filter((u) => u.is_active).length,
-    totalAttempts: attempts.length,
-    avgQuizPct: meanOrNull(attempts.map((a) => Math.round(a.percentage))),
-    totalEssays: essays.length,
-    avgEssayPct: meanOrNull(essays.map(essayPercent)),
+    totalAttempts: studentAttempts.length,
+    avgQuizPct: meanOrNull(studentAttempts.map((a) => Math.round(a.percentage))),
+    totalEssays: studentEssays.length,
+    avgEssayPct: meanOrNull(studentEssays.map(essayPercent)),
     passRatePct: allScores.length
       ? Math.round((allScores.filter((s) => s >= 70).length / allScores.length) * 100)
       : null,
@@ -109,7 +95,7 @@ export function buildAdminAnalytics(users: UserRow[], attempts: AttemptRow[], es
     };
   };
   const recentFeed: ActivityItem[] = [
-    ...attempts.map((a) =>
+    ...studentAttempts.map((a) =>
       toItem(
         `q-${a.id}`,
         a.user_id,
@@ -120,7 +106,7 @@ export function buildAdminAnalytics(users: UserRow[], attempts: AttemptRow[], es
         a.completed_at,
       ),
     ),
-    ...essays.map((e) =>
+    ...studentEssays.map((e) =>
       toItem(
         `e-${e.id}`,
         e.user_id,
@@ -135,5 +121,5 @@ export function buildAdminAnalytics(users: UserRow[], attempts: AttemptRow[], es
     .sort((a, b) => b.date.localeCompare(a.date))
     .slice(0, 10);
 
-  return { userMap, studentRows, cohortKpis, recentFeed };
+  return { userMap, studentAttempts, studentEssays, studentRows, cohortKpis, recentFeed };
 }

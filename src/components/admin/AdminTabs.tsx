@@ -1,6 +1,6 @@
 import { Search } from "@lucide/solid";
 import Fuse from "fuse.js";
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { AdminMaterialsTable } from "@/components/admin/AdminMaterialsTable";
 import { AdminPromptsTable } from "@/components/admin/AdminPromptsTable";
@@ -8,12 +8,20 @@ import { AdminQuizzesPanel } from "@/components/admin/AdminQuizzesPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EssayAdminDialog } from "@/components/essays/EssayAdminDialog";
 import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog";
+import { deleteMaterialById, reingestMaterialById } from "@/components/materials/materialSave";
+import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
 
-function filterList<T>(items: T[], query: string, keys: string[]): T[] {
-  const q = query.trim();
-  if (!q) return items;
-  return new Fuse(items, { keys, threshold: 0.35 }).search(q).map((r) => r.item);
+function useFuzzyFilter<T>(items: () => T[], keys: string[], query: () => string): () => T[] {
+  const fuse = createMemo(() => new Fuse(items(), { keys, threshold: 0.35 }));
+  return createMemo(() => {
+    const q = query().trim();
+    return q
+      ? fuse()
+          .search(q)
+          .map((r) => r.item)
+      : items();
+  });
 }
 
 export function AdminTabs(props: {
@@ -35,12 +43,9 @@ export function AdminTabs(props: {
   const reingest = async (id: number) => {
     setIngestingId(id);
     try {
-      const res = await unwrap(
-        api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }),
-      );
-      toast.push(`Re-ingested (${res.chunks_created} chunks indexed)`, "success");
+      toast.push(`Re-ingested (${await reingestMaterialById(id)} chunks indexed)`, "success");
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Re-ingest failed", "error");
+      toast.push(errorMessage(err, "Re-ingest failed"), "error");
     } finally {
       setIngestingId(null);
     }
@@ -51,23 +56,22 @@ export function AdminTabs(props: {
     if (!target) return;
     setDeleting(true);
     try {
-      if (target.kind === "material")
-        await unwrap(api.DELETE("/api/v1/materials/{material_id}", { params: { path: { material_id: target.id } } }));
+      if (target.kind === "material") await deleteMaterialById(target.id);
       else
         await unwrap(api.DELETE("/api/v1/essays/prompts/{prompt_id}", { params: { path: { prompt_id: target.id } } }));
       toast.push(target.kind === "material" ? "Study material deleted" : "Prompt deleted", "info");
       setPendingDelete(null);
       props.onRefresh();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Delete failed", "error");
+      toast.push(errorMessage(err, "Delete failed"), "error");
     } finally {
       setDeleting(false);
     }
   };
 
-  const filteredMaterials = () => filterList(props.materials, query(), ["title", "subject", "source_filename"]);
-  const filteredQuizzes = () => filterList(props.quizzes, query(), ["title", "subject", "topic"]);
-  const filteredPrompts = () => filterList(props.prompts, query(), ["title", "subject", "prompt_text"]);
+  const filteredMaterials = useFuzzyFilter(() => props.materials, ["title", "subject", "topic", "source"], query);
+  const filteredQuizzes = useFuzzyFilter(() => props.quizzes, ["title", "subject", "topic"], query);
+  const filteredPrompts = useFuzzyFilter(() => props.prompts, ["topic", "subject", "prompt_text"], query);
 
   return (
     <>
@@ -105,7 +109,7 @@ export function AdminTabs(props: {
         <AdminMaterialsTable
           items={filteredMaterials()}
           ingestingId={ingestingId()}
-          onEdit={(m) => setMatEditing(m)}
+          onEdit={setMatEditing}
           onReingest={(id) => void reingest(id)}
           onDelete={(id) => setPendingDelete({ kind: "material", id })}
         />
@@ -116,11 +120,10 @@ export function AdminTabs(props: {
       <Show when={tab() === "prompts"}>
         <AdminPromptsTable
           items={filteredPrompts()}
-          onEdit={(p) => setPromptEditing(p)}
+          onEdit={setPromptEditing}
           onDelete={(id) => setPendingDelete({ kind: "prompt", id })}
         />
       </Show>
-
       <MaterialAdminDialog
         open={Boolean(matEditing())}
         editing={matEditing()}

@@ -1,11 +1,10 @@
 import { createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
+import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { EssayRubricFields } from "@/components/essays/EssayRubricFields";
 import { GlassDialog } from "@/components/GlassDialog";
+import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
-
-type Diff = "easy" | "medium" | "hard";
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-sm text-ink";
 
 const defaultCriteria = (): Schemas["RubricCriterion"][] => [
   { name: "Thesis & Clarity", max: 4, desc: "Clear central claim and focus" },
@@ -21,7 +20,9 @@ function EssayPromptForm(props: {
   const toast = useToast();
   const [subject, setSubject] = createSignal(() => props.editing?.subject ?? "");
   const [topic, setTopic] = createSignal(() => props.editing?.topic ?? "");
-  const [difficulty, setDifficulty] = createSignal<Diff>(() => (props.editing?.difficulty as Diff) ?? "medium");
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(
+    () => (props.editing?.difficulty as Difficulty) ?? "medium",
+  );
   const [promptText, setPromptText] = createSignal(() => props.editing?.prompt_text ?? "");
   const [maxScore, setMaxScore] = createSignal(() => props.editing?.rubric.max_score ?? 12);
   const [criteria, setCriteria] = createSignal(() =>
@@ -51,7 +52,7 @@ function EssayPromptForm(props: {
       props.onCreated();
       props.onClose();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to save prompt", "error");
+      toast.push(errorMessage(err, "Failed to save prompt"), "error");
     } finally {
       setSaving(false);
     }
@@ -59,29 +60,21 @@ function EssayPromptForm(props: {
 
   return (
     <form class="space-y-4 text-sm" onSubmit={submit}>
-      <div class="grid gap-3 sm:grid-cols-3">
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Subject</span>
-          <input class={INPUT_CLS} required value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Topic</span>
-          <input class={INPUT_CLS} required value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Difficulty</span>
-          <select class={INPUT_CLS} value={difficulty()} onChange={(e) => setDifficulty(e.currentTarget.value as Diff)}>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-          </select>
-        </label>
-      </div>
+      <CurriculumMetaFields
+        listId="essay-subjects"
+        subject={subject()}
+        topic={topic()}
+        difficulty={difficulty()}
+        onSubject={setSubject}
+        onTopic={setTopic}
+        onDifficulty={setDifficulty}
+      />
       <label class="block space-y-1 text-xs font-medium text-ink">
         <span>Prompt instructions</span>
         <textarea
           class={`${INPUT_CLS} min-h-24`}
           required
+          minlength={10}
           value={promptText()}
           onInput={(e) => setPromptText(e.currentTarget.value)}
         />

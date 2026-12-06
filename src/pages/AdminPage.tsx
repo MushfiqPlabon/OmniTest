@@ -1,52 +1,51 @@
 import { Activity } from "@lucide/solid";
-import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, isPending, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { AdminOverviewBanner } from "@/components/admin/AdminBanner";
+import { AdminGuard } from "@/components/admin/AdminGuard";
 import { AdminRecentActivity } from "@/components/admin/AdminRecentActivity";
 import {
   buildQuizEssayScatterConfig,
   buildScoreHistogramConfig,
   buildTierDoughnutConfig,
 } from "@/components/admin/adminCharts";
-import { buildAdminAnalytics, updateStudentStatus } from "@/components/admin/adminStats";
+import { fetchAdminCohort } from "@/components/admin/adminCohort";
+import { updateStudentStatus } from "@/components/admin/adminStats";
 import { CohortKpiStrip } from "@/components/admin/CohortKpiStrip";
 import { DifficultyMatrixCard } from "@/components/admin/DifficultyMatrixCard";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
 import { buildSubjectConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
 import { ScoreChart } from "@/components/ScoreChart";
-import { AsyncBoundary, EmptyState } from "@/components/States";
-import { useAuth } from "@/state/auth";
+import { AsyncBoundary } from "@/components/States";
+import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
 
 export function AdminPage() {
-  const auth = useAuth();
   const toast = useToast();
   const [selectedId, setSelectedId] = createSignal<number | null>(null);
   const [toggling, setToggling] = createSignal(false);
 
   const overview = createMemo(async () => {
-    const [health, users, attempts, essays, materials, quizzes, prompts] = await Promise.all([
+    const [health, cohort, materials, quizzes, prompts] = await Promise.all([
       unwrap(api.GET("/api/v1/health")),
-      unwrap(api.GET("/api/v1/auth/users", { params: { query: { role: "student", limit: 100, offset: 0 } } })),
-      unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { limit: 100, offset: 0 } } })),
-      unwrap(api.GET("/api/v1/essays", { params: { query: { limit: 100, offset: 0 } } })),
+      fetchAdminCohort(),
       unwrap(api.GET("/api/v1/materials", { params: { query: { page: 1, size: 1 } } })),
       unwrap(api.GET("/api/v1/quizzes", { params: { query: { page: 1, size: 100 } } })),
       unwrap(api.GET("/api/v1/essays/prompts", { params: { query: { page: 1, size: 1 } } })),
     ]);
     return {
       health,
-      users,
-      attempts,
-      essays,
       quizList: quizzes.items,
       catalog: { m: materials.total, q: quizzes.total, p: prompts.total },
-      ...buildAdminAnalytics(users, attempts, essays),
+      ...cohort,
     };
   });
 
-  const selectedStudent = () => overview().studentRows.find((s) => s.user.id === selectedId()) ?? null;
+  const selectedStudent = createMemo(() => {
+    const id = selectedId();
+    return id === null ? null : (overview().studentRows.find((s) => s.user.id === id) ?? null);
+  });
 
   const toggleStatus = async (userId: number, nextActive: boolean) => {
     setToggling(true);
@@ -55,22 +54,14 @@ export function AdminPage() {
       toast.push(nextActive ? "Student account enabled" : "Student account disabled", "info");
       void refresh(overview);
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Failed to update account status", "error");
+      toast.push(errorMessage(err, "Failed to update account status"), "error");
     } finally {
       setToggling(false);
     }
   };
 
   return (
-    <Show
-      when={auth.isAdmin()}
-      fallback={
-        <EmptyState
-          title="Admin access required"
-          message="Sign in as an administrator to view institutional analytics."
-        />
-      }
-    >
+    <AdminGuard>
       <div class="space-y-6">
         <AdminOverviewBanner />
         <AsyncBoundary label="Loading institutional cohort data…" rows={4} onRetry={() => void refresh(overview)}>
@@ -111,7 +102,11 @@ export function AdminPage() {
                 <Activity class="h-4 w-4 text-ok" /> API Status:{" "}
                 <strong class="text-ok">{overview().health.status}</strong> (v{overview().health.version})
               </span>
-              <span class="text-muted">Showing latest 100 quiz attempts & 100 essays</span>
+              <span class="text-muted">
+                {overview().truncated
+                  ? "Capped at latest 100 students / 100 attempts / 100 essays"
+                  : "Showing full institutional cohort"}
+              </span>
             </div>
             <AdminRecentActivity items={overview().recentFeed} onSelectStudent={(uid) => setSelectedId(uid)} />
             <StudentDetailDialog
@@ -123,6 +118,6 @@ export function AdminPage() {
           </div>
         </AsyncBoundary>
       </div>
-    </Show>
+    </AdminGuard>
   );
 }

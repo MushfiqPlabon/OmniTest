@@ -1,4 +1,5 @@
 import { api, type Schemas, unwrap } from "@/api/client";
+import { scopedStorageKey } from "@/lib/format";
 import { recordMissedQuestions } from "@/lib/srsDeck";
 import { registerEntityGroup } from "@/state/commandRegistry";
 
@@ -10,7 +11,7 @@ export interface QuizDraftState {
 }
 
 const EMPTY_DRAFT: QuizDraftState = { answers: {}, flagged: {}, eliminated: {}, elapsed: 0 };
-const keyOf = (quizId: number) => `omnitest_quiz_draft_${quizId}`;
+const keyOf = (quizId: number) => scopedStorageKey(`omnitest_quiz_draft_${quizId}`);
 
 export function loadQuizDraft(quizId: number): QuizDraftState {
   try {
@@ -42,7 +43,7 @@ export function saveQuizDraft(quizId: number, state: QuizDraftState): void {
   }
 }
 
-export function clearQuizDraft(quizId: number): void {
+function clearQuizDraft(quizId: number): void {
   try {
     localStorage.removeItem(keyOf(quizId));
   } catch {
@@ -89,19 +90,21 @@ export async function submitQuizAttempt(
   return { res, added };
 }
 
-export async function fetchQuizzesPage(q: Record<string, string | number | undefined>) {
-  const res = await unwrap(api.GET("/api/v1/quizzes", { params: { query: q } }));
+export function syncQuizPalette(items: Schemas["QuizResponse"][]) {
   registerEntityGroup(
     "quiz",
-    res.items.map((item) => ({
+    items.map((item) => ({
       id: `quiz:${item.id}`,
-      group: "Jump to Item" as const,
+      group: "Jump to Item",
       label: item.title,
       hint: `Quiz · ${item.subject} · ${item.difficulty}`,
       path: `/quizzes?quizId=${item.id}`,
     })),
   );
-  return res;
+}
+
+export async function fetchQuizzesPage(q: Record<string, string | number | undefined>) {
+  return unwrap(api.GET("/api/v1/quizzes", { params: { query: q } }));
 }
 
 export function bindQuizShortcuts(opts: {

@@ -1,9 +1,9 @@
 import { CheckCircle2, Layers } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
-import { createSignal, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import type { Grade } from "ts-fsrs";
 import { FlashcardDeck } from "@/components/review/FlashcardDeck";
-import { EmptyState } from "@/components/States";
+import { EmptyState, LoadingSkeleton } from "@/components/States";
 import { isDue, loadDeck, rateDeckCard, removeDeckCard, type SrsCardEntry } from "@/lib/srsDeck";
 
 export function ReviewPage() {
@@ -18,7 +18,7 @@ export function ReviewPage() {
     });
   });
 
-  const dueCards = () => deck().filter((c) => isDue(c));
+  const dueCards = createMemo(() => deck().filter((c) => isDue(c)));
 
   const onRate = async (id: string, grade: Grade) => {
     const next = await rateDeckCard(id, grade);
@@ -50,39 +50,41 @@ export function ReviewPage() {
         </Show>
       </div>
 
-      <Show
-        when={deck().length > 0}
-        fallback={
-          <EmptyState
-            title="No review cards yet"
-            message="Complete a practice quiz — any incorrect questions are saved here automatically."
-          />
-        }
-      >
+      <Show when={loaded()} fallback={<LoadingSkeleton label="Loading review deck..." rows={2} />}>
         <Show
-          when={dueCards().length > 0}
+          when={deck().length > 0}
           fallback={
-            <div class="reading-surface mx-auto max-w-lg space-y-3 rounded-2xl p-6 text-center">
-              <CheckCircle2 class="mx-auto h-8 w-8 text-ok" />
-              <h2 class="text-lg font-bold text-ink">All caught up</h2>
-              <p class="text-xs text-muted">
-                You reviewed every due card in your {deck().length}-card notebook. Practice a new quiz to add more.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate("/quizzes")}
-                class="glass-btn rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink"
-              >
-                Go to Quizzes
-              </button>
-            </div>
+            <EmptyState
+              title="No review cards yet"
+              message="Complete a practice quiz — any incorrect questions are saved here automatically."
+            />
           }
         >
-          <FlashcardDeck
-            cards={dueCards()}
-            onRate={(id, g) => void onRate(id, g)}
-            onRemove={(id) => void onRemove(id)}
-          />
+          <Show
+            when={dueCards().length > 0}
+            fallback={
+              <div class="reading-surface mx-auto max-w-lg space-y-3 rounded-2xl p-6 text-center">
+                <CheckCircle2 class="mx-auto h-8 w-8 text-ok" />
+                <h2 class="text-lg font-bold text-ink">All caught up</h2>
+                <p class="text-xs text-muted">
+                  You reviewed every due card in your {deck().length}-card notebook. Practice a new quiz to add more.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate("/quizzes")}
+                  class="glass-btn rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink"
+                >
+                  Go to Quizzes
+                </button>
+              </div>
+            }
+          >
+            <FlashcardDeck
+              cards={dueCards()}
+              onRate={(id, g) => void onRate(id, g)}
+              onRemove={(id) => void onRemove(id)}
+            />
+          </Show>
         </Show>
       </Show>
     </div>

@@ -3,8 +3,7 @@ import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { GlassDialog } from "@/components/GlassDialog";
 import { downloadCsv } from "@/lib/exportCsv";
-
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+import { formatShortDate, toPercent } from "@/lib/format";
 
 export function QuizAttemptsDialog(props: {
   quiz: Schemas["QuizResponse"] | null;
@@ -16,14 +15,13 @@ export function QuizAttemptsDialog(props: {
   const exportCsv = () => {
     const rows = props.attempts.map((a) => {
       const u = props.userMap?.get(a.user_id);
-      const pct = a.max_score > 0 ? Math.round((a.score / a.max_score) * 100) : 0;
       return {
         attempt_id: a.id,
         student_name: u?.full_name ?? `User #${a.user_id}`,
         student_email: u?.email ?? "",
         score: a.score,
         max_score: a.max_score,
-        percentage: pct,
+        percentage: toPercent(a.score, a.max_score),
         completed_at: a.completed_at,
       };
     });
@@ -63,7 +61,6 @@ export function QuizAttemptsDialog(props: {
               <tbody class="divide-y divide-edge">
                 <For each={props.attempts}>
                   {(a) => {
-                    const pct = a.max_score > 0 ? Math.round((a.score / a.max_score) * 100) : 0;
                     const student = () => props.userMap?.get(a.user_id);
                     return (
                       <tr>
@@ -75,9 +72,9 @@ export function QuizAttemptsDialog(props: {
                           </Show>
                         </td>
                         <td class="py-2 pr-3 font-mono font-semibold text-brand tabular-nums">
-                          {a.score}/{a.max_score} ({pct}%)
+                          {a.score}/{a.max_score} ({toPercent(a.score, a.max_score)}%)
                         </td>
-                        <td class="py-2 text-muted">{shortDate(a.completed_at)}</td>
+                        <td class="py-2 text-muted">{formatShortDate(a.completed_at)}</td>
                       </tr>
                     );
                   }}

@@ -7,8 +7,11 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
   const [quote, setQuote] = createSignal("");
   const [pos, setPos] = createSignal<{ left: number; top: number } | null>(null);
 
+  let btnEl: HTMLButtonElement | undefined;
+
   onSettled(() => {
-    const inspectSelection = () => {
+    const inspectSelection = (ev?: Event) => {
+      if (ev?.target instanceof Node && btnEl?.contains(ev.target)) return;
       const root = props.container();
       const sel = window.getSelection();
       if (!root || !sel || sel.isCollapsed) {
@@ -32,11 +35,14 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
       setPos({ left, top });
     };
 
+    const hide = () => setPos(null);
     document.addEventListener("mouseup", inspectSelection);
     document.addEventListener("keyup", inspectSelection);
+    window.addEventListener("scroll", hide, { passive: true });
     return () => {
       document.removeEventListener("mouseup", inspectSelection);
       document.removeEventListener("keyup", inspectSelection);
+      window.removeEventListener("scroll", hide);
     };
   });
 
@@ -44,8 +50,10 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
     <Show when={pos()} keyed>
       {(p) => (
         <button
+          ref={btnEl}
           type="button"
           style={{ left: `${p.left}px`, top: `${p.top}px` }}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={() => {
             const prompt = `Explain this concept from "${props.materialTitle}": "${quote()}"`;
             setPos(null);

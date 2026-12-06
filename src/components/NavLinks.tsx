@@ -10,22 +10,20 @@ import {
 } from "@lucide/solid";
 import { createMemo, For, Show } from "solid-js";
 import { dueCount } from "@/lib/srsDeck";
+import { ADMIN_ROUTE_META, STUDENT_ROUTE_META } from "@/state/commandRegistry";
 
-const STUDENT_NAV = [
-  { path: "/chat", label: "AI Tutor", icon: MessageSquare },
-  { path: "/quizzes", label: "Quizzes", icon: CheckSquare },
-  { path: "/review", label: "Review", icon: Layers },
-  { path: "/essays", label: "Essays", icon: PenTool },
-  { path: "/materials", label: "Study Library", icon: BookOpen },
-  { path: "/analytics", label: "Analytics", icon: BarChart3 },
-];
-
-const ADMIN_NAV = [
-  { path: "/admin", label: "Overview", icon: LayoutDashboard },
-  { path: "/admin/students", label: "Students", icon: Users },
-  { path: "/admin/curriculum", label: "Curriculum", icon: BookOpen },
-  { path: "/chat", label: "RAG Tutor", icon: MessageSquare },
-];
+const ROUTE_ICONS = {
+  "nav-chat": MessageSquare,
+  "nav-quizzes": CheckSquare,
+  "nav-review": Layers,
+  "nav-essays": PenTool,
+  "nav-materials": BookOpen,
+  "nav-analytics": BarChart3,
+  "nav-admin": LayoutDashboard,
+  "nav-students": Users,
+  "nav-curr": BookOpen,
+  "nav-rag": MessageSquare,
+} as const;
 
 export function NavLinks(props: {
   isAdmin: boolean;
@@ -33,14 +31,14 @@ export function NavLinks(props: {
   mobile?: boolean;
   onNavigate: (href: string) => void;
 }) {
-  const items = createMemo(() => (props.isAdmin ? ADMIN_NAV : STUDENT_NAV));
+  const items = createMemo(() => (props.isAdmin ? ADMIN_ROUTE_META : STUDENT_ROUTE_META));
   const home = () => (props.isAdmin ? "/admin" : "/chat");
   const isActive = (path: string) => props.pathname === path || (props.pathname === "/" && path === home());
 
   return (
     <For each={items()}>
       {(item) => {
-        const Icon = item.icon;
+        const Icon = ROUTE_ICONS[item.id as keyof typeof ROUTE_ICONS] ?? BookOpen;
         const activeCls = item.path.startsWith("/admin")
           ? "bg-accent text-brand-ink shadow-sm underline decoration-2 underline-offset-4"
           : "bg-brand text-brand-ink shadow-sm underline decoration-2 underline-offset-4";
@@ -59,7 +57,7 @@ export function NavLinks(props: {
             ]}
           >
             <Icon class="h-4 w-4" />
-            <span>{item.label}</span>
+            <span>{item.navLabel}</span>
             <Show when={item.path === "/review" && dueCount() > 0}>
               <span class="rounded-full bg-accent px-1.5 py-0.5 font-mono text-[10px] leading-none font-semibold text-brand-ink tabular-nums">
                 {dueCount()}

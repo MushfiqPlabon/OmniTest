@@ -1,17 +1,16 @@
 import { createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
+import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { GlassDialog } from "@/components/GlassDialog";
+import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
-
-type Diff = "easy" | "medium" | "hard";
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3 py-2 text-sm text-ink";
 
 function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [title, setTitle] = createSignal(() => props.quiz.title);
   const [subject, setSubject] = createSignal(() => props.quiz.subject);
   const [topic, setTopic] = createSignal(() => props.quiz.topic);
-  const [difficulty, setDifficulty] = createSignal<Diff>(() => (props.quiz.difficulty as Diff) ?? "medium");
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(() => (props.quiz.difficulty as Difficulty) ?? "medium");
   const [saving, setSaving] = createSignal(false);
 
   const save = async (e: SubmitEvent) => {
@@ -28,7 +27,7 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
       props.onSaved();
       props.onClose();
     } catch (err) {
-      toast.push(err instanceof Error ? err.message : "Update failed", "error");
+      toast.push(errorMessage(err, "Update failed"), "error");
     } finally {
       setSaving(false);
     }
@@ -38,26 +37,23 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
     <form class="space-y-3 text-sm" onSubmit={save}>
       <label class="block space-y-1 text-xs font-medium text-ink">
         <span>Title</span>
-        <input class={INPUT_CLS} required value={title()} onInput={(e) => setTitle(e.currentTarget.value)} />
+        <input
+          class={INPUT_CLS}
+          required
+          minlength={2}
+          value={title()}
+          onInput={(e) => setTitle(e.currentTarget.value)}
+        />
       </label>
-      <div class="grid gap-3 sm:grid-cols-3">
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Subject</span>
-          <input class={INPUT_CLS} required value={subject()} onInput={(e) => setSubject(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Topic</span>
-          <input class={INPUT_CLS} required value={topic()} onInput={(e) => setTopic(e.currentTarget.value)} />
-        </label>
-        <label class="space-y-1 text-xs font-medium text-ink">
-          <span>Difficulty</span>
-          <select class={INPUT_CLS} value={difficulty()} onChange={(e) => setDifficulty(e.currentTarget.value as Diff)}>
-            <option value="easy">easy</option>
-            <option value="medium">medium</option>
-            <option value="hard">hard</option>
-          </select>
-        </label>
-      </div>
+      <CurriculumMetaFields
+        listId="quiz-edit-subjects"
+        subject={subject()}
+        topic={topic()}
+        difficulty={difficulty()}
+        onSubject={setSubject}
+        onTopic={setTopic}
+        onDifficulty={setDifficulty}
+      />
       <div class="flex justify-end gap-2 pt-1">
         <button
           type="button"

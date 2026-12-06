@@ -1,6 +1,6 @@
 import { createSignal, onSettled, untrack } from "solid-js";
 
-export type ColorSchemePref = "light dark" | "light" | "dark";
+type ColorSchemePref = "light dark" | "light" | "dark";
 
 const STORAGE_KEY = "color-scheme";
 
@@ -31,7 +31,7 @@ export function resolvedScheme(): "light" | "dark" {
   return systemIsDark() ? "dark" : "light";
 }
 
-export function setColorScheme(next: ColorSchemePref): void {
+function setColorScheme(next: ColorSchemePref): void {
   setSchemePref(next);
   writeMetaScheme(next);
   try {

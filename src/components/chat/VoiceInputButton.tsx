@@ -23,18 +23,33 @@ export function VoiceInputButton(props: { disabled: boolean; onTranscript: (text
   const [listening, setListening] = createSignal(false);
   let active: SpeechRecLike | null = null;
 
-  const stop = () => {
-    active?.stop();
+  const clearHandlers = (rec: SpeechRecLike | null) => {
+    if (!rec) return;
+    rec.onresult = null;
+    rec.onerror = null;
+    rec.onend = null;
+  };
+
+  const stop = (shouldAbort = true) => {
+    const current = active;
     active = null;
+    clearHandlers(current);
+    if (shouldAbort) {
+      try {
+        current?.stop();
+      } catch {
+        // Ignore recognizer stop errors when already inactive.
+      }
+    }
     setListening(false);
   };
 
-  onCleanup(stop);
+  onCleanup(() => stop(true));
 
   const toggle = () => {
     if (!Ctor) return;
     if (listening()) {
-      stop();
+      stop(true);
       return;
     }
     const rec = new Ctor();
@@ -45,11 +60,15 @@ export function VoiceInputButton(props: { disabled: boolean; onTranscript: (text
       const last = ev.results[ev.results.length - 1]?.[0]?.transcript?.trim();
       if (last) props.onTranscript(last);
     };
-    rec.onerror = stop;
-    rec.onend = stop;
+    rec.onerror = () => stop(false);
+    rec.onend = () => stop(false);
     active = rec;
     setListening(true);
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      stop(false);
+    }
   };
 
   return (

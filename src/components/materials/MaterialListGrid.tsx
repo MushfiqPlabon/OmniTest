@@ -5,6 +5,7 @@ import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { MaterialCard } from "@/components/materials/MaterialCard";
 import { Pagination } from "@/components/Pagination";
+import { EmptyState } from "@/components/States";
 
 export function MaterialsHeader(props: { isAdmin: boolean; onAdd: () => void }) {
   return (
@@ -29,32 +30,36 @@ export function MaterialsHeader(props: { isAdmin: boolean; onAdd: () => void }) 
 }
 
 export function MaterialListGrid(props: {
-  items: Schemas["MaterialResponse"][];
-  page: number;
-  pages: number;
-  total: number;
+  data: { items: Schemas["MaterialResponse"][]; page: number; pages: number; total: number; offline?: boolean };
   pending: boolean;
-  offline?: boolean;
   onRead: (m: Schemas["MaterialResponse"]) => void;
   actionsFor: (m: Schemas["MaterialResponse"]) => JSX.Element;
   onPageChange: (page: number) => void;
 }) {
   return (
-    <>
-      <Show when={props.offline}>
+    <Show
+      when={props.data.items.length > 0}
+      fallback={<EmptyState title="No study guides found" message="Try clearing filters or upload materials." />}
+    >
+      <Show when={props.data.offline}>
         <p class="rounded-xl border border-accent/40 bg-accent/10 px-3 py-2 text-xs font-medium text-ink">
-          Offline copy — showing {props.items.length} previously opened study guide(s).
+          Offline copy — showing {props.data.items.length} previously opened study guide(s).
         </p>
       </Show>
       <div
         ref={(el) => autoAnimate(el)}
         class={["grid gap-4 sm:grid-cols-2 lg:grid-cols-3", props.pending ? "opacity-65 transition-opacity" : ""]}
       >
-        <For each={props.items}>
+        <For each={props.data.items}>
           {(m) => <MaterialCard material={m} onRead={props.onRead} actions={props.actionsFor(m)} />}
         </For>
       </div>
-      <Pagination page={props.page} pages={props.pages} total={props.total} onPageChange={props.onPageChange} />
-    </>
+      <Pagination
+        page={props.data.page}
+        pages={props.data.pages}
+        total={props.data.total}
+        onPageChange={props.onPageChange}
+      />
+    </Show>
   );
 }

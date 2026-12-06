@@ -1,22 +1,16 @@
 import { AlertCircle, RefreshCw } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Errored, Loading, onSettled, Show } from "solid-js";
+import { Errored, Loading, Show } from "solid-js";
+import { slowWakeupSeconds } from "@/state/network";
 
 export function LoadingSkeleton(props: { label?: string; rows?: number }) {
-  const [slowNotice, setSlowNotice] = createSignal(false);
-
-  onSettled(() => {
-    const timer = window.setTimeout(() => setSlowNotice(true), 4000);
-    return () => window.clearTimeout(timer);
-  });
-
   const placeholders = () => Array.from({ length: props.rows ?? 3 }, (_, idx) => idx);
 
   return (
     <div class="space-y-4" role="status" aria-live="polite">
       <div class="flex items-center justify-between text-sm text-muted">
         <span>{props.label ?? "Loading..."}</span>
-        <Show when={slowNotice()}>
+        <Show when={slowWakeupSeconds() > 0}>
           <span class="text-xs text-brand">Waking up Render server (cold start can take ~30s)...</span>
         </Show>
       </div>

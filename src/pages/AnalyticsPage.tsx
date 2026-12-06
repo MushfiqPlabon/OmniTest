@@ -1,5 +1,4 @@
 import { Award, CheckCircle2, PenTool, TrendingUp } from "@lucide/solid";
-import type { JSX } from "@solidjs/web";
 import { createMemo, isPending, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
@@ -7,23 +6,16 @@ import { buildSubjectConfig, buildSubjectRadarConfig, buildTrendConfig } from "@
 import { ReadinessInsights } from "@/components/analytics/ReadinessInsights";
 import { RecentActivity } from "@/components/analytics/RecentActivity";
 import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
+import { KpiCard } from "@/components/KpiCard";
 import { ScoreChart } from "@/components/ScoreChart";
 import { AsyncBoundary, EmptyState } from "@/components/States";
+import { meanOrNull } from "@/lib/format";
 import { essayPercent } from "@/lib/stats";
 
-const avgOf = (vals: number[]) => (vals.length ? `${Math.round(vals.reduce((s, n) => s + n, 0) / vals.length)}%` : "—");
-
-function KpiCard(props: { label: string; value: string | number; icon: JSX.Element }) {
-  return (
-    <div class="reading-surface rounded-2xl p-4">
-      <div class="flex items-center justify-between text-xs font-medium text-muted">
-        <span>{props.label}</span>
-        {props.icon}
-      </div>
-      <p class="mt-2 text-2xl font-bold tracking-tight text-ink tabular-nums">{props.value}</p>
-    </div>
-  );
-}
+const avgPctLabel = (vals: number[]) => {
+  const m = meanOrNull(vals);
+  return m !== null ? `${m}%` : "—";
+};
 
 export function AnalyticsPage() {
   const summary = createMemo(async () => {
@@ -64,7 +56,7 @@ export function AnalyticsPage() {
               />
               <KpiCard
                 label="Avg Quiz Score"
-                value={avgOf(summary().attempts.map((a) => a.percentage))}
+                value={avgPctLabel(summary().attempts.map((a) => a.percentage))}
                 icon={<TrendingUp class="h-4 w-4 text-brand" />}
               />
               <KpiCard
@@ -74,7 +66,7 @@ export function AnalyticsPage() {
               />
               <KpiCard
                 label="Avg Essay Score"
-                value={avgOf(summary().essays.map(essayPercent))}
+                value={avgPctLabel(summary().essays.map(essayPercent))}
                 icon={<Award class="h-4 w-4 text-brand" />}
               />
             </div>

@@ -1,6 +1,6 @@
 import { Eye, MessageSquare, Trash2 } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import type { Grade } from "ts-fsrs";
 import { previewIntervals, type SrsCardEntry } from "@/lib/srsDeck";
 
@@ -40,7 +40,7 @@ export function FlashcardDeck(props: {
   return (
     <Show when={current()} keyed>
       {(card) => {
-        const intervals = () => previewIntervals(card.card);
+        const intervals = createMemo(() => previewIntervals(card.card));
         return (
           <div class="reading-surface mx-auto max-w-2xl space-y-5 rounded-2xl p-6">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -51,7 +51,10 @@ export function FlashcardDeck(props: {
               <button
                 type="button"
                 aria-label="Remove card from deck"
-                onClick={() => props.onRemove(card.id)}
+                onClick={() => {
+                  setFlipped(false);
+                  props.onRemove(card.id);
+                }}
                 class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-muted hover:text-danger"
               >
                 <Trash2 class="h-3.5 w-3.5" /> Remove

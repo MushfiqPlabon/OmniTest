@@ -23,32 +23,36 @@ export async function saveOfflineGuide(material: Schemas["MaterialResponse"]): P
   }
 }
 
-export async function listOfflineGuides(): Promise<Schemas["MaterialResponse"][]> {
-  try {
-    return (await get<CachedGuide[]>(STORE_KEY)) ?? [];
-  } catch {
-    return [];
-  }
+export function syncMaterialPalette(items: Schemas["MaterialResponse"][]) {
+  registerEntityGroup(
+    "mat",
+    items.map((m) => ({
+      id: `mat:${m.id}`,
+      group: "Jump to Item",
+      label: m.title,
+      hint: `Guide · ${m.subject} · ${m.topic}`,
+      path: `/materials?materialId=${m.id}`,
+    })),
+  );
+}
+
+export function fetchMaterialById(id: number): Promise<Schemas["MaterialResponse"]> {
+  return unwrap(api.GET("/api/v1/materials/{material_id}", { params: { path: { material_id: id } } }));
 }
 
 export async function fetchMaterialsPage(q: Record<string, string | number | undefined>) {
   const hasFilter = Boolean(q.subject || q.difficulty || q.search);
   try {
     const res = await unwrap(api.GET("/api/v1/materials", { params: { query: q } }));
-    registerEntityGroup(
-      "mat",
-      res.items.map((m) => ({
-        id: `mat:${m.id}`,
-        group: "Jump to Item" as const,
-        label: m.title,
-        hint: `Guide · ${m.subject} · ${m.topic}`,
-        path: `/materials?search=${encodeURIComponent(m.title)}`,
-      })),
-    );
     return { ...res, offline: false };
   } catch (err) {
     if (!isOnline() || (err instanceof TypeError && !hasFilter)) {
-      const cached = await listOfflineGuides();
+      let cached: Schemas["MaterialResponse"][] = [];
+      try {
+        cached = (await get<CachedGuide[]>(STORE_KEY)) ?? [];
+      } catch {
+        cached = [];
+      }
       if (cached.length > 0)
         return { items: cached, total: cached.length, page: 1, size: cached.length, pages: 1, offline: true };
     }

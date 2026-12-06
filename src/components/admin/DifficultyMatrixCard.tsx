@@ -1,23 +1,23 @@
 import { Grid3X3 } from "@lucide/solid";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import type { AttemptRow } from "@/components/admin/adminStats";
+import { type Difficulty, meanOrNull } from "@/lib/format";
 
-type Diff = "easy" | "medium" | "hard";
-const DIFFS: Diff[] = ["easy", "medium", "hard"];
+const DIFFS: Difficulty[] = ["easy", "medium", "hard"];
 
 interface MatrixRow {
   subject: string;
-  cells: Record<Diff, { avg: number | null; count: number; alert: boolean }>;
+  cells: Record<Difficulty, { avg: number | null; count: number; alert: boolean }>;
 }
 
 function buildMatrix(quizzes: Schemas["QuizResponse"][], attempts: AttemptRow[]): MatrixRow[] {
   const byQuiz = new Map(quizzes.map((q) => [q.id, q]));
-  const map = new Map<string, Record<Diff, number[]>>();
+  const map = new Map<string, Record<Difficulty, number[]>>();
   for (const a of attempts) {
     const q = byQuiz.get(a.quiz_id);
     const subject = (q?.subject ?? a.quiz_subject ?? "general").trim() || "general";
-    const diff = (DIFFS.includes(q?.difficulty as Diff) ? q?.difficulty : "medium") as Diff;
+    const diff = (DIFFS.includes(q?.difficulty as Difficulty) ? q?.difficulty : "medium") as Difficulty;
     const row = map.get(subject) ?? { easy: [], medium: [], hard: [] };
     row[diff].push(a.percentage);
     map.set(subject, row);
@@ -25,10 +25,10 @@ function buildMatrix(quizzes: Schemas["QuizResponse"][], attempts: AttemptRow[])
   return [...map.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([subject, buckets]) => {
-      const cell = (d: Diff) => {
+      const cell = (d: Difficulty) => {
         const vals = buckets[d];
-        if (!vals.length) return { avg: null, count: 0, alert: false };
-        const avg = Math.round(vals.reduce((s, n) => s + n, 0) / vals.length);
+        const avg = meanOrNull(vals);
+        if (avg === null) return { avg: null, count: 0, alert: false };
         const alert = (d === "easy" && avg < 60) || (d === "hard" && avg > 90);
         return { avg, count: vals.length, alert };
       };
@@ -37,7 +37,7 @@ function buildMatrix(quizzes: Schemas["QuizResponse"][], attempts: AttemptRow[])
 }
 
 export function DifficultyMatrixCard(props: { quizzes: Schemas["QuizResponse"][]; attempts: AttemptRow[] }) {
-  const rows = () => buildMatrix(props.quizzes, props.attempts);
+  const rows = createMemo(() => buildMatrix(props.quizzes, props.attempts));
 
   return (
     <Show when={rows().length > 0}>

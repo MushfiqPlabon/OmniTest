@@ -54,7 +54,3 @@
 .heatmap-cell[data-level="4"] {
   background: var(--ui-brand);
 }
-
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}

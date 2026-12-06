@@ -1,8 +1,7 @@
 import { CheckCircle2, PenTool } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import type { ActivityItem } from "@/components/admin/adminStats";
-
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+import { formatShortDate } from "@/lib/format";
 
 export function AdminRecentActivity(props: { items: ActivityItem[]; onSelectStudent: (userId: number) => void }) {
   return (
@@ -47,7 +46,7 @@ export function AdminRecentActivity(props: { items: ActivityItem[]; onSelectStud
                   >
                     {item.pct}%
                   </span>
-                  <span class="text-xs text-muted">{shortDate(item.date)}</span>
+                  <span class="text-xs text-muted">{formatShortDate(item.date)}</span>
                 </div>
               </div>
             )}

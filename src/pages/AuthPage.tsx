@@ -1,9 +1,8 @@
 import { createSignal, Show } from "solid-js";
 import { AuthHero } from "@/components/auth/AuthHero";
 import { ErrorBanner } from "@/components/States";
+import { errorMessage, INPUT_CLS } from "@/lib/format";
 import { useAuth } from "@/state/auth";
-
-const INPUT_CLS = "w-full rounded-xl border border-edge bg-canvas px-3.5 py-2.5 text-sm text-ink";
 
 export function AuthPage() {
   const auth = useAuth();
@@ -22,7 +21,7 @@ export function AuthPage() {
       if (mode() === "login") await auth.login(email().trim(), password());
       else await auth.register(email().trim(), password(), fullName().trim());
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Authentication failed.");
+      setErrorMsg(errorMessage(err, "Authentication failed."));
     } finally {
       setPending(false);
     }
@@ -34,7 +33,7 @@ export function AuthPage() {
     try {
       await auth.loginDemo(role);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Demo login failed.");
+      setErrorMsg(errorMessage(err, "Demo login failed."));
     } finally {
       setPending(false);
     }
