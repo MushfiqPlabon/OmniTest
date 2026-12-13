@@ -7,7 +7,7 @@ function lowerBound(sorted: number[], target: number): number {
   let hi = sorted.length;
   while (lo < hi) {
     const mid = (lo + hi) >> 1;
-    if (sorted[mid] < target) lo = mid + 1;
+    if ((sorted[mid] ?? 0) < target) lo = mid + 1;
     else hi = mid;
   }
   return lo;
@@ -17,7 +17,7 @@ function projectedMedian(sorted: number[], k: number, val: number): number {
   const n = sorted.length;
   const total = n + k;
   const idx = lowerBound(sorted, val);
-  const at = (pos: number) => (pos < idx ? sorted[pos] : pos < idx + k ? val : sorted[pos - k]);
+  const at = (pos: number): number => (pos < idx ? (sorted[pos] ?? 0) : pos < idx + k ? val : (sorted[pos - k] ?? 0));
   const mid = Math.floor(total / 2);
   return total % 2 === 1 ? at(mid) : Math.round((at(mid - 1) + at(mid)) / 2);
 }

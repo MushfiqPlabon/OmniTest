@@ -68,7 +68,8 @@ class UserResponse(BaseModel):
     @field_validator("role", mode="before")
     @classmethod
     def _extract_role_name(cls, value: object) -> str:
-        return value.name if hasattr(value, "name") else str(value or "student")
+        name = getattr(value, "name", None)
+        return name if isinstance(name, str) else str(value or "student")
 
 
 class UserStatusUpdate(BaseModel):

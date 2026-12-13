@@ -11,7 +11,7 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
   const [title, setTitle] = createSignal(() => props.quiz.title);
   const [subject, setSubject] = createSignal(() => props.quiz.subject);
   const [topic, setTopic] = createSignal(() => props.quiz.topic);
-  const [difficulty, setDifficulty] = createSignal<Difficulty>(() => (props.quiz.difficulty as Difficulty) ?? "medium");
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(() => props.quiz.difficulty);
   const [saving, setSaving] = createSignal(false);
 
   const save = async (e: SubmitEvent) => {

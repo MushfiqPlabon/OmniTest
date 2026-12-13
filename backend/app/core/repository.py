@@ -1,34 +1,38 @@
 """Shared async CRUD base repository and SQL aggregation helpers."""
 
-from collections.abc import Sequence
-from typing import Any, Protocol
+from collections.abc import Callable, Mapping, Sequence
 
 from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import Float, case, cast, func, select
+from sqlalchemy import ColumnElement, Float, case, cast, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import Mapped
+from sqlalchemy.orm import InstrumentedAttribute, Mapped
+from sqlalchemy.orm.interfaces import ORMOption
+from sqlalchemy.sql.selectable import Subquery
 
+from app.core.base import IdBase, ScoredModel
 from app.core.database import release_transaction as release_db_transaction
 from app.core.exceptions import NotFoundError
 from app.core.schemas import normalize_optional_slug
 
 
 def build_score_stats_subquery(
-    model: Any,
+    model: type[ScoredModel],
     user_id: int,
     *,
-    parent_rel: Any,
-    parent_subject_col: Any,
+    parent_rel: InstrumentedAttribute[object],
+    parent_subject_col: Mapped[str] | InstrumentedAttribute[str],
     subject: str | None = None,
     prefix: str = "s",
-):
-    """Return a SQLAlchemy selectable `(count, avg_pct)` for one user, optionally filtered by subject."""
-    pct_expr = case((model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0)
+) -> Subquery:
+    """Return a SQLAlchemy subquery `(count, avg_pct)` for one user, optionally filtered by subject."""
+    pct_expr: ColumnElement[float] = case(
+        (model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0
+    )
     stmt = select(
         func.count(model.id).label(f"{prefix}_count"),
         func.avg(pct_expr).label(f"{prefix}_avg"),
@@ -36,10 +40,10 @@ def build_score_stats_subquery(
     clean_subject = normalize_optional_slug(subject)
     if clean_subject is not None:
         stmt = stmt.join(parent_rel).where(parent_subject_col == clean_subject)
-    return stmt
+    return stmt.subquery()
 
 
-def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Any) -> tuple[list[T], int | None]:
+def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Callable[[T], int]) -> tuple[list[T], int | None]:
     """Slice `limit + 1` rows into `(page_items, next_before_id)` for O(log N) keyset pagination."""
     has_more = len(rows) > limit
     items = list(rows[:limit])
@@ -47,13 +51,7 @@ def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Any) -> tuple[list[T]
     return items, next_before
 
 
-class HasId(Protocol):
-    """Minimal structural protocol for ORM models with an integer primary key."""
-
-    id: Mapped[int]
-
-
-class BaseRepository[ModelT: HasId]:
+class BaseRepository[ModelT: IdBase]:
     """Shared async persistence, filtering, pagination, and existence checks."""
 
     model: type[ModelT]
@@ -77,25 +75,25 @@ class BaseRepository[ModelT: HasId]:
         if exists is None:
             raise NotFoundError(f"{label} with id {entity_id} not found")
 
-    async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> ModelT | None:
+    async def get_by_id(self, entity_id: int, options: Sequence[ORMOption] = ()) -> ModelT | None:
         """Return one row by primary key (uses SQLAlchemy identity map when cached)."""
         return await self.session.get(self.model, entity_id, options=options or None)
 
-    async def get_or_404(self, entity_id: int, label: str = "Resource", options: Sequence[Any] = ()) -> ModelT:
+    async def get_or_404(self, entity_id: int, label: str = "Resource", options: Sequence[ORMOption] = ()) -> ModelT:
         """Return one row by ID or raise `NotFoundError` (HTTP 404)."""
         entity = await self.get_by_id(entity_id, options=options)
         if not entity:
             raise NotFoundError(f"{label} with id {entity_id} not found")
         return entity
 
-    async def list_filtered(
+    async def list_filtered[SchemaT: BaseModel](
         self,
         *,
         filters: Filter,
         params: Params,
-        schema: type[BaseModel],
-        options: Sequence[Any] = (),
-    ) -> Page[Any]:
+        schema: type[SchemaT],
+        options: Sequence[ORMOption] = (),
+    ) -> Page[SchemaT]:
         """Return a deterministically ordered page of rows matching filters."""
         stmt = filters.filter(select(self.model).order_by(self.model.id.desc()))
         if options:
@@ -107,7 +105,7 @@ class BaseRepository[ModelT: HasId]:
             transformer=lambda items: [schema.model_validate(item) for item in items],
         )
 
-    async def update_by_id(self, entity_id: int, update_data: dict[str, Any], label: str = "Resource") -> ModelT:
+    async def update_by_id(self, entity_id: int, update_data: Mapping[str, object], label: str = "Resource") -> ModelT:
         """Apply partial updates in a single `UPDATE ... RETURNING` query or raise `NotFoundError`."""
         if not update_data:
             return await self.get_or_404(entity_id, label)

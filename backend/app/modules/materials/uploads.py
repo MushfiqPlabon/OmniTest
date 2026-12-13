@@ -7,7 +7,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.core.constants import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES
 from app.core.exceptions import ValidationError
-from app.core.schemas import DifficultyLevel
+from app.core.schemas import DifficultyLevel, format_validation_errors
 from app.modules.materials.schemas import MaterialCreate
 
 
@@ -41,4 +41,7 @@ async def parse_uploaded_material(
             source=raw_name[:255],
         )
     except PydanticValidationError as exc:
-        raise ValidationError("Invalid uploaded study material fields", details={"errors": exc.errors()}) from None
+        raise ValidationError(
+            "Invalid uploaded study material fields",
+            details={"errors": format_validation_errors(exc.errors())},
+        ) from None

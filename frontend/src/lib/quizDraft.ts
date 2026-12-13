@@ -48,7 +48,7 @@ function normalizeAnswer(raw: string, qType: string): string {
   const clean = raw.trim();
   if (qType === "mcq") {
     const m = MCQ_PREFIX_RE.exec(clean);
-    if (m) return m[1].toUpperCase();
+    if (m?.[1]) return m[1].toUpperCase();
   }
   return clean;
 }
@@ -96,8 +96,9 @@ export function bindQuizShortcuts(opts: {
     if (e.key === "ArrowLeft") opts.onStep(-1, all.length);
     else if (e.key === "ArrowRight") opts.onStep(1, all.length);
     else if (e.key.toLowerCase() === "f") opts.onFlag(q.id);
-    else if (/^[1-4]$/.test(e.key) && q.type === "mcq" && q.options?.[Number(e.key) - 1]) {
-      opts.onAnswer(q.id, q.options[Number(e.key) - 1]);
+    else if (/^[1-4]$/.test(e.key) && q.type === "mcq") {
+      const opt = q.options?.[Number(e.key) - 1];
+      if (opt) opts.onAnswer(q.id, opt);
     }
   };
   window.addEventListener("keydown", onKey);

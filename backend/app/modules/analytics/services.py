@@ -39,12 +39,8 @@ class AnalyticsService:
         """Return precomputed analytics for one student."""
         bundle = await self.repo.get_student_bundle(user_id)
         subjects, q_scores, e_scores, forecast, heatmap = await self.repo.get_shared_series(user_id)
-        s = bundle["stats"]
-        weakest = (
-            min(subjects, key=lambda r: r.combined_avg)
-            if subjects
-            else None
-        )
+        s = bundle.stats
+        weakest = min(subjects, key=lambda r: r.combined_avg) if subjects else None
         return StudentAnalyticsResponse(
             quiz_count=s["quiz_count"],
             avg_quiz_pct=s["avg_quiz_pct"],
@@ -59,8 +55,8 @@ class AnalyticsService:
             trend_quiz_scores=q_scores,
             trend_essay_scores=e_scores,
             heatmap=heatmap,
-            recent_attempts=bundle["recent_attempts"],
-            recent_essays=bundle["recent_essays"],
+            recent_attempts=bundle.recent_attempts,
+            recent_essays=bundle.recent_essays,
             sorted_scores=list(s["sorted_scores"] or []),
         )
 
@@ -98,7 +94,7 @@ class AnalyticsService:
                 scatter.append(ScatterPoint(x=stu.quiz_avg, y=stu.essay_avg))
                 pairs.append((stu.quiz_avg, stu.essay_avg))
 
-        sm = bundle["summary"]
+        sm = bundle.summary
         return AdminAnalyticsResponse(
             catalog=CatalogCounts(materials=sm["mat_total"], quizzes=sm["quiz_total"], prompts=sm["prompt_total"]),
             kpis=CohortKpis(
@@ -123,6 +119,6 @@ class AnalyticsService:
             trend_quiz_scores=q_scores,
             trend_essay_scores=e_scores,
             heatmap=heatmap,
-            difficulty_matrix=bundle["difficulty_matrix"],
-            recent_feed=bundle["recent_feed"],
+            difficulty_matrix=bundle.difficulty_matrix,
+            recent_feed=bundle.recent_feed,
         )

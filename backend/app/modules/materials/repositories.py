@@ -5,8 +5,6 @@ How & why: Replaces stored vectors cleanly per guide and queries the HNSW
 cosine index (`<=>`) via PostgreSQL instead of loading vectors into Python.
 """
 
-from typing import Any
-
 from sqlalchemy import delete, select
 
 from app.core.repository import BaseRepository
@@ -33,7 +31,7 @@ class MaterialRepository(BaseRepository[StudyMaterial]):
     ) -> list[tuple[int, int, str, int, str, float]]:
         """Find the closest chunks by vector meaning without transferring embedding vectors."""
         # Convert pgvector cosine distance (0..2) into similarity (<= 1.0) so thresholds read clearly.
-        distance_col: Any = KnowledgeChunk.embedding.cosine_distance(query_vec)
+        distance_col = KnowledgeChunk.embedding.cosine_distance(query_vec)
         similarity_col = (1.0 - distance_col).label("similarity")
         stmt = (
             select(

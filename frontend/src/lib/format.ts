@@ -63,3 +63,6 @@ export const chatPromptUrl = (prompt: string) => `/chat?prompt=${encodeURICompon
 export function errorMessage(err: unknown, fallback = "Request failed"): string {
   return err instanceof Error ? err.message : fallback;
 }
+
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);

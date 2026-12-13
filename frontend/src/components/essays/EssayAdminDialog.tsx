@@ -21,9 +21,7 @@ function EssayPromptForm(props: {
   const toast = useToast();
   const [subject, setSubject] = createSignal(() => props.editing?.subject ?? "");
   const [topic, setTopic] = createSignal(() => props.editing?.topic ?? "");
-  const [difficulty, setDifficulty] = createSignal<Difficulty>(
-    () => (props.editing?.difficulty as Difficulty) ?? "medium",
-  );
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(() => props.editing?.difficulty ?? "medium");
   const [promptText, setPromptText] = createSignal(() => props.editing?.prompt_text ?? "");
   const [maxScore, setMaxScore] = createSignal(() => props.editing?.rubric.max_score ?? 12);
   const [criteria, setCriteria] = createSignal(() =>

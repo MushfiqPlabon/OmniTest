@@ -1,17 +1,32 @@
 """SQLAlchemy ORM tables for essay writing prompts (`essay_prompts`) and student submissions (`essays`)."""
 
 from datetime import datetime
-from typing import Any
+from typing import TypedDict
 
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import Base, CurriculumMixin, TimestampMixin, utc_now
+from app.core.base import CurriculumMixin, IdBase, ScoredModel, TimestampMixin, utc_now
 from app.modules.auth.models import User
 
 
-class EssayPrompt(Base, CurriculumMixin, TimestampMixin):
+class RubricCriterionDict(TypedDict):
+    """Typed JSONB dictionary shape for a single rubric criterion."""
+
+    name: str
+    max: int
+    desc: str
+
+
+class EssayRubricDict(TypedDict):
+    """Typed JSONB dictionary shape for `essay_prompts.rubric`."""
+
+    max_score: int
+    criteria: list[RubricCriterionDict]
+
+
+class EssayPrompt(IdBase, CurriculumMixin, TimestampMixin):
     """Essay question with its structured JSONB grading rubric (criteria + max score)."""
 
     __tablename__ = "essay_prompts"
@@ -27,12 +42,11 @@ class EssayPrompt(Base, CurriculumMixin, TimestampMixin):
         ),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     prompt_text: Mapped[str] = mapped_column(Text, nullable=False)
-    rubric: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    rubric: Mapped[EssayRubricDict] = mapped_column(JSONB, nullable=False)
 
 
-class Essay(Base):
+class Essay(ScoredModel):
     """Student's written essay along with its AI score, rubric breakdown, and feedback."""
 
     __tablename__ = "essays"
@@ -43,7 +57,6 @@ class Essay(Base):
         Index("ix_essays_user_created", "user_id", "created_at"),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
     prompt_id: Mapped[int] = mapped_column(Integer, ForeignKey("essay_prompts.id", ondelete="CASCADE"), nullable=False)
     response_text: Mapped[str] = mapped_column(Text, nullable=False)

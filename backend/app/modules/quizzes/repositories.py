@@ -21,6 +21,12 @@ class QuizRepository(BaseRepository[Quiz]):
         """Load one quiz with its ordered questions in one query batch, or raise 404."""
         return await self.get_or_404(quiz_id, "Quiz", options=(selectinload(Quiz.questions),))
 
+    async def save_attempt(self, attempt: QuizAttempt) -> QuizAttempt:
+        """Persist a graded quiz attempt and return the committed row."""
+        self.session.add(attempt)
+        await self.session.commit()
+        return attempt
+
     async def get_user_attempts(
         self,
         *,

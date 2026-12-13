@@ -4,8 +4,8 @@ Services raise simple domain errors (`NotFoundError`, `ConflictError`, etc.);
 these global handlers turn every failure into consistent `ErrorResponse` JSON.
 """
 
+from collections.abc import Mapping
 import logging
-from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,17 +13,11 @@ from fastapi.responses import JSONResponse
 from google.genai.errors import APIError as GeminiAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.schemas import ErrorResponse
+from app.core.schemas import ErrorResponse, JsonDict, format_validation_errors
 
 logger = logging.getLogger("omnitest.errors")
 
-_HTTP_ERROR_TYPES = {
-    401: "unauthorized",
-    403: "forbidden",
-    404: "not_found",
-    409: "conflict",
-    422: "validation_error",
-}
+_HTTP_ERROR_TYPES = {401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "validation_error"}
 
 
 class AppException(Exception):
@@ -33,7 +27,7 @@ class AppException(Exception):
     error_type: str = "internal_error"
     default_headers: dict[str, str] | None = None
 
-    def __init__(self, message: str, details: dict[str, Any] | None = None, headers: dict[str, str] | None = None):
+    def __init__(self, message: str, details: JsonDict | None = None, headers: Mapping[str, str] | None = None):
         super().__init__(message)
         self.message = message
         self.details = details or {}
@@ -80,28 +74,34 @@ def _error_response(
     status_code: int,
     error: str,
     message: str,
-    details: dict[str, Any] | None = None,
-    headers: dict[str, str] | None = None,
+    details: JsonDict | None = None,
+    headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
     """Build a uniform JSON-safe `ErrorResponse` HTTP payload."""
     body = ErrorResponse(error=error, message=message, details=details or {}).model_dump(mode="json", fallback=str)
     return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 
-async def app_exception_handler(request: Request, exc: Any) -> JSONResponse:
+async def app_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Convert any `AppException` subclass into a uniform `ErrorResponse` JSON response."""
+    if not isinstance(exc, AppException):
+        raise exc
     return _error_response(exc.status_code, exc.error_type, exc.message, exc.details, exc.headers)
 
 
-async def validation_exception_handler(request: Request, exc: Any) -> JSONResponse:
+async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Convert FastAPI request validation errors into a uniform 422 `ErrorResponse`."""
+    if not isinstance(exc, RequestValidationError):
+        raise exc
     return _error_response(
-        422, "validation_error", "Invalid request parameters or payload", {"errors": exc.errors()}
+        422, "validation_error", "Invalid request parameters or payload", {"errors": format_validation_errors(exc.errors())}
     )
 
 
-async def http_exception_handler(request: Request, exc: Any) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Convert Starlette/FastAPI HTTP exceptions while preserving status and response headers."""
+    if not isinstance(exc, StarletteHTTPException):
+        raise exc
     error_type = _HTTP_ERROR_TYPES.get(exc.status_code, "http_error")
     return _error_response(exc.status_code, error_type, str(exc.detail), headers=exc.headers)
 
@@ -115,8 +115,10 @@ def _map_gemini_status(upstream_code: int) -> tuple[int, str, str]:
     return 502, "ai_upstream_error", "AI service request failed. Check AI provider configuration."
 
 
-async def gemini_exception_handler(request: Request, exc: Any) -> JSONResponse:
+async def gemini_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Map upstream Gemini API failures into sanitized 429/503/502 `ErrorResponse` payloads."""
+    if not isinstance(exc, GeminiAPIError):
+        raise exc
     upstream_code = int(exc.code or 502)
     logger.warning(
         "Gemini API error %s on %s %s (%s): %s",

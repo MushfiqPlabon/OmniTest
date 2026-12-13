@@ -38,6 +38,22 @@ class Base(DeclarativeBase):
     """Typed SQLAlchemy 2.0 declarative base inherited by all ORM tables."""
 
 
+class IdBase(Base):
+    """Abstract declarative base providing a typed integer primary key `id`."""
+
+    __abstract__ = True
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+
+
+class ScoredModel(IdBase):
+    """Abstract base for scored student submissions (`QuizAttempt`, `Essay`)."""
+
+    __abstract__ = True
+    user_id: Mapped[int]
+    score: Mapped[int]
+    max_score: Mapped[int]
+
+
 class TimestampMixin:
     """Shared `created_at` and `updated_at` UTC columns for domain tables."""
 

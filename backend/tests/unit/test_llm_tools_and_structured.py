@@ -19,7 +19,7 @@ from app.integrations.llm.tools import ToolSpec, build_function_declaration
 from app.modules.chat import tools as chat_tools
 from app.modules.chat.schemas import ChatMessageSchema, ChatRequest, GenerateQuizArgs, SearchMaterialsArgs
 from app.modules.chat.services import ChatService, format_tutor_prompt
-from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult
+from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult, EssayRubric, RubricCriterion
 from app.modules.essays.services import _clamp_criteria_scores
 
 
@@ -219,7 +219,10 @@ def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():
         criteria_scores=[CriterionScore(name="Thesis", score=99.0), CriterionScore(name="Invented", score=4.0)],
         feedback="Solid opening.",
     )
-    rubric = {"max_score": 12, "criteria": [{"name": "Thesis", "max": 4}, {"name": "Evidence", "max": 4}]}
+    rubric = EssayRubric(
+        max_score=12,
+        criteria=[RubricCriterion(name="Thesis", max=4), RubricCriterion(name="Evidence", max=4)],
+    )
     assert _clamp_criteria_scores(ev, rubric, 12) == {"Thesis": 4.0, "Evidence": 0.0}
 
 

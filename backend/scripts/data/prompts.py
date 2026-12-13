@@ -1,10 +1,22 @@
 """Curated starter GED and SAT essay prompts with 12-point rubrics."""
 
-from typing import Any
+from typing import TypedDict
 
-from app.modules.essays.models import EssayPrompt
+from app.core.schemas import DifficultyLevel
+from app.modules.essays.models import EssayPrompt, EssayRubricDict
 
-_PROMPT_SPECS: list[dict[str, Any]] = [
+
+class PromptSpec(TypedDict):
+    """Typed seed definition for a starter essay prompt."""
+
+    subject: str
+    topic: str
+    difficulty: DifficultyLevel
+    prompt_text: str
+    rubric: EssayRubricDict
+
+
+_PROMPT_SPECS: list[PromptSpec] = [
     {
         "subject": "writing",
         "topic": "persuasive_essay",

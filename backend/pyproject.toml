@@ -37,6 +37,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "python-dotenv>=1.2.4",
+    "ty>=1.4.0",
 ]
 
 [tool.pytest.ini_options]
@@ -63,5 +64,11 @@ ignore = [
 "alembic/*" = ["F401"]
 "__init__.py" = ["F401"]
 "tests/*" = ["F401", "B018", "SIM115", "E402"]
+
+[tool.ty.environment]
+python-version = "3.15"
+
+[tool.ty.src]
+include = ["app", "scripts"]
 
 

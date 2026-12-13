@@ -1,13 +1,16 @@
 """Async database queries for chat sessions and persistent message history."""
 
-from typing import Any
+from collections.abc import Sequence
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_TURNS
 from app.core.repository import BaseRepository
+from app.core.schemas import JsonDict
 from app.modules.chat.models import ChatMessage, ChatSession
+
+type MessageItem = tuple[str, str, list[JsonDict] | None]
 
 
 class ChatRepository(BaseRepository[ChatSession]):
@@ -71,11 +74,7 @@ class ChatRepository(BaseRepository[ChatSession]):
         )
         return list((await self.session.execute(stmt)).scalars().all())
 
-    async def add_messages(
-        self,
-        session_id: int,
-        items: list[tuple[str, str, list[dict[str, Any]] | None]],
-    ) -> None:
+    async def add_messages(self, session_id: int, items: Sequence[MessageItem]) -> None:
         """Persist user and assistant messages together in a single database commit."""
         msgs = [
             ChatMessage(session_id=session_id, role=role, content=content, tool_calls=tool_calls)
@@ -88,7 +87,7 @@ class ChatRepository(BaseRepository[ChatSession]):
         self,
         user_id: int,
         title: str,
-        items: list[tuple[str, str, list[dict[str, Any]] | None]],
+        items: Sequence[MessageItem],
     ) -> ChatSession:
         """Create a new chat session and its initial turns atomically in one commit."""
         session = ChatSession(

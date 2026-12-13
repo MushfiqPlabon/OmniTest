@@ -41,7 +41,7 @@ export function GlassDialog(props: { open: boolean; title: string; onClose: () =
   return (
     <dialog
       ref={setDialogEl}
-      {...({ closedby: "any" } as Record<string, string>)}
+      closedby="any"
       aria-labelledby={titleId}
       class="glass-surface glass-dialog"
       onClose={() => props.onClose()}

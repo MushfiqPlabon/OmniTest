@@ -1,9 +1,18 @@
 """Shared Pydantic schemas, normalized field types, and reusable response bases."""
 
+from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated, Any, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationInfo, field_validator
+from pydantic_core import ErrorDetails
+
+type JsonDict = dict[str, JsonValue]
+
+
+def format_validation_errors(errors: Sequence[ErrorDetails]) -> list[JsonValue]:
+    """Serialize Pydantic/FastAPI `ErrorDetails` records into strict `JsonValue` items."""
+    return [{"loc": [str(p) for p in e["loc"]], "msg": str(e["msg"]), "type": str(e["type"])} for e in errors]
 
 DifficultyLevel = Literal["easy", "medium", "hard"]
 QuestionType = Literal["mcq", "fill_blank", "short_answer"]
@@ -15,7 +24,7 @@ SlugField = Annotated[
 ]
 
 
-def normalize_optional_slug(value: Any) -> str | None:
+def normalize_optional_slug(value: object) -> str | None:
     """Normalize optional string query parameters, turning blank values into `None`."""
     if value is None:
         return None
@@ -30,7 +39,7 @@ class PatchModel(BaseModel):
 
     @field_validator("*", mode="before")
     @classmethod
-    def _reject_null_values(cls, value: Any, info: ValidationInfo) -> Any:
+    def _reject_null_values(cls, value: object, info: ValidationInfo) -> object:
         if value is None and info.field_name not in cls.nullable_fields:
             raise ValueError("Field cannot be null")
         return value
@@ -58,7 +67,7 @@ class CurriculumResponseBase(BaseModel):
     id: int
     subject: str
     topic: str
-    difficulty: str
+    difficulty: DifficultyLevel
     created_by: int | None
     created_at: datetime
     updated_at: datetime
@@ -87,4 +96,4 @@ class ErrorResponse(BaseModel):
 
     error: str
     message: str
-    details: dict[str, Any] = Field(default_factory=dict)
+    details: JsonDict = Field(default_factory=dict)

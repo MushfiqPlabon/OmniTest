@@ -1,13 +1,14 @@
 """FastAPI application entry point, CORS configuration, and router wiring."""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi_pagination import add_pagination
+from starlette.routing import Route
 
 from app.core.config import settings
 from app.core.database import engine
@@ -27,7 +28,7 @@ mcp_app = mcp.http_app(path="/mcp", stateless_http=True, json_response=True)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Manage FastMCP sub-app lifespan and dispose SQLAlchemy pools on shutdown."""
     try:
         async with mcp_app.lifespan(app):
@@ -73,7 +74,7 @@ async def v1_health_check() -> HealthResponse:
 
 
 app.include_router(api_v1_router)
-app.add_route("/mcp", mcp_app, methods=["GET", "POST", "DELETE"], include_in_schema=False)
+app.router.routes.append(Route("/mcp", endpoint=mcp_app, methods=["GET", "POST", "DELETE"], include_in_schema=False))
 
 
 @app.get("/", include_in_schema=False)

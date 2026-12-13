@@ -4,15 +4,15 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from functools import lru_cache
-from typing import Any
 
 from google.genai import types
 from pydantic import ValidationError as PydanticValidationError
 
 from app.core.config import settings
 from app.core.constants import MAX_CHAT_OUTPUT_TOKENS, MAX_HISTORY_TURNS
+from app.core.schemas import JsonDict
 from app.integrations.llm.client import get_gemini_client
-from app.integrations.llm.tools import ToolCallRecord, ToolSpec, build_function_declaration
+from app.integrations.llm.tools import ToolCallRecord, ToolSpecProtocol, build_function_declaration
 
 logger = logging.getLogger("omnitest.gemini")
 
@@ -27,7 +27,9 @@ def _no_tools_config(system_instruction: str) -> types.GenerateContentConfig:
     )
 
 
-def _build_chat_config(system_instruction: str, tools: Sequence[ToolSpec] | None = None) -> types.GenerateContentConfig:
+def _build_chat_config(
+    system_instruction: str, tools: Sequence[ToolSpecProtocol] | None = None
+) -> types.GenerateContentConfig:
     """Build Gemini chat config with system prompt, token cap, and optional tools."""
     if not tools:
         return _no_tools_config(system_instruction)
@@ -52,27 +54,25 @@ def _build_contents(history: list[dict[str, str]], user_prompt: str) -> list[typ
     return contents
 
 
-async def _run_single_tool(spec: ToolSpec | None, fn_name: str, fn_args: dict[str, Any]) -> dict[str, Any]:
+async def _run_single_tool(spec: ToolSpecProtocol | None, fn_name: str, fn_args: JsonDict) -> JsonDict:
     """Validate arguments against `spec.args_schema`, invoke handler, and sanitize errors."""
     if spec is None:
         return {"status": "error", "message": f"Unknown tool '{fn_name}'"}
     try:
-        validated = spec.args_schema.model_validate(fn_args)
+        return await spec.invoke(fn_args)
     except PydanticValidationError:
         return {"status": "error", "message": f"Invalid arguments for tool '{fn_name}'"}
-    try:
-        return await spec.handler(validated)
     except Exception:
         logger.exception("Chat tool '%s' execution failed", fn_name)
         return {"status": "error", "message": "Tool execution failed."}
 
 
 async def _execute_tool_calls(
-    function_calls: list[Any],
-    tool_map: dict[str, ToolSpec],
+    function_calls: Sequence[types.FunctionCall],
+    tool_map: dict[str, ToolSpecProtocol],
 ) -> tuple[list[ToolCallRecord], list[types.Part]]:
     """Run Gemini-requested tools concurrently via `asyncio.gather` and package responses."""
-    parsed = [(fc.name, dict(fc.args or {})) for fc in function_calls]
+    parsed: list[tuple[str, JsonDict]] = [(fc.name or "", dict(fc.args or {})) for fc in function_calls]
     results = await asyncio.gather(*(_run_single_tool(tool_map.get(name), name, args) for name, args in parsed))
     executed = [ToolCallRecord(tool=name, arguments=args, result=res) for (name, args), res in zip(parsed, results, strict=True)]
     parts = [
@@ -86,7 +86,7 @@ async def chat_with_tools(
     system_instruction: str,
     user_prompt: str,
     history: list[dict[str, str]],
-    tools: Sequence[ToolSpec],
+    tools: Sequence[ToolSpecProtocol],
 ) -> tuple[str, list[ToolCallRecord]]:
     """Send a chat turn to Gemini, execute any requested tools concurrently, and return reply."""
     client = get_gemini_client()

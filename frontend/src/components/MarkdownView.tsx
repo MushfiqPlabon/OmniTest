@@ -39,11 +39,8 @@ function countWords(text: string): number {
 }
 
 async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
-  if (
-    "setHTML" in Element.prototype &&
-    typeof (el as HTMLElement & { setHTML?: (s: string) => void }).setHTML === "function"
-  ) {
-    (el as HTMLElement & { setHTML: (s: string) => void }).setHTML(rawHtml);
+  if ("setHTML" in Element.prototype && typeof el.setHTML === "function") {
+    el.setHTML(rawHtml);
     return;
   }
   const mod = await loadDOMPurify();

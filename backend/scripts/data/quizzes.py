@@ -1,10 +1,22 @@
-"""Curated starter GED and SAT practice quizzes for `scripts/seed.py`."""
+"""Curated starter GED and SAT practice quizzes for bootstrap seeding."""
 
-from typing import Any
+from typing import TypedDict
 
+from app.core.schemas import DifficultyLevel
 from app.modules.quizzes.models import Question, Quiz
 
-_QUIZ_SPECS: list[dict[str, Any]] = [
+
+class QuizSpec(TypedDict):
+    """Typed seed definition for a starter practice quiz."""
+
+    title: str
+    subject: str
+    topic: str
+    difficulty: DifficultyLevel
+    questions: list[tuple[str, list[str], str, str]]
+
+
+_QUIZ_SPECS: list[QuizSpec] = [
     {
         "title": "GED Algebra & Slope Fundamentals",
         "subject": "math",

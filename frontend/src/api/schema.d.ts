@@ -961,6 +961,10 @@ export interface components {
             /** Chunks Created */
             chunks_created: number;
         };
+        JsonDict: {
+            [key: string]: components["schemas"]["JsonValue"];
+        };
+        JsonValue: unknown;
         /** KeysetPage[AttemptSummaryResponse] */
         KeysetPage_AttemptSummaryResponse_: {
             /** Items */
@@ -1028,8 +1032,11 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Difficulty */
-            difficulty: string;
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
             /** Created By */
             created_by: number | null;
             /**
@@ -1060,8 +1067,11 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Difficulty */
-            difficulty: string;
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
             /** Created By */
             created_by: number | null;
             /**
@@ -1178,8 +1188,11 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Difficulty */
-            difficulty: string;
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
             /** Created By */
             created_by: number | null;
             /**
@@ -1242,8 +1255,11 @@ export interface components {
             id: number;
             /** Quiz Id */
             quiz_id: number;
-            /** Type */
-            type: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "mcq" | "fill_blank" | "short_answer";
             /** Prompt */
             prompt: string;
             /** Options */
@@ -1282,8 +1298,11 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Difficulty */
-            difficulty: string;
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
             /** Created By */
             created_by: number | null;
             /**
@@ -1324,8 +1343,11 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Difficulty */
-            difficulty: string;
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
             /** Created By */
             created_by: number | null;
             /**
@@ -1626,12 +1648,8 @@ export interface components {
         ToolCallRecord: {
             /** Tool */
             tool: string;
-            /** Arguments */
-            arguments?: {
-                [key: string]: unknown;
-            };
-            /** Result */
-            result?: unknown;
+            arguments?: components["schemas"]["JsonDict"];
+            result?: components["schemas"]["JsonDict"] | null;
         };
         /**
          * UserAttemptSummaryResponse

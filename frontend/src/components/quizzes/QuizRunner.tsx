@@ -48,7 +48,11 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
   const visibleQuestions = createMemo(() => {
     const all = questions();
     if (flaggedOnly()) return all.filter((q) => draft.flagged[String(q.id)]);
-    return focusMode() && all.length > 0 ? [all[Math.min(currentIdx(), all.length - 1)]] : all;
+    if (focusMode() && all.length > 0) {
+      const cur = all[Math.min(currentIdx(), all.length - 1)];
+      return cur ? [cur] : [];
+    }
+    return all;
   });
   const answeredCount = createMemo(
     () => questions().filter((q) => Boolean((draft.answers[String(q.id)] ?? "").trim())).length,

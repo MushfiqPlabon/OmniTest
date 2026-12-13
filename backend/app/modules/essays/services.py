@@ -1,8 +1,5 @@
 """Business logic for essay prompts and AI rubric evaluation (`EssayService`)."""
 
-import json
-from typing import Any
-
 from fastapi_pagination import Page, Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
@@ -14,6 +11,7 @@ from app.modules.essays.schemas import (
     EssayEvaluationResult,
     EssayPromptFilter,
     EssayResponse,
+    EssayRubric,
     EssaySubmit,
     PromptCreate,
     PromptResponse,
@@ -38,19 +36,15 @@ def _build_grading_prompt(prompt_text: str, rubric_json: str, response_text: str
 
 def _clamp_criteria_scores(
     evaluation: EssayEvaluationResult,
-    rubric: dict[str, Any],
+    rubric: EssayRubric,
     max_possible: int,
 ) -> dict[str, float]:
     """Clamp scores strictly against defined rubric criteria, ignoring unknown keys."""
     returned = {c.name: float(c.score) for c in evaluation.criteria_scores}
-    clamped: dict[str, float] = {}
-    for item in rubric.get("criteria", []):
-        if isinstance(item, dict) and item.get("name"):
-            name = str(item["name"])
-            crit_max = float(item.get("max", max_possible))
-            raw = returned.get(name, 0.0)
-            clamped[name] = round(max(0.0, min(raw, crit_max)), 2)
-    return clamped
+    return {
+        item.name: round(max(0.0, min(returned.get(item.name, 0.0), float(item.max or max_possible))), 2)
+        for item in rubric.criteria
+    }
 
 
 class EssayService:
@@ -87,11 +81,11 @@ class EssayService:
         """Grade a student essay against the prompt rubric via Gemini and persist the result."""
         prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
         prompt_pk, prompt_subject = prompt.id, prompt.subject
-        prompt_text, prompt_rubric = prompt.prompt_text, dict(prompt.rubric)
+        prompt_text, prompt_rubric = prompt.prompt_text, EssayRubric.model_validate(prompt.rubric)
         await self.repo.release_transaction()
 
-        max_possible = max(int(prompt_rubric.get("max_score", 12)), 1)
-        llm_prompt = _build_grading_prompt(prompt_text, json.dumps(prompt_rubric), data.response_text, max_possible)
+        max_possible = max(prompt_rubric.max_score, 1)
+        llm_prompt = _build_grading_prompt(prompt_text, prompt_rubric.model_dump_json(), data.response_text, max_possible)
         evaluation = await generate_structured(llm_prompt, EssayEvaluationResult)
 
         criteria = _clamp_criteria_scores(evaluation, prompt_rubric, max_possible)

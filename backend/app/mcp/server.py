@@ -12,8 +12,11 @@ from app.core.exceptions import NotFoundError, UnauthorizedError
 from app.core.schemas import DifficultyLevel, QuestionType, SlugField
 from app.core.security import extract_user_id_from_token
 from app.modules.auth.repositories import AuthRepository
-from app.modules.chat.schemas import GenerateQuizArgs, SearchMaterialsArgs
-from app.modules.chat.tools import run_generate_practice_quiz, run_search_study_materials
+from app.modules.chat.schemas import GenerateQuizArgs
+from app.modules.chat.tools import (
+    run_generate_practice_quiz,
+    search_study_chunks,
+)
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.services import MaterialService
 
@@ -47,14 +50,12 @@ async def search_study_materials(
     limit: Annotated[int, Field(ge=1, le=20)] = 5,
 ) -> str:
     """Search the OmniTest knowledge base by semantic similarity using pgvector."""
-    data = await run_search_study_materials(SearchMaterialsArgs(query=query, limit=limit))
-    results = data["results"]
-    if not results:
+    chunks = await search_study_chunks(query=query, limit=limit)
+    if not chunks:
         return "No matching study materials found."
     lines = [
-        f"[Material #{item['material_id']} '{item['title']}' (sim: {item['similarity'] or 0.0:.2f})]: "
-        f"{item['content_preview']}"
-        for item in results
+        f"[Material #{c.material_id} '{c.material_title}' (sim: {c.similarity or 0.0:.2f})]: {c.content[:200]}"
+        for c in chunks
     ]
     return "\n\n".join(lines)
 

@@ -40,7 +40,7 @@ class QuestionResponse(BaseModel):
 
     id: int
     quiz_id: int
-    type: str
+    type: QuestionType
     prompt: str
     options: list[str] | None
     order_num: int

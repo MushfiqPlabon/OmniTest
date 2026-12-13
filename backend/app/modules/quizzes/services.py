@@ -4,7 +4,7 @@ from fastapi_pagination import Page, Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.schemas import KeysetPage
-from app.integrations.llm.structured import generate_structured
+from app.integrations.llm.structured import generate_structured_list
 from app.modules.auth.models import User
 from app.modules.chat.schemas import GenerateQuizArgs
 from app.modules.quizzes.grading import grade_quiz_attempt, normalize_mcq_answer
@@ -68,7 +68,7 @@ class QuizService:
         quiz = await self.repo.get_with_questions_or_404(quiz_id)
         score, max_score, percentage, feedback, details = grade_quiz_attempt(quiz, data.answers)
         row = QuizAttempt(quiz_id=quiz_id, user_id=user_id, score=score, max_score=max_score, answers=data.answers)
-        attempt = await self.repo.save(row)
+        attempt = await self.repo.save_attempt(row)
         return AttemptResponse(
             id=attempt.id,
             quiz_id=attempt.quiz_id,
@@ -121,7 +121,7 @@ class QuizService:
             "correct_answer (string), explanation (string), order_num (int). "
             "For mcq, provide 4 options labeled A-D and set correct_answer to a single letter A-D."
         )
-        questions = await generate_structured(prompt, list[QuestionCreate])
+        questions = await generate_structured_list(prompt, QuestionCreate)
         if not questions:
             raise ValueError("Gemini generated no practice questions")
         for item in questions:

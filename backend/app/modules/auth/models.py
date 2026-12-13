@@ -3,20 +3,19 @@
 from sqlalchemy import Boolean, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import Base, TimestampMixin
+from app.core.base import IdBase, TimestampMixin
 
 
-class Role(Base):
+class Role(IdBase):
     """Access-control role lookup table (`student` or `admin`)."""
 
     __tablename__ = "roles"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     description: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
-class User(Base, TimestampMixin):
+class User(IdBase, TimestampMixin):
     """Registered user account storing Argon2id password hashes and role link."""
 
     __tablename__ = "users"
@@ -25,7 +24,6 @@ class User(Base, TimestampMixin):
         Index("ix_users_created_at_desc", "created_at"),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)

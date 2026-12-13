@@ -2,8 +2,7 @@ import { ArrowRight, BarChart3, BookOpen, CheckSquare, Wrench } from "@lucide/so
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
-
-type ToolResult = Record<string, unknown>;
+import { isRecord } from "@/lib/format";
 
 export function ChatToolCards(props: { calls: Schemas["ToolCallRecord"][] }) {
   const navigate = useNavigate();
@@ -13,9 +12,9 @@ export function ChatToolCards(props: { calls: Schemas["ToolCallRecord"][] }) {
       <div class="mt-2.5 space-y-2 border-t border-edge pt-2">
         <For each={props.calls}>
           {(call) => {
-            const res = (call.result ?? {}) as ToolResult;
+            const res = isRecord(call.result) ? call.result : {};
             const quizId = Number(res.quiz_id ?? 0);
-            const hits = Array.isArray(res.results) ? (res.results as ToolResult[]) : [];
+            const hits = Array.isArray(res.results) ? res.results.filter(isRecord) : [];
             return (
               <div class="rounded-xl border border-edge bg-canvas p-2.5 text-xs">
                 <Show when={call.tool === "generate_practice_quiz" && quizId > 0}>

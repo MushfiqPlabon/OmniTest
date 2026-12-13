@@ -8,15 +8,17 @@ Security properties:
 """
 
 import asyncio
+from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
-from typing import Any
 
 import jwt
 from pwdlib import PasswordHash
+from pydantic import JsonValue
 
 from app.core.config import settings
 from app.core.exceptions import UnauthorizedError
+from app.core.schemas import JsonDict
 
 _password_hash = PasswordHash.recommended()
 
@@ -66,7 +68,7 @@ async def verify_password_async(plain_password: str, hashed_password: str | None
 
 def create_access_token(
     subject: str | int,
-    extra_claims: dict[str, Any] | None = None,
+    extra_claims: Mapping[str, JsonValue] | None = None,
     expires_delta: timedelta | None = None,
 ) -> str:
     """Create a signed JWT access token with an expiration timestamp."""
@@ -74,7 +76,7 @@ def create_access_token(
     delta = expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     expire = now + delta
 
-    to_encode: dict[str, Any] = {
+    to_encode: JsonDict = {
         **(extra_claims or {}),
         "sub": str(subject),
         "iat": int(now.timestamp()),
@@ -84,7 +86,7 @@ def create_access_token(
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def decode_access_token(token: str) -> dict[str, Any]:
+def decode_access_token(token: str) -> JsonDict:
     """Decode and validate a JWT access token, raising UnauthorizedError on failure."""
     try:
         return jwt.decode(
@@ -102,10 +104,10 @@ def decode_access_token(token: str) -> dict[str, Any]:
 def extract_user_id_from_token(token: str) -> int:
     """Decode a JWT and parse its numeric `sub` user ID, raising `UnauthorizedError` if invalid."""
     payload = decode_access_token(token)
-    user_id_str = payload.get("sub")
-    if not user_id_str:
+    user_id_raw = payload.get("sub")
+    if not isinstance(user_id_raw, str) or not user_id_raw:
         raise UnauthorizedError("Invalid token payload")
     try:
-        return int(user_id_str)
-    except (TypeError, ValueError):
+        return int(user_id_raw)
+    except ValueError:
         raise UnauthorizedError("Invalid token subject") from None

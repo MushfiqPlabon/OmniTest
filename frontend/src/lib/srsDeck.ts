@@ -38,8 +38,8 @@ const normalizeCard = (c: Card): Card => ({
 
 function countDue(map: DeckMap, nowMs = Date.now()): number {
   let count = 0;
-  for (const id in map) {
-    if (map[id].card.due.getTime() <= nowMs) count += 1;
+  for (const entry of Object.values(map)) {
+    if (entry.card.due.getTime() <= nowMs) count += 1;
   }
   return count;
 }

@@ -1,8 +1,9 @@
 import createClient from "openapi-fetch";
+import { isRecord } from "@/lib/format";
 import { trackFlightStart } from "@/state/network";
 import type { components, paths } from "./schema";
 
-const rawEnvUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? "";
+const rawEnvUrl = typeof import.meta.env.VITE_API_BASE_URL === "string" ? import.meta.env.VITE_API_BASE_URL.trim() : "";
 const API_ORIGIN = rawEnvUrl.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
 const RETRY_STATUSES = new Set([502, 503, 504]);
 
@@ -76,13 +77,14 @@ api.use({
 });
 
 function formatApiFailure(status: number, rawError: unknown, fallbackPrefix: string): ApiError {
-  const errObj = rawError as { message?: string; detail?: string; details?: Record<string, unknown> } | undefined;
-  let message = errObj?.message || errObj?.detail || `${fallbackPrefix} (${status})`;
-  const fieldErrors = Array.isArray(errObj?.details?.errors) ? errObj.details.errors : [];
-  if (status === 422 && fieldErrors.length > 0) {
-    const first = fieldErrors[0] as { loc?: unknown[]; msg?: string };
-    const field = Array.isArray(first?.loc) ? first.loc.filter((s) => s !== "body").join(".") : "";
-    if (first?.msg) message = field ? `${field}: ${first.msg}` : first.msg;
+  const errObj = isRecord(rawError) ? rawError : null;
+  const rawMsg = typeof errObj?.message === "string" ? errObj.message : typeof errObj?.detail === "string" ? errObj.detail : "";
+  let message = rawMsg || `${fallbackPrefix} (${status})`;
+  const fieldErrors = isRecord(errObj?.details) && Array.isArray(errObj.details.errors) ? errObj.details.errors : [];
+  if (status === 422 && fieldErrors.length > 0 && isRecord(fieldErrors[0])) {
+    const first = fieldErrors[0];
+    const field = Array.isArray(first.loc) ? first.loc.filter((s) => s !== "body").join(".") : "";
+    if (typeof first.msg === "string" && first.msg) message = field ? `${field}: ${first.msg}` : first.msg;
   }
   return new ApiError(status, message);
 }

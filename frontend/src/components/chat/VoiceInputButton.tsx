@@ -1,21 +1,10 @@
 import { Mic, MicOff } from "@lucide/solid";
 import { createSignal, onCleanup, Show } from "solid-js";
-
-interface SpeechRecLike {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((ev: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
+import type { SpeechRecLike } from "@/types/dom";
 
 function getSpeechCtor(): (new () => SpeechRecLike) | null {
   if (typeof window === "undefined") return null;
-  const w = window as unknown as Record<string, unknown>;
-  return ((w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => SpeechRecLike) | undefined) ?? null;
+  return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
 }
 
 export function VoiceInputButton(props: { disabled: boolean; onTranscript: (text: string) => void }) {

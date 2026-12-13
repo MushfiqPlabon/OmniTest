@@ -6,11 +6,11 @@ from pgvector.sqlalchemy import Vector
 from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.base import Base, CurriculumMixin, TimestampMixin, utc_now
+from app.core.base import CurriculumMixin, IdBase, TimestampMixin, utc_now
 from app.core.constants import EMBEDDING_DIM
 
 
-class StudyMaterial(Base, CurriculumMixin, TimestampMixin):
+class StudyMaterial(IdBase, CurriculumMixin, TimestampMixin):
     """Top-level study guide document created or uploaded by an admin."""
 
     __tablename__ = "study_materials"
@@ -26,13 +26,12 @@ class StudyMaterial(Base, CurriculumMixin, TimestampMixin):
         ),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
-class KnowledgeChunk(Base):
+class KnowledgeChunk(IdBase):
     """Text segment (~500 chars) + 384-d Gemini embedding vector used for pgvector RAG."""
 
     __tablename__ = "knowledge_chunks"
@@ -45,7 +44,6 @@ class KnowledgeChunk(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     material_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("study_materials.id", ondelete="CASCADE"), nullable=False, index=True
     )

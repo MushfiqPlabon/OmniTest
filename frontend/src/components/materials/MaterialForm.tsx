@@ -23,9 +23,7 @@ export function MaterialForm(props: {
   const [title, setTitle] = createSignal(() => props.editing?.title ?? "");
   const [subject, setSubject] = createSignal(() => props.editing?.subject ?? "");
   const [topic, setTopic] = createSignal(() => props.editing?.topic ?? "");
-  const [difficulty, setDifficulty] = createSignal<Difficulty>(
-    () => (props.editing?.difficulty as Difficulty) ?? "medium",
-  );
+  const [difficulty, setDifficulty] = createSignal<Difficulty>(() => props.editing?.difficulty ?? "medium");
   const [source, setSource] = createSignal(() => props.editing?.source ?? "");
   const [content, setContent] = createSignal(() => props.editing?.content ?? "");
   const [file, setFile] = createSignal<File | null>(null);

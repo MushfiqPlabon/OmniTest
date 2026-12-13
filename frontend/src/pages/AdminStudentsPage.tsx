@@ -46,7 +46,10 @@ export function AdminStudentsPage() {
 
   const effectiveRoster = createMemo<Schemas["StudentRosterItem"][]>(() => {
     const opt = optimisticActive();
-    return roster().map((s) => (s.id in opt ? { ...s, is_active: opt[s.id] } : s));
+    return roster().map((s) => {
+      const next = opt[s.id];
+      return next !== undefined ? { ...s, is_active: next } : s;
+    });
   });
   const searched = useFuzzyFilter(effectiveRoster, ["full_name", "email"], query);
   const visibleRows = createMemo(() => sortStudents(searched(), mode(), sortKey(), sortDir()));
