@@ -25,7 +25,7 @@ const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
 export function computeScoreStats(scores: number[]): ScoreStats {
   if (scores.length === 0) return { count: 0, mean: null, median: null, q1: null, q3: null, iqr: null, stdDev: null };
-  const sorted = [...scores].sort((a, b) => a - b);
+  const sorted = scores.toSorted((a, b) => a - b);
   const q1 = Math.round(quantile(sorted, 0.25));
   const q3 = Math.round(quantile(sorted, 0.75));
   return {
@@ -95,7 +95,7 @@ export function estimateExamBands(avgPct: number | null) {
 
 export function computeStudyStreak(isoDates: string[]) {
   if (isoDates.length === 0) return { currentStreak: 0, activeDays: 0 };
-  const days = [...new Set(isoDates.map((d) => new Date(d).toISOString().slice(0, 10)))].sort().reverse();
+  const days = [...new Set(isoDates.map((d) => new Date(d).toISOString().slice(0, 10)))].toSorted().toReversed();
   const todayDay = new Date().toISOString().slice(0, 10);
   const daysSinceLast = Math.round(
     (Date.parse(`${todayDay}T00:00:00Z`) - Date.parse(`${days[0]}T00:00:00Z`)) / 86400000,

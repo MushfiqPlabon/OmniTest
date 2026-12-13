@@ -1,4 +1,4 @@
-import { groupBy, meanOrNull } from "@/lib/format";
+import { meanOrNull } from "@/lib/format";
 import { classifyReadinessTier, computeQuizEssayCorrelation, computeScoreStats, computeZScores } from "@/lib/stats";
 import {
   type ActivityItem,
@@ -16,8 +16,8 @@ export function buildAdminAnalytics(users: UserRow[], rawAttempts: AttemptRow[],
   const userMap = new Map<number, UserRow>(users.map((u) => [u.id, u]));
   const studentAttempts = rawAttempts.filter((a) => userMap.has(a.user_id));
   const studentEssays = rawEssays.filter((e) => userMap.has(e.user_id));
-  const attemptsByUser = groupBy(studentAttempts, (a) => a.user_id);
-  const essaysByUser = groupBy(studentEssays, (e) => e.user_id);
+  const attemptsByUser = Map.groupBy(studentAttempts, (a) => a.user_id);
+  const essaysByUser = Map.groupBy(studentEssays, (e) => e.user_id);
 
   const rawRows = users.map((user) => {
     const uAttempts = attemptsByUser.get(user.id) ?? [];
@@ -32,7 +32,7 @@ export function buildAdminAnalytics(users: UserRow[], rawAttempts: AttemptRow[],
       quizAvg: meanOrNull(qScores),
       essayAvg: meanOrNull(eScores),
       overallAvg: meanOrNull([...qScores, ...eScores]),
-      lastActivity: dates.length ? dates[dates.length - 1] : null,
+      lastActivity: dates.at(-1) ?? null,
     };
   });
 

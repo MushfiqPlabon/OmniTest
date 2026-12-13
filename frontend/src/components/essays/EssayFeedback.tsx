@@ -29,7 +29,7 @@ export function EssayFeedback(props: EssayFeedbackProps) {
   const weakest = createMemo(() => {
     const rows = criterionRows();
     if (rows.length === 0) return null;
-    return [...rows].sort((a, b) => a.ratio - b.ratio)[0];
+    return rows.toSorted((a, b) => a.ratio - b.ratio)[0];
   });
 
   return (

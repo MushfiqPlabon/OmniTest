@@ -1,7 +1,7 @@
 """Shared async CRUD base repository for SQLAlchemy ORM models."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, Protocol
 
 from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
@@ -9,6 +9,7 @@ from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
 from sqlalchemy import Float, case, cast, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import Mapped
 
 from app.core.exceptions import NotFoundError
 from app.core.schemas import normalize_optional_slug
@@ -33,7 +34,13 @@ async def compute_score_stats(
     return int(count or 0), round(float(avg_pct or 0.0), 1)
 
 
-class BaseRepository[ModelT]:
+class HasId(Protocol):
+    """Minimal structural protocol for ORM models with an integer primary key."""
+
+    id: Mapped[int]
+
+
+class BaseRepository[ModelT: HasId]:
     """Shared async persistence, filtering, pagination, and existence checks."""
 
     model: type[ModelT]
@@ -51,13 +58,13 @@ class BaseRepository[ModelT]:
 
     async def ensure_exists(self, entity_id: int, label: str = "Resource") -> None:
         """Raise `NotFoundError` (HTTP 404) if no row matches `entity_id`."""
-        exists = (await self.session.execute(select(self.model.id).where(self.model.id == entity_id))).scalar_one_or_none()  # type: ignore[attr-defined]
+        exists = (await self.session.execute(select(self.model.id).where(self.model.id == entity_id))).scalar_one_or_none()
         if exists is None:
             raise NotFoundError(f"{label} with id {entity_id} not found")
 
     async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> ModelT | None:
         """Return one row by primary key ID, or `None` if absent."""
-        stmt = select(self.model).where(self.model.id == entity_id)  # type: ignore[attr-defined]
+        stmt = select(self.model).where(self.model.id == entity_id)
         if options:
             stmt = stmt.options(*options)
         result = await self.session.execute(stmt)
@@ -78,7 +85,7 @@ class BaseRepository[ModelT]:
         schema: type[BaseModel] | None = None,
     ) -> Page[Any]:
         """Return a deterministically ordered page of rows matching optional filters."""
-        stmt = select(self.model).order_by(self.model.id.desc())  # type: ignore[attr-defined]
+        stmt = select(self.model).order_by(self.model.id.desc())
         if filters is not None:
             stmt = filters.filter(stmt)
 
@@ -95,7 +102,7 @@ class BaseRepository[ModelT]:
 
     async def delete_by_id(self, entity_id: int, label: str = "Resource") -> None:
         """Delete one row by ID in a single SQL query or raise `NotFoundError`."""
-        stmt = delete(self.model).where(self.model.id == entity_id).returning(self.model.id)  # type: ignore[attr-defined]
+        stmt = delete(self.model).where(self.model.id == entity_id).returning(self.model.id)
         deleted_id = (await self.session.execute(stmt)).scalar_one_or_none()
         await self.session.commit()
         if deleted_id is None:

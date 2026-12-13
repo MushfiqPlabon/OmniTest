@@ -43,8 +43,8 @@ function subjectBuckets(attempts: Attempt[], essays: Essay[]) {
 
 export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
-  const qSorted = [...attempts].sort((a, b) => a.completed_at.localeCompare(b.completed_at)).slice(-12);
-  const eSorted = [...essays].sort((a, b) => a.created_at.localeCompare(b.created_at)).slice(-12);
+  const qSorted = attempts.toSorted((a, b) => a.completed_at.localeCompare(b.completed_at)).slice(-12);
+  const eSorted = essays.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).slice(-12);
   const qScores = qSorted.map((a) => Math.round(a.percentage));
   const reg = computeRegressionForecast(qScores, 2);
   const forecastHorizon = reg ? qScores.length + 2 : 0;

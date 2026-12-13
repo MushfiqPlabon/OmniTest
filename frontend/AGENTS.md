@@ -8,8 +8,8 @@
 
 ## 2. Tech Stack, Commands & Environment
 
-- **Runtime & Build:** Bun (`^1.4`), Vite (`^8.3.8`), TypeScript (`^5.9.0`, strict mode), Tailwind CSS v4 (`@tailwindcss/vite`).
-- **UI & Libraries:** `solid-js@^2.0.3`, `@solidjs/web@^2.0.3`, `@solidjs/router@^2.0.1`, `@lucide/solid`, `openapi-fetch`, `openapi-typescript`, `chart.js`, `simple-statistics`, `fuse.js`, `papaparse`, `ts-fsrs`, `idb-keyval`, `diff`, `expr-eval`, `marked`, `marked-katex-extension`, `katex`, `dompurify`, `@formkit/auto-animate`, `vite-plugin-pwa`.
+- **Runtime & Build:** Bun (`^1.4`), Vite (`^8.4`), TypeScript (`^7.0`, strict mode), Tailwind CSS v4 (`@tailwindcss/vite`).
+- **UI & Libraries:** `solid-js@^2.0.5`, `@solidjs/web@^2.0.5`, `@solidjs/router@^2.0.1`, `@lucide/solid`, `openapi-fetch`, `openapi-typescript`, `chart.js`, `simple-statistics`, `fuse.js`, `papaparse`, `ts-fsrs`, `idb-keyval`, `diff`, `expr-eval`, `marked`, `marked-katex-extension`, `katex`, `dompurify`, `@formkit/auto-animate`, `vite-plugin-pwa` (native `@solidjs/compiler`, zero Babel deps).
 - **Scripts (`package.json`):**
   - `bun install` — install dependencies
   - `bun run dev` — start Vite dev server on `http://localhost:5173` (proxies `/api/*`)
@@ -35,7 +35,7 @@
   - Feature subfolders: `admin/{adminTypes.ts,adminCohort.ts,adminStats.ts,adminCharts.ts,studentRoster.ts,AdminBanner,AdminGuard,AdminMaterialsTable,AdminPromptsTable,AdminQuizzesPanel,AdminRecentActivity,AdminStudentsHeader,AdminStudentsTable,AdminTabs,CohortKpiStrip,CurriculumCoverageCard,DifficultyMatrixCard,QuizAttemptsDialog,QuizEditDialog,StudentDetailDialog}.tsx`, `analytics/{ActivityHeatmap,chartConfigs.ts,ReadinessInsights,RecentActivity,WhatIfSimulator}.tsx`, `auth/AuthHero.tsx`, `chat/{ChatComposer,ChatMessageList,ChatSessionSidebar,ChatToolCards,VoiceInputButton}.tsx`, `quizzes/{CalculatorPad,ExamToolsDrawer,QuizListPanel,QuizNavigator,QuizQuestionCard,QuizRunner,QuizRunnerHeader,QuizResults,QuizAdminDialog}.tsx`, `review/FlashcardDeck.tsx`, `essays/{EssayPromptCard,EssayWorkspace,EssayRubricChecklist,EssayDiffDialog,EssayFeedback,EssayHistoryList,EssayRubricFields,EssayAdminDialog}.tsx`, `materials/{MaterialReader,MaterialToc,MaterialCard,MaterialContentFields,MaterialForm,MaterialListGrid,MaterialAdminActions,MaterialAdminDialog,SelectionAskPopover,materialSave.ts}`.
 - `src/pages/` — `AuthPage.tsx`, `AdminPage.tsx`, `AdminStudentsPage.tsx`, `AdminCurriculumPage.tsx`, `ChatPage.tsx`, `QuizzesPage.tsx`, `ReviewPage.tsx`, `EssaysPage.tsx`, `MaterialsPage.tsx`, `AnalyticsPage.tsx`.
 
-## 4. SolidJS 2.0.3 Patterns & Dev-Mode Invariants
+## 4. SolidJS 2.0.5 Patterns & Dev-Mode Invariants
 
 Solid 2.0's dev runtime strictly enforces reactive invariants (reference `node_modules/solid-js/skills/reactivity-diagnostics/SKILL.md` for `[CODE]` troubleshooting):
 

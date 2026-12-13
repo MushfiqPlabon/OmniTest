@@ -55,8 +55,8 @@ async def upload_material_file(
     topic: Annotated[str, Form()],
     current_user: AdminUser,
     service: MaterialServiceDep,
+    file: Annotated[UploadFile, File()],
     difficulty: Annotated[DifficultyLevel, Form()] = "medium",
-    file: UploadFile = File(...),
 ) -> MaterialResponse:
     """Upload a `.md` or `.txt` study file (max 2 MB) as a new study material (admin only)."""
     return await service.upload_material(

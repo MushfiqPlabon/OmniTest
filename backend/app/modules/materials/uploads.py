@@ -7,6 +7,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from app.core.constants import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES
 from app.core.exceptions import ValidationError
+from app.core.schemas import DifficultyLevel
 from app.modules.materials.schemas import MaterialCreate
 
 
@@ -15,7 +16,7 @@ async def parse_uploaded_material(
     title: str,
     subject: str,
     topic: str,
-    difficulty: str,
+    difficulty: DifficultyLevel,
 ) -> MaterialCreate:
     """Validate uploaded extension, 2 MB size cap, UTF-8 text, and DTO fields."""
     raw_name = Path(file.filename or "upload.txt").name
@@ -35,7 +36,7 @@ async def parse_uploaded_material(
             title=title,
             subject=subject,
             topic=topic,
-            difficulty=difficulty,  # type: ignore[arg-type]
+            difficulty=difficulty,
             content=content_text,
             source=raw_name[:255],
         )

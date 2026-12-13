@@ -27,7 +27,7 @@ export function filterAndSortStudents(
     return true;
   });
   const factor = sortDir === "ascending" ? 1 : -1;
-  return [...filtered].sort((a, b) => {
+  return filtered.toSorted((a, b) => {
     if (sortKey === "name") return factor * collator.compare(a.user.full_name, b.user.full_name);
     if (sortKey === "quizzes") return factor * (a.attempts.length - b.attempts.length);
     if (sortKey === "essays") return factor * (a.essays.length - b.essays.length);

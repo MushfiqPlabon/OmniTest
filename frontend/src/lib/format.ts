@@ -35,20 +35,6 @@ export function meanOrNull(values: number[]): number | null {
   return Math.round(values.reduce((sum, n) => sum + n, 0) / values.length);
 }
 
-export function groupBy<T, K>(items: T[], keyOf: (item: T) => K): Map<K, T[]> {
-  const map = new Map<K, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    let bucket = map.get(key);
-    if (!bucket) {
-      bucket = [];
-      map.set(key, bucket);
-    }
-    bucket.push(item);
-  }
-  return map;
-}
-
 export function errorMessage(err: unknown, fallback = "Request failed"): string {
   return err instanceof Error ? err.message : fallback;
 }

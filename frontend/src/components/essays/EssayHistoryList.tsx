@@ -4,7 +4,6 @@ import type { Schemas } from "@/api/client";
 import { EssayDiffDialog } from "@/components/essays/EssayDiffDialog";
 import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-import { groupBy } from "@/lib/format";
 
 export function EssayHistoryList(props: {
   items: () => Schemas["EssayResponse"][];
@@ -18,12 +17,14 @@ export function EssayHistoryList(props: {
   } | null>(null);
 
   const revisionPairs = createMemo(() => {
-    const byPrompt = groupBy(props.items(), (item) => item.prompt_id);
+    const byPrompt = Map.groupBy(props.items(), (item) => item.prompt_id);
     const pairs: { promptId: number; prev: Schemas["EssayResponse"]; curr: Schemas["EssayResponse"] }[] = [];
     for (const [promptId, list] of byPrompt) {
       if (list.length < 2) continue;
-      const sorted = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at));
-      pairs.push({ promptId, prev: sorted[sorted.length - 2], curr: sorted[sorted.length - 1] });
+      const sorted = list.toSorted((a, b) => a.created_at.localeCompare(b.created_at));
+      const prev = sorted.at(-2);
+      const curr = sorted.at(-1);
+      if (prev && curr) pairs.push({ promptId, prev, curr });
     }
     return pairs;
   });

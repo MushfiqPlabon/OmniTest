@@ -124,8 +124,8 @@ All `56` non-`__init__.py` source files across `app/` and `scripts/` are kept co
 ## Quickstart
 
 ### Prerequisites
-- [uv package manager](https://docs.astral.sh/uv/) (Python 3.12+) or Docker & Docker Compose
-- PostgreSQL 16 with `pgvector` (included automatically in Docker Compose)
+- [uv package manager](https://docs.astral.sh/uv/) (Python 3.15+) or Docker & Docker Compose
+- PostgreSQL 19 with `pgvector` (included automatically in Docker Compose)
 - Google Gemini API Key ([Google AI Studio](https://aistudio.google.com/))
 
 ### 1. Environment Setup
@@ -146,7 +146,7 @@ DATABASE_URL=postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest
 ```
 
 ### 2. Run Full Stack with Docker Compose
-Starts **PostgreSQL (`pgvector/pgvector:pg16`)** and **FastAPI Backend (`:8000`)**:
+Starts **PostgreSQL (`pgvector/pgvector:pg19`)** and **FastAPI Backend (`:8000`)**:
 ```bash
 docker compose up --build
 ```

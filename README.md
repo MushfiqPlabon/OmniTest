@@ -32,4 +32,4 @@ VITE_DEV_PROXY_TARGET=http://localhost:8000 bun run dev
 
 - `backend/` — FastAPI application, Alembic migrations, `scripts/seed.py`, `scripts/ingest.py`, unit & integration tests
 - `frontend/` — SolidJS 2.0 SPA, Nginx config (`nginx.conf`), production `Dockerfile`
-- `docker-compose.yml` — Orchestrates `pgvector/pgvector:pg16`, `backend`, and `frontend`
+- `docker-compose.yml` — Orchestrates `pgvector/pgvector:pg19`, `backend`, and `frontend`

@@ -37,7 +37,7 @@ export function QuizRunner(props: { quiz: Schemas["QuizWithQuestionsResponse"] }
   );
   onCleanup(() => !result() && persist(draft()));
 
-  const questions = createMemo(() => [...(props.quiz.questions ?? [])].sort((a, b) => a.order_num - b.order_num));
+  const questions = createMemo(() => (props.quiz.questions ?? []).toSorted((a, b) => a.order_num - b.order_num));
   const indexById = createMemo(() => new Map(questions().map((q, i) => [q.id, i])));
   const flaggedCount = createMemo(() => Object.values(draft().flagged).filter(Boolean).length);
   const visibleQuestions = createMemo(() => {

@@ -1,8 +1,9 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg19
     container_name: omnitest_postgres
     restart: unless-stopped
+    shm_size: 256m
     environment:
       POSTGRES_DB: omnitest
       POSTGRES_USER: omnitest
@@ -10,7 +11,7 @@ services:
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U omnitest -d omnitest"]
       interval: 5s

@@ -8,7 +8,6 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from google.genai.errors import APIError as GeminiAPIError
@@ -85,7 +84,7 @@ def _error_response(
     headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     """Build a uniform JSON-safe `ErrorResponse` HTTP payload."""
-    body = ErrorResponse(error=error, message=message, details=jsonable_encoder(details or {})).model_dump()
+    body = ErrorResponse(error=error, message=message, details=details or {}).model_dump(mode="json", fallback=str)
     return JSONResponse(status_code=status_code, content=body, headers=headers)
 
 

@@ -12,6 +12,7 @@ from fastapi_pagination import Page, Params
 
 from app.core.constants import CHUNK_OVERLAP, CHUNK_SIZE
 from app.core.database import release_transaction
+from app.core.schemas import DifficultyLevel
 from app.core.utils import chunk_text
 from app.filters import StudyMaterialFilter
 from app.integrations import embedding
@@ -50,7 +51,7 @@ class MaterialService:
         title: str,
         subject: str,
         topic: str,
-        difficulty: str,
+        difficulty: DifficultyLevel,
         user_id: int | None = None,
     ) -> MaterialResponse:
         """Parse an uploaded `.md`/`.txt` file and store it as a study material."""
