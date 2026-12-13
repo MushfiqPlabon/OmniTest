@@ -18,7 +18,7 @@ services:
       retries: 5
 
   backend:
-    build: .
+    build: ./backend
     container_name: omnitest_backend
     restart: unless-stopped
     env_file:
@@ -31,7 +31,7 @@ services:
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_API_VERSION: ${GEMINI_API_VERSION:-v1}
       GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-2}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
       ENABLE_DEMO_ACCOUNTS: ${ENABLE_DEMO_ACCOUNTS:-true}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
@@ -47,6 +47,16 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
+
+  frontend:
+    build: ./frontend
+    container_name: omnitest_frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   pgdata:

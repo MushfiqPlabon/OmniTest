@@ -1,0 +1,33 @@
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: #ffffff;
+    background-image: none;
+    color: #0f172a;
+  }
+  header,
+  nav,
+  dialog::backdrop,
+  .no-print {
+    display: none;
+  }
+  .glass-surface,
+  .reading-surface {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    break-inside: avoid;
+  }
+  dialog.glass-dialog[open] {
+    position: static;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    box-shadow: none;
+  }
+}

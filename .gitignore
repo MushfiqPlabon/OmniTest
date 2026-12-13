@@ -45,3 +45,21 @@ env/
 .ruff_cache/
 .coverage
 htmlcov/
+coverage/
+
+# Node / Bun / OS
+node_modules/
+*.local
+.DS_Store
+
+# Local AI agent tooling directories (keep AGENTS.md and skills-lock.json tracked)
+.agents/
+.claude/
+.kiro/
+.cursor/
+.codex/
+.gemini/
+.windsurf/
+.opencode/
+.roo/
+.aider*

@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 
 # Pin uv CLI image for reproducible dependency installation
-COPY --from=ghcr.io/astral-sh/uv:0.6 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /bin/
 
 WORKDIR /app
 
