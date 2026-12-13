@@ -1,10 +1,7 @@
-"""Gemini text embedding helpers for RAG chunk indexing and semantic search.
-
-Wraps each chunk in its own `types.Content` so batch calls on `gemini-embedding-2`
-return one vector per chunk, then L2-normalizes each vector to `EMBEDDING_DIM`.
-"""
+"""Gemini text embedding helpers for RAG chunk indexing and semantic search."""
 
 from collections.abc import Sequence
+from itertools import batched
 from typing import cast
 
 from google.genai import types
@@ -16,7 +13,7 @@ from app.integrations.llm.client import get_gemini_client
 
 
 async def embed_texts(texts: Sequence[str], *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
-    """Embed text chunks in batches using each item's own `Content` wrapper."""
+    """Embed text chunks in stdlib `batched()` slices using per-chunk `Content` wrappers."""
     if not texts:
         return []
 
@@ -24,8 +21,7 @@ async def embed_texts(texts: Sequence[str], *, task_type: str = "RETRIEVAL_DOCUM
     config = types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIM, task_type=task_type)
     results: list[list[float]] = []
 
-    for idx in range(0, len(texts), GEMINI_BATCH_SIZE):
-        chunk_slice = texts[idx : idx + GEMINI_BATCH_SIZE]
+    for chunk_slice in batched(texts, GEMINI_BATCH_SIZE):
         batch = [types.Content(parts=[types.Part.from_text(text=item)]) for item in chunk_slice]
         resp = await client.aio.models.embed_content(
             model=settings.GEMINI_EMBEDDING_MODEL,

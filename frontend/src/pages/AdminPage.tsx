@@ -9,8 +9,6 @@ import {
   buildScoreHistogramConfig,
   buildTierDoughnutConfig,
 } from "@/components/admin/adminCharts";
-import { fetchAdminCohort } from "@/components/admin/adminCohort";
-import { updateStudentStatus } from "@/components/admin/adminStats";
 import { CohortKpiStrip } from "@/components/admin/CohortKpiStrip";
 import { DifficultyMatrixCard } from "@/components/admin/DifficultyMatrixCard";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
@@ -27,30 +25,22 @@ export function AdminPage() {
   const [toggling, setToggling] = createSignal(false);
 
   const overview = createMemo(async () => {
-    const [health, cohort, materials, quizzes, prompts] = await Promise.all([
+    const [health, analytics] = await Promise.all([
       unwrap(api.GET("/api/v1/health")),
-      fetchAdminCohort(),
-      unwrap(api.GET("/api/v1/materials", { params: { query: { page: 1, size: 1 } } })),
-      unwrap(api.GET("/api/v1/quizzes", { params: { query: { page: 1, size: 100 } } })),
-      unwrap(api.GET("/api/v1/essays/prompts", { params: { query: { page: 1, size: 1 } } })),
+      unwrap(api.GET("/api/v1/analytics/admin")),
     ]);
-    return {
-      health,
-      quizList: quizzes.items,
-      catalog: { m: materials.total, q: quizzes.total, p: prompts.total },
-      ...cohort,
-    };
-  });
-
-  const selectedStudent = createMemo(() => {
-    const id = selectedId();
-    return id === null ? null : (overview().studentRows.find((s) => s.user.id === id) ?? null);
+    return { health, analytics };
   });
 
   const toggleStatus = async (userId: number, nextActive: boolean) => {
     setToggling(true);
     try {
-      await updateStudentStatus(userId, nextActive);
+      await unwrap(
+        api.PATCH("/api/v1/auth/users/{user_id}", {
+          params: { path: { user_id: userId } },
+          body: { is_active: nextActive },
+        }),
+      );
       toast.push(nextActive ? "Student account enabled" : "Student account disabled", "info");
       void refresh(overview);
     } catch (err) {
@@ -66,51 +56,51 @@ export function AdminPage() {
         <AdminOverviewBanner />
         <AsyncBoundary label="Loading institutional cohort data…" rows={4} onRetry={() => void refresh(overview)}>
           <div class={["space-y-6", isPending(() => overview()) ? "opacity-70 transition-opacity" : ""]}>
-            <CohortKpiStrip kpis={overview().cohortKpis} catalog={overview().catalog} />
+            <CohortKpiStrip kpis={overview().analytics.kpis} catalog={overview().analytics.catalog} />
             <div class="grid gap-5 lg:grid-cols-2">
               <ScoreChart
                 title="Cohort Score Trend & Forecast (%)"
-                buildConfig={(isDark) => buildTrendConfig(overview().attempts, overview().essays, isDark)}
+                buildConfig={(isDark) =>
+                  buildTrendConfig(
+                    overview().analytics.trend_quiz_scores,
+                    overview().analytics.trend_essay_scores,
+                    overview().analytics.forecast,
+                    isDark,
+                  )
+                }
               />
               <ScoreChart
                 title="Cohort Average by Subject (%)"
-                buildConfig={(isDark) => buildSubjectConfig(overview().attempts, overview().essays, isDark)}
+                buildConfig={(isDark) => buildSubjectConfig(overview().analytics.subjects, isDark)}
               />
               <ScoreChart
                 title="Readiness Tier Distribution"
-                buildConfig={(isDark) => buildTierDoughnutConfig(overview().cohortKpis.tierCounts, isDark)}
+                buildConfig={(isDark) => buildTierDoughnutConfig(overview().analytics.kpis.tier_counts, isDark)}
               />
               <ScoreChart
-                title={`Quiz vs. Essay Correlation (${overview().cohortKpis.quizEssayCorrelation !== null ? `r = ${overview().cohortKpis.quizEssayCorrelation}` : "n/a"})`}
-                buildConfig={(isDark) => buildQuizEssayScatterConfig(overview().studentRows, isDark)}
+                title={`Quiz vs. Essay Correlation (${overview().analytics.kpis.quiz_essay_correlation !== null ? `r = ${overview().analytics.kpis.quiz_essay_correlation}` : "n/a"})`}
+                buildConfig={(isDark) => buildQuizEssayScatterConfig(overview().analytics.scatter, isDark)}
               />
               <ScoreChart
                 title="Score Distribution Histogram"
-                buildConfig={(isDark) => buildScoreHistogramConfig(overview().attempts, overview().essays, isDark)}
+                buildConfig={(isDark) => buildScoreHistogramConfig(overview().analytics.histogram, isDark)}
               />
-              <ActivityHeatmap
-                title="Cohort 12-Week Activity"
-                dates={[
-                  ...overview().attempts.map((a) => a.completed_at),
-                  ...overview().essays.map((e) => e.created_at),
-                ]}
-              />
+              <ActivityHeatmap title="Cohort 12-Week Activity" days={overview().analytics.heatmap} />
             </div>
-            <DifficultyMatrixCard quizzes={overview().quizList} attempts={overview().attempts} />
+            <DifficultyMatrixCard rows={overview().analytics.difficulty_matrix} />
             <div class="reading-surface flex items-center justify-between rounded-2xl px-4 py-3 text-xs">
               <span class="inline-flex items-center gap-1.5 font-medium text-ink">
                 <Activity class="h-4 w-4 text-ok" /> API Status:{" "}
                 <strong class="text-ok">{overview().health.status}</strong> (v{overview().health.version})
               </span>
-              <span class="text-muted">
-                {overview().truncated
-                  ? "Capped at latest 100 students / 100 attempts / 100 essays"
-                  : "Showing full institutional cohort"}
-              </span>
+              <span class="text-muted">Computed live in PostgreSQL · Full cohort dataset</span>
             </div>
-            <AdminRecentActivity items={overview().recentFeed} onSelectStudent={(uid) => setSelectedId(uid)} />
+            <AdminRecentActivity
+              items={overview().analytics.recent_feed}
+              onSelectStudent={(uid) => setSelectedId(uid)}
+            />
             <StudentDetailDialog
-              student={selectedStudent()}
+              userId={selectedId()}
               toggling={toggling()}
               onClose={() => setSelectedId(null)}
               onToggleActive={(uid, next) => void toggleStatus(uid, next)}

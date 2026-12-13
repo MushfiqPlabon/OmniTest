@@ -1,14 +1,8 @@
 import type { ChartConfiguration } from "chart.js";
-import {
-  type AttemptRow,
-  type CohortKpis,
-  type EssayRow,
-  essayPercent,
-  type StudentSummary,
-} from "@/components/admin/adminStats";
+import type { Schemas } from "@/api/client";
 import { chartPalette } from "@/components/analytics/chartConfigs";
 
-export function buildTierDoughnutConfig(tiers: CohortKpis["tierCounts"], isDark: boolean): ChartConfiguration {
+export function buildTierDoughnutConfig(tiers: Schemas["TierCounts"], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
   return {
     type: "doughnut",
@@ -16,7 +10,7 @@ export function buildTierDoughnutConfig(tiers: CohortKpis["tierCounts"], isDark:
       labels: ["Needs Focus (<60%)", "Developing (60-74%)", "Exam Ready (75-89%)", "Honors (90%+)"],
       datasets: [
         {
-          data: [tiers.needsFocus, tiers.developing, tiers.ready, tiers.honors],
+          data: [tiers.needs_focus, tiers.developing, tiers.ready, tiers.honors],
           backgroundColor: ["#ef4444", c.essay, c.quiz, "#10b981"],
           borderWidth: 0,
         },
@@ -30,11 +24,8 @@ export function buildTierDoughnutConfig(tiers: CohortKpis["tierCounts"], isDark:
   };
 }
 
-export function buildQuizEssayScatterConfig(students: StudentSummary[], isDark: boolean): ChartConfiguration {
+export function buildQuizEssayScatterConfig(pts: Schemas["ScatterPoint"][], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
-  const pts = students
-    .filter((s) => s.quizAvg !== null && s.essayAvg !== null)
-    .map((s) => ({ x: s.quizAvg as number, y: s.essayAvg as number }));
   return {
     type: "scatter",
     data: { datasets: [{ label: "Student (Quiz % vs Essay %)", data: pts, backgroundColor: c.quiz, pointRadius: 6 }] },
@@ -62,21 +53,8 @@ export function buildQuizEssayScatterConfig(students: StudentSummary[], isDark: 
   };
 }
 
-export function buildScoreHistogramConfig(
-  attempts: AttemptRow[],
-  essays: EssayRow[],
-  isDark: boolean,
-): ChartConfiguration {
+export function buildScoreHistogramConfig(bins: number[], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
-  const bins = [0, 0, 0, 0, 0, 0];
-  for (const pct of [...attempts.map((a) => Math.round(a.percentage)), ...essays.map(essayPercent)]) {
-    if (pct < 50) bins[0] += 1;
-    else if (pct < 60) bins[1] += 1;
-    else if (pct < 70) bins[2] += 1;
-    else if (pct < 80) bins[3] += 1;
-    else if (pct < 90) bins[4] += 1;
-    else bins[5] += 1;
-  }
   return {
     type: "bar",
     data: {

@@ -11,30 +11,38 @@ from app.modules.chat.models import ChatMessage, ChatSession
 
 
 class ChatRepository(BaseRepository[ChatSession]):
-    """Handles chat session CRUD and batched message persistence."""
+    """Handles chat session CRUD, single-RTT recent history, and batched persistence."""
 
     model = ChatSession
 
     async def get_owned_session(
         self, session_id: int, user_id: int, *, include_messages: bool = False
     ) -> ChatSession | None:
-        """Load an owned chat session, skipping messages unless `include_messages=True`."""
+        """Load an owned chat session, fetching only `(role, content)` when messages are requested."""
         stmt = select(ChatSession).where(ChatSession.id == session_id, ChatSession.user_id == user_id)
         if include_messages:
-            stmt = stmt.options(selectinload(ChatSession.messages))
-        res = await self.session.execute(stmt)
-        return res.scalars().first()
+            stmt = stmt.options(
+                selectinload(ChatSession.messages).load_only(
+                    ChatMessage.id, ChatMessage.session_id, ChatMessage.role, ChatMessage.content
+                )
+            )
+        return (await self.session.execute(stmt)).scalars().first()
 
-    async def get_recent_messages(self, session_id: int, limit: int = MAX_HISTORY_TURNS) -> list[ChatMessage]:
-        """Fetch only the newest `limit` turns in chronological order for prompt context."""
+    async def get_owned_session_with_recent(
+        self, session_id: int, user_id: int, limit: int = MAX_HISTORY_TURNS
+    ) -> list[dict[str, str]] | None:
+        """Verify ownership and fetch the newest `limit` `(role, content)` turns in 1 SQL round-trip."""
         stmt = (
-            select(ChatMessage)
-            .where(ChatMessage.session_id == session_id)
+            select(ChatSession.id, ChatMessage.role, ChatMessage.content)
+            .outerjoin(ChatMessage, ChatMessage.session_id == ChatSession.id)
+            .where(ChatSession.id == session_id, ChatSession.user_id == user_id)
             .order_by(ChatMessage.id.desc())
             .limit(limit)
         )
-        res = await self.session.execute(stmt)
-        return list(reversed(res.scalars().all()))
+        rows = (await self.session.execute(stmt)).all()
+        if not rows:
+            return None
+        return [{"role": role, "content": content} for _, role, content in reversed(rows) if role is not None]
 
     async def delete_owned_session(self, session_id: int, user_id: int) -> bool:
         """Delete one owned session in SQL (Postgres cascades child messages) and report success."""
@@ -53,16 +61,15 @@ class ChatRepository(BaseRepository[ChatSession]):
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
     ) -> list[ChatSession]:
-        """Return chat sessions belonging to a user, newest first."""
+        """Return chat sessions belonging to a user, newest first via `(user_id, id DESC)` index."""
         stmt = (
             select(ChatSession)
             .where(ChatSession.user_id == user_id)
-            .order_by(ChatSession.created_at.desc())
+            .order_by(ChatSession.id.desc())
             .limit(limit)
             .offset(offset)
         )
-        res = await self.session.execute(stmt)
-        return list(res.scalars().all())
+        return list((await self.session.execute(stmt)).scalars().all())
 
     async def add_messages(
         self,

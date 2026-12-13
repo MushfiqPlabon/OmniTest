@@ -113,7 +113,7 @@ export interface paths {
         };
         /**
          * List Materials
-         * @description List study materials with optional subject, topic, difficulty, keyword search, and paging.
+         * @description List study material metadata with optional filters, search, and paging.
          */
         get: operations["list_materials_api_v1_materials_get"];
         put?: never;
@@ -157,7 +157,7 @@ export interface paths {
         };
         /**
          * Get Material
-         * @description Fetch a single study material by ID (raises HTTP 404 if missing).
+         * @description Fetch a single study material (including full markdown body) by ID.
          */
         get: operations["get_material_api_v1_materials__material_id__get"];
         put?: never;
@@ -171,7 +171,7 @@ export interface paths {
         head?: never;
         /**
          * Update Material
-         * @description Partially update a study material and re-embed chunks if text changed (admin only).
+         * @description Partially update a study material and re-embed chunks only when content changed (admin only).
          */
         patch: operations["update_material_api_v1_materials__material_id__patch"];
         trace?: never;
@@ -229,7 +229,7 @@ export interface paths {
         };
         /**
          * List All Quiz Attempts
-         * @description Return quiz attempts across all students, optionally filtered by user or subject (admin only).
+         * @description Return keyset-paginated quiz attempts across all students (admin only).
          */
         get: operations["list_all_quiz_attempts_api_v1_quizzes_attempts_get"];
         put?: never;
@@ -249,7 +249,7 @@ export interface paths {
         };
         /**
          * List My Quiz Attempts
-         * @description Return past quiz attempts for the currently logged-in student.
+         * @description Return keyset-paginated quiz attempts for the currently logged-in student.
          */
         get: operations["list_my_quiz_attempts_api_v1_quizzes_attempts_my_get"];
         put?: never;
@@ -317,7 +317,7 @@ export interface paths {
         };
         /**
          * Get Quiz Attempts
-         * @description List attempts for one quiz: admins see all students; students see only their own.
+         * @description List keyset-paginated attempts for one quiz: admins see all students; students see theirs.
          */
         get: operations["get_quiz_attempts_api_v1_quizzes__quiz_id__attempts_get"];
         put?: never;
@@ -337,7 +337,7 @@ export interface paths {
         };
         /**
          * List Prompts
-         * @description List available essay prompts with pagination and subject/topic/difficulty/keyword filters.
+         * @description List available essay prompts with pagination and filters.
          */
         get: operations["list_prompts_api_v1_essays_prompts_get"];
         put?: never;
@@ -409,7 +409,7 @@ export interface paths {
         };
         /**
          * List All Essays
-         * @description List all graded essays for institutional oversight (admin only).
+         * @description List keyset-paginated graded essays for institutional oversight (admin only).
          */
         get: operations["list_all_essays_api_v1_essays_get"];
         put?: never;
@@ -429,7 +429,7 @@ export interface paths {
         };
         /**
          * Get My Essays
-         * @description Return graded essay submissions written by the logged-in user.
+         * @description Return keyset-paginated graded essay submissions written by the logged-in user.
          */
         get: operations["get_my_essays_api_v1_essays_my_get"];
         put?: never;
@@ -504,6 +504,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Analytics
+         * @description Return SQL-computed readiness analytics for the logged-in user.
+         */
+        get: operations["get_my_analytics_api_v1_analytics_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Analytics
+         * @description Return uncapped institutional cohort analytics (admin only).
+         */
+        get: operations["get_admin_analytics_api_v1_analytics_admin_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Student Roster
+         * @description Return full student directory with SQL window z-scores (admin only).
+         */
+        get: operations["get_student_roster_api_v1_analytics_students_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -529,8 +589,33 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AdminAnalyticsResponse
+         * @description Full SQL-computed institutional cohort analytics payload.
+         */
+        AdminAnalyticsResponse: {
+            catalog: components["schemas"]["CatalogCounts"];
+            kpis: components["schemas"]["CohortKpis"];
+            forecast: components["schemas"]["PaceForecast"] | null;
+            /** Histogram */
+            histogram: number[];
+            /** Scatter */
+            scatter: components["schemas"]["ScatterPoint"][];
+            /** Subjects */
+            subjects: components["schemas"]["SubjectMasteryRow"][];
+            /** Trend Quiz Scores */
+            trend_quiz_scores: number[];
+            /** Trend Essay Scores */
+            trend_essay_scores: number[];
+            /** Heatmap */
+            heatmap: components["schemas"]["HeatmapDay"][];
+            /** Difficulty Matrix */
+            difficulty_matrix: components["schemas"]["DifficultyMatrixRow"][];
+            /** Recent Feed */
+            recent_feed: components["schemas"]["CohortActivityItem"][];
+        };
+        /**
          * AttemptCreate
-         * @description Student answers keyed by numeric question ID strings.
+         * @description Student answers keyed by canonical numeric question ID strings.
          */
         AttemptCreate: {
             /**
@@ -568,6 +653,10 @@ export interface components {
             id: number;
             /** User Id */
             user_id: number;
+            /** Student Name */
+            student_name?: string | null;
+            /** Student Email */
+            student_email?: string | null;
             /** Score */
             score: number;
             /** Max Score */
@@ -595,6 +684,10 @@ export interface components {
             id: number;
             /** User Id */
             user_id: number;
+            /** Student Name */
+            student_name?: string | null;
+            /** Student Email */
+            student_email?: string | null;
             /** Score */
             score: number;
             /** Max Score */
@@ -614,13 +707,28 @@ export interface components {
             /** Topic */
             topic: string;
             /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
              * Difficulty
              * @default medium
              * @enum {string}
              */
             difficulty: "easy" | "medium" | "hard";
-            /** File */
-            file: string;
+        };
+        /**
+         * CatalogCounts
+         * @description Exact total counts of curriculum items.
+         */
+        CatalogCounts: {
+            /** Materials */
+            materials: number;
+            /** Quizzes */
+            quizzes: number;
+            /** Prompts */
+            prompts: number;
         };
         /**
          * ChatMessageSchema
@@ -669,6 +777,85 @@ export interface components {
             tool_calls?: components["schemas"]["ToolCallRecord"][];
             /** Sources */
             sources?: string[];
+        };
+        /**
+         * CohortActivityItem
+         * @description Unified quiz/essay recent activity entry for admins.
+         */
+        CohortActivityItem: {
+            /** Id */
+            id: string;
+            /** User Id */
+            user_id: number;
+            /** Student Name */
+            student_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "quiz" | "essay";
+            /** Title */
+            title: string;
+            /** Subject */
+            subject: string;
+            /** Pct */
+            pct: number;
+            /**
+             * Date
+             * Format: date-time
+             */
+            date: string;
+        };
+        /**
+         * CohortKpis
+         * @description Institutional cohort headline statistics.
+         */
+        CohortKpis: {
+            /** Total Students */
+            total_students: number;
+            /** Active Students */
+            active_students: number;
+            /** Total Attempts */
+            total_attempts: number;
+            /** Avg Quiz Pct */
+            avg_quiz_pct: number | null;
+            /** Total Essays */
+            total_essays: number;
+            /** Avg Essay Pct */
+            avg_essay_pct: number | null;
+            /** Pass Rate Pct */
+            pass_rate_pct: number | null;
+            /** At Risk Count */
+            at_risk_count: number;
+            /** Median Pct */
+            median_pct: number | null;
+            /** Iqr Pct */
+            iqr_pct: number | null;
+            /** Std Dev Pct */
+            std_dev_pct: number | null;
+            /** Quiz Essay Correlation */
+            quiz_essay_correlation: number | null;
+            tier_counts: components["schemas"]["TierCounts"];
+        };
+        /**
+         * DifficultyMatrixRow
+         * @description Subject x Difficulty cohort calibration row.
+         */
+        DifficultyMatrixRow: {
+            /** Subject */
+            subject: string;
+            /** Easy Avg */
+            easy_avg: number | null;
+            /** Easy Count */
+            easy_count: number;
+            /** Medium Avg */
+            medium_avg: number | null;
+            /** Medium Count */
+            medium_count: number;
+            /** Hard Avg */
+            hard_avg: number | null;
+            /** Hard Count */
+            hard_count: number;
         };
         /**
          * EssayResponse
@@ -749,6 +936,16 @@ export interface components {
             environment: string;
         };
         /**
+         * HeatmapDay
+         * @description Single UTC calendar day submission count inside an 84-day window.
+         */
+        HeatmapDay: {
+            /** Date */
+            date: string;
+            /** Count */
+            count: number;
+        };
+        /**
          * IngestResponse
          * @description Confirmation payload after splitting and embedding a study material into chunks.
          */
@@ -763,6 +960,27 @@ export interface components {
             material_id: number;
             /** Chunks Created */
             chunks_created: number;
+        };
+        /** KeysetPage[AttemptSummaryResponse] */
+        KeysetPage_AttemptSummaryResponse_: {
+            /** Items */
+            items: components["schemas"]["AttemptSummaryResponse"][];
+            /** Next Before Id */
+            next_before_id?: number | null;
+        };
+        /** KeysetPage[EssayResponse] */
+        KeysetPage_EssayResponse_: {
+            /** Items */
+            items: components["schemas"]["EssayResponse"][];
+            /** Next Before Id */
+            next_before_id?: number | null;
+        };
+        /** KeysetPage[UserAttemptSummaryResponse] */
+        KeysetPage_UserAttemptSummaryResponse_: {
+            /** Items */
+            items: components["schemas"]["UserAttemptSummaryResponse"][];
+            /** Next Before Id */
+            next_before_id?: number | null;
         };
         /**
          * LoginRequest
@@ -782,8 +1000,6 @@ export interface components {
          * @description Request body for creating a new study material document.
          */
         MaterialCreate: {
-            /** Title */
-            title: string;
             /** Subject */
             subject: string;
             /** Topic */
@@ -794,6 +1010,8 @@ export interface components {
              * @enum {string}
              */
             difficulty: "easy" | "medium" | "hard";
+            /** Title */
+            title: string;
             /** Content */
             content: string;
             /** Source */
@@ -801,23 +1019,17 @@ export interface components {
         };
         /**
          * MaterialResponse
-         * @description Public representation of a stored study material record.
+         * @description Full representation of a single stored study material record including `content`.
          */
         MaterialResponse: {
             /** Id */
             id: number;
-            /** Title */
-            title: string;
             /** Subject */
             subject: string;
             /** Topic */
             topic: string;
             /** Difficulty */
             difficulty: string;
-            /** Content */
-            content: string;
-            /** Source */
-            source: string | null;
             /** Created By */
             created_by: number | null;
             /**
@@ -830,29 +1042,77 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Title */
+            title: string;
+            /** Source */
+            source: string | null;
+            /** Content */
+            content: string;
+        };
+        /**
+         * MaterialSummaryResponse
+         * @description Lightweight study material metadata returned by paginated list queries (omits `content` blob).
+         */
+        MaterialSummaryResponse: {
+            /** Id */
+            id: number;
+            /** Subject */
+            subject: string;
+            /** Topic */
+            topic: string;
+            /** Difficulty */
+            difficulty: string;
+            /** Created By */
+            created_by: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Title */
+            title: string;
+            /** Source */
+            source: string | null;
         };
         /**
          * MaterialUpdate
          * @description Partial update payload (`PATCH`); omitted fields stay unchanged, `source: null` clears source.
          */
         MaterialUpdate: {
-            /** Title */
-            title?: string | null;
             /** Subject */
             subject?: string | null;
             /** Topic */
             topic?: string | null;
             /** Difficulty */
             difficulty?: ("easy" | "medium" | "hard") | null;
+            /** Title */
+            title?: string | null;
             /** Content */
             content?: string | null;
             /** Source */
             source?: string | null;
         };
-        /** Page[MaterialResponse] */
-        Page_MaterialResponse_: {
+        /**
+         * PaceForecast
+         * @description Linear regression pace slope and projected upcoming quiz percentages.
+         */
+        PaceForecast: {
+            /** Slope */
+            slope: number;
+            /** Projected Next */
+            projected_next: number;
+            /** Forecast Line */
+            forecast_line: number[];
+        };
+        /** Page[MaterialSummaryResponse] */
+        Page_MaterialSummaryResponse_: {
             /** Items */
-            items: components["schemas"]["MaterialResponse"][];
+            items: components["schemas"]["MaterialSummaryResponse"][];
             /** Total */
             total: number;
             /** Page */
@@ -897,15 +1157,15 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Prompt Text */
-            prompt_text: string;
-            rubric?: components["schemas"]["EssayRubric"];
             /**
              * Difficulty
              * @default medium
              * @enum {string}
              */
             difficulty: "easy" | "medium" | "hard";
+            /** Prompt Text */
+            prompt_text: string;
+            rubric?: components["schemas"]["EssayRubric"];
         };
         /**
          * PromptResponse
@@ -918,9 +1178,6 @@ export interface components {
             subject: string;
             /** Topic */
             topic: string;
-            /** Prompt Text */
-            prompt_text: string;
-            rubric: components["schemas"]["EssayRubric"];
             /** Difficulty */
             difficulty: string;
             /** Created By */
@@ -935,6 +1192,9 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Prompt Text */
+            prompt_text: string;
+            rubric: components["schemas"]["EssayRubric"];
         };
         /**
          * PromptUpdate
@@ -945,11 +1205,11 @@ export interface components {
             subject?: string | null;
             /** Topic */
             topic?: string | null;
+            /** Difficulty */
+            difficulty?: ("easy" | "medium" | "hard") | null;
             /** Prompt Text */
             prompt_text?: string | null;
             rubric?: components["schemas"]["EssayRubric"] | null;
-            /** Difficulty */
-            difficulty?: ("easy" | "medium" | "hard") | null;
         };
         /**
          * QuestionCreate
@@ -996,8 +1256,6 @@ export interface components {
          * @description Request body for creating a quiz along with its questions.
          */
         QuizCreate: {
-            /** Title */
-            title: string;
             /** Subject */
             subject: string;
             /** Topic */
@@ -1008,6 +1266,8 @@ export interface components {
              * @enum {string}
              */
             difficulty: "easy" | "medium" | "hard";
+            /** Title */
+            title: string;
             /** Questions */
             questions: components["schemas"]["QuestionCreate"][];
         };
@@ -1018,8 +1278,6 @@ export interface components {
         QuizResponse: {
             /** Id */
             id: number;
-            /** Title */
-            title: string;
             /** Subject */
             subject: string;
             /** Topic */
@@ -1038,20 +1296,22 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Title */
+            title: string;
         };
         /**
          * QuizUpdate
          * @description Partial `PATCH` payload for updating quiz metadata.
          */
         QuizUpdate: {
-            /** Title */
-            title?: string | null;
             /** Subject */
             subject?: string | null;
             /** Topic */
             topic?: string | null;
             /** Difficulty */
             difficulty?: ("easy" | "medium" | "hard") | null;
+            /** Title */
+            title?: string | null;
         };
         /**
          * QuizWithQuestionsResponse
@@ -1060,8 +1320,6 @@ export interface components {
         QuizWithQuestionsResponse: {
             /** Id */
             id: number;
-            /** Title */
-            title: string;
             /** Subject */
             subject: string;
             /** Topic */
@@ -1080,8 +1338,58 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /** Title */
+            title: string;
             /** Questions */
             questions?: components["schemas"]["QuestionResponse"][];
+        };
+        /**
+         * RecentAttemptItem
+         * @description Compact recent quiz attempt row for analytics cards.
+         */
+        RecentAttemptItem: {
+            /** Id */
+            id: number;
+            /** Quiz Id */
+            quiz_id: number;
+            /** Quiz Title */
+            quiz_title: string | null;
+            /** Quiz Subject */
+            quiz_subject: string | null;
+            /** Score */
+            score: number;
+            /** Max Score */
+            max_score: number;
+            /** Percentage */
+            percentage: number;
+            /**
+             * Completed At
+             * Format: date-time
+             */
+            completed_at: string;
+        };
+        /**
+         * RecentEssayItem
+         * @description Compact recent graded essay row omitting large text blobs.
+         */
+        RecentEssayItem: {
+            /** Id */
+            id: number;
+            /** Prompt Id */
+            prompt_id: number;
+            /** Subject */
+            subject: string | null;
+            /** Score */
+            score: number;
+            /** Max Score */
+            max_score: number;
+            /** Percentage */
+            percentage: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * RegisterRequest
@@ -1115,6 +1423,16 @@ export interface components {
              * @default
              */
             desc: string;
+        };
+        /**
+         * ScatterPoint
+         * @description Paired (quiz_avg, essay_avg) point for cohort scatter plot.
+         */
+        ScatterPoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /**
          * SessionDetailResponse
@@ -1163,6 +1481,124 @@ export interface components {
             content: string;
         };
         /**
+         * StreakStats
+         * @description Consecutive UTC study-day streak and total active study days.
+         */
+        StreakStats: {
+            /** Current Streak */
+            current_streak: number;
+            /** Active Days */
+            active_days: number;
+        };
+        /**
+         * StudentAnalyticsResponse
+         * @description Full SQL-computed student dashboard analytics payload.
+         */
+        StudentAnalyticsResponse: {
+            /** Quiz Count */
+            quiz_count: number;
+            /** Avg Quiz Pct */
+            avg_quiz_pct: number | null;
+            /** Essay Count */
+            essay_count: number;
+            /** Avg Essay Pct */
+            avg_essay_pct: number | null;
+            /** Median Pct */
+            median_pct: number | null;
+            /** Std Dev Pct */
+            std_dev_pct: number | null;
+            streak: components["schemas"]["StreakStats"];
+            forecast: components["schemas"]["PaceForecast"] | null;
+            weakest_subject: components["schemas"]["SubjectWeakness"] | null;
+            /** Subjects */
+            subjects: components["schemas"]["SubjectMasteryRow"][];
+            /** Trend Quiz Scores */
+            trend_quiz_scores: number[];
+            /** Trend Essay Scores */
+            trend_essay_scores: number[];
+            /** Heatmap */
+            heatmap: components["schemas"]["HeatmapDay"][];
+            /** Recent Attempts */
+            recent_attempts: components["schemas"]["RecentAttemptItem"][];
+            /** Recent Essays */
+            recent_essays: components["schemas"]["RecentEssayItem"][];
+            /** Sorted Scores */
+            sorted_scores: number[];
+        };
+        /**
+         * StudentRosterItem
+         * @description Single enrolled student row with server-computed averages and z-score.
+         */
+        StudentRosterItem: {
+            /** Id */
+            id: number;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Quiz Count */
+            quiz_count: number;
+            /** Quiz Avg */
+            quiz_avg: number | null;
+            /** Essay Count */
+            essay_count: number;
+            /** Essay Avg */
+            essay_avg: number | null;
+            /** Overall Avg */
+            overall_avg: number | null;
+            /** Z Score */
+            z_score: number;
+            /** At Risk */
+            at_risk: boolean;
+            /** Last Activity */
+            last_activity: string | null;
+        };
+        /**
+         * SubjectMasteryRow
+         * @description Per-subject average quiz, essay, and combined percentage.
+         */
+        SubjectMasteryRow: {
+            /** Subject */
+            subject: string;
+            /** Quiz Avg */
+            quiz_avg: number | null;
+            /** Essay Avg */
+            essay_avg: number | null;
+            /** Combined Avg */
+            combined_avg: number;
+        };
+        /**
+         * SubjectWeakness
+         * @description Lowest-performing subject needing review.
+         */
+        SubjectWeakness: {
+            /** Subject */
+            subject: string;
+            /** Avg */
+            avg: number;
+        };
+        /**
+         * TierCounts
+         * @description Student readiness tier breakdown.
+         */
+        TierCounts: {
+            /** Needs Focus */
+            needs_focus: number;
+            /** Developing */
+            developing: number;
+            /** Ready */
+            ready: number;
+            /** Honors */
+            honors: number;
+        };
+        /**
          * TokenResponse
          * @description JWT Bearer token bundle returned on successful registration or login.
          */
@@ -1185,7 +1621,7 @@ export interface components {
         };
         /**
          * ToolCallRecord
-         * @description Audit record of a validated DB tool executed during a tutor response.
+         * @description Audit record of a validated DB tool executed during a chat response.
          */
         ToolCallRecord: {
             /** Tool */
@@ -1206,6 +1642,10 @@ export interface components {
             id: number;
             /** User Id */
             user_id: number;
+            /** Student Name */
+            student_name?: string | null;
+            /** Student Email */
+            student_email?: string | null;
             /** Score */
             score: number;
             /** Max Score */
@@ -1457,7 +1897,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Page_MaterialResponse_"];
+                    "application/json": components["schemas"]["Page_MaterialSummaryResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -1738,7 +2178,7 @@ export interface operations {
                 user_id?: number | null;
                 subject?: string | null;
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -1752,7 +2192,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserAttemptSummaryResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_UserAttemptSummaryResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -1770,7 +2210,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -1784,7 +2224,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserAttemptSummaryResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_UserAttemptSummaryResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -1932,7 +2372,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path: {
@@ -1948,7 +2388,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AttemptSummaryResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_AttemptSummaryResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -2167,7 +2607,7 @@ export interface operations {
                 user_id?: number | null;
                 subject?: string | null;
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -2181,7 +2621,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EssayResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_EssayResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -2199,7 +2639,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -2213,7 +2653,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EssayResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_EssayResponse_"];
                 };
             };
             /** @description Validation Error */
@@ -2348,6 +2788,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_my_analytics_api_v1_analytics_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAnalyticsResponse"];
+                };
+            };
+        };
+    };
+    get_admin_analytics_api_v1_analytics_admin_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAnalyticsResponse"];
+                };
+            };
+        };
+    };
+    get_student_roster_api_v1_analytics_students_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentRosterItem"][];
                 };
             };
         };

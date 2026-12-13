@@ -3,7 +3,7 @@ import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { MarkdownView } from "@/components/MarkdownView";
-import { toPercent } from "@/lib/format";
+import { chatPromptUrl, toPercent } from "@/lib/format";
 
 interface EssayFeedbackProps {
   essay: Schemas["EssayResponse"];
@@ -27,9 +27,11 @@ export function EssayFeedback(props: EssayFeedbackProps) {
   });
 
   const weakest = createMemo(() => {
-    const rows = criterionRows();
-    if (rows.length === 0) return null;
-    return rows.toSorted((a, b) => a.ratio - b.ratio)[0];
+    let min: (ReturnType<typeof criterionRows>)[number] | null = null;
+    for (const row of criterionRows()) {
+      if (!min || row.ratio < min.ratio) min = row;
+    }
+    return min;
   });
 
   return (
@@ -57,7 +59,7 @@ export function EssayFeedback(props: EssayFeedbackProps) {
                 type="button"
                 onClick={() =>
                   navigate(
-                    `/chat?prompt=${encodeURIComponent(`Coach me on improving "${w.name}" for my essay. Feedback was: ${props.essay.feedback}`)}`,
+                    chatPromptUrl(`Coach me on improving "${w.name}" for my essay. Feedback was: ${props.essay.feedback}`),
                   )
                 }
                 class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink"

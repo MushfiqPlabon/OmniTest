@@ -1,4 +1,4 @@
-"""Shared async CRUD base repository for SQLAlchemy ORM models."""
+"""Shared async CRUD base repository and SQL aggregation helpers."""
 
 from collections.abc import Sequence
 from typing import Any, Protocol
@@ -7,31 +7,44 @@ from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import Float, case, cast, delete, func, select
+from sqlalchemy import Float, case, cast, func, select
+from sqlalchemy import delete as sa_delete
+from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped
 
+from app.core.database import release_transaction as release_db_transaction
 from app.core.exceptions import NotFoundError
 from app.core.schemas import normalize_optional_slug
 
 
-async def compute_score_stats(
-    session: AsyncSession,
+def build_score_stats_subquery(
     model: Any,
     user_id: int,
     *,
     parent_rel: Any,
     parent_subject_col: Any,
     subject: str | None = None,
-) -> tuple[int, float]:
-    """Compute total count and average percentage directly in PostgreSQL."""
+    prefix: str = "s",
+):
+    """Return a SQLAlchemy selectable `(count, avg_pct)` for one user, optionally filtered by subject."""
     pct_expr = case((model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0)
-    stmt = select(func.count(model.id), func.avg(pct_expr)).where(model.user_id == user_id)
+    stmt = select(
+        func.count(model.id).label(f"{prefix}_count"),
+        func.avg(pct_expr).label(f"{prefix}_avg"),
+    ).where(model.user_id == user_id)
     clean_subject = normalize_optional_slug(subject)
     if clean_subject is not None:
         stmt = stmt.join(parent_rel).where(parent_subject_col == clean_subject)
-    count, avg_pct = (await session.execute(stmt)).one()
-    return int(count or 0), round(float(avg_pct or 0.0), 1)
+    return stmt
+
+
+def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Any) -> tuple[list[T], int | None]:
+    """Slice `limit + 1` rows into `(page_items, next_before_id)` for O(log N) keyset pagination."""
+    has_more = len(rows) > limit
+    items = list(rows[:limit])
+    next_before = int(get_id(items[-1])) if has_more and items else None
+    return items, next_before
 
 
 class HasId(Protocol):
@@ -48,12 +61,14 @@ class BaseRepository[ModelT: HasId]:
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def save(self, entity: Any, refresh_attrs: Sequence[str] = ()) -> Any:
-        """Insert or update a row, commit, and reload requested relationships."""
+    async def release_transaction(self) -> None:
+        """Close any open read transaction before long external API calls."""
+        await release_db_transaction(self.session)
+
+    async def save(self, entity: ModelT) -> ModelT:
+        """Insert or update a row and commit."""
         self.session.add(entity)
         await self.session.commit()
-        if refresh_attrs:
-            await self.session.refresh(entity, list(refresh_attrs))
         return entity
 
     async def ensure_exists(self, entity_id: int, label: str = "Resource") -> None:
@@ -63,12 +78,8 @@ class BaseRepository[ModelT: HasId]:
             raise NotFoundError(f"{label} with id {entity_id} not found")
 
     async def get_by_id(self, entity_id: int, options: Sequence[Any] = ()) -> ModelT | None:
-        """Return one row by primary key ID, or `None` if absent."""
-        stmt = select(self.model).where(self.model.id == entity_id)
-        if options:
-            stmt = stmt.options(*options)
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
+        """Return one row by primary key (uses SQLAlchemy identity map when cached)."""
+        return await self.session.get(self.model, entity_id, options=options or None)
 
     async def get_or_404(self, entity_id: int, label: str = "Resource", options: Sequence[Any] = ()) -> ModelT:
         """Return one row by ID or raise `NotFoundError` (HTTP 404)."""
@@ -80,29 +91,41 @@ class BaseRepository[ModelT: HasId]:
     async def list_filtered(
         self,
         *,
-        filters: Filter | None = None,
-        params: Params | None = None,
-        schema: type[BaseModel] | None = None,
+        filters: Filter,
+        params: Params,
+        schema: type[BaseModel],
+        options: Sequence[Any] = (),
     ) -> Page[Any]:
-        """Return a deterministically ordered page of rows matching optional filters."""
-        stmt = select(self.model).order_by(self.model.id.desc())
-        if filters is not None:
-            stmt = filters.filter(stmt)
+        """Return a deterministically ordered page of rows matching filters."""
+        stmt = filters.filter(select(self.model).order_by(self.model.id.desc()))
+        if options:
+            stmt = stmt.options(*options)
+        return await apaginate(
+            self.session,
+            stmt,
+            params=params,
+            transformer=lambda items: [schema.model_validate(item) for item in items],
+        )
 
-        page_params = params or Params(page=1, size=20)
-        transformer = (lambda items: [schema.model_validate(item) for item in items]) if schema else None
-        return await apaginate(self.session, stmt, params=page_params, transformer=transformer)
-
-    async def update(self, entity: ModelT, update_data: dict[str, Any]) -> ModelT:
-        """Apply explicit PATCH field values and commit."""
-        for key, value in update_data.items():
-            if hasattr(entity, key):
-                setattr(entity, key, value)
-        return await self.save(entity)
+    async def update_by_id(self, entity_id: int, update_data: dict[str, Any], label: str = "Resource") -> ModelT:
+        """Apply partial updates in a single `UPDATE ... RETURNING` query or raise `NotFoundError`."""
+        if not update_data:
+            return await self.get_or_404(entity_id, label)
+        stmt = (
+            sa_update(self.model)
+            .where(self.model.id == entity_id)
+            .values(**update_data)
+            .returning(self.model)
+        )
+        updated = (await self.session.execute(stmt)).scalar_one_or_none()
+        await self.session.commit()
+        if updated is None:
+            raise NotFoundError(f"{label} with id {entity_id} not found")
+        return updated
 
     async def delete_by_id(self, entity_id: int, label: str = "Resource") -> None:
         """Delete one row by ID in a single SQL query or raise `NotFoundError`."""
-        stmt = delete(self.model).where(self.model.id == entity_id).returning(self.model.id)
+        stmt = sa_delete(self.model).where(self.model.id == entity_id).returning(self.model.id)
         deleted_id = (await self.session.execute(stmt)).scalar_one_or_none()
         await self.session.commit()
         if deleted_id is None:

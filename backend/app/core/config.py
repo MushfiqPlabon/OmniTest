@@ -5,12 +5,12 @@ Reads OS environment variables first and `.env` second into the typed
 (`SECRET_KEY`, `GEMINI_API_KEY`) stop the application immediately at startup.
 """
 
-from typing import Literal
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from app.core.base import normalize_async_database_url
+from app.core.base import DEFAULT_DATABASE_URL, normalize_async_database_url
 
 
 class Settings(BaseSettings):
@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = Field(
-        default="postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest",
+        default=DEFAULT_DATABASE_URL,
         description="Async PostgreSQL connection string",
     )
 
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     PORT: int = 8000
 
     @model_validator(mode="after")
-    def _validate_runtime_settings(self) -> "Settings":
+    def _validate_runtime_settings(self) -> Self:
         """Normalize DATABASE_URL for asyncpg and enforce strong SECRET_KEY in production."""
         self.DATABASE_URL = normalize_async_database_url(self.DATABASE_URL)
         if self.ENVIRONMENT.lower() == "production" and len(self.SECRET_KEY) < 32:

@@ -3,9 +3,9 @@ import type { Schemas } from "@/api/client";
 import { MaterialAdminActions } from "@/components/materials/MaterialAdminActions";
 
 export function AdminMaterialsTable(props: {
-  items: Schemas["MaterialResponse"][];
+  items: Schemas["MaterialSummaryResponse"][];
   ingestingId: number | null;
-  onEdit: (m: Schemas["MaterialResponse"]) => void;
+  onEdit: (m: Schemas["MaterialSummaryResponse"]) => void;
   onReingest: (id: number) => void;
   onDelete: (id: number) => void;
 }) {

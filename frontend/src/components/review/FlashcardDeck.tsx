@@ -1,7 +1,8 @@
 import { Eye, MessageSquare, Trash2 } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
-import type { Grade } from "ts-fsrs";
+import { type Grade, Grades } from "ts-fsrs";
+import { chatPromptUrl, INPUT_TAGS } from "@/lib/format";
 import { previewIntervals, type SrsCardEntry } from "@/lib/srsDeck";
 
 export function FlashcardDeck(props: {
@@ -23,14 +24,13 @@ export function FlashcardDeck(props: {
   onSettled(() => {
     const onKey = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (!current() || (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag))) return;
+      if (!current() || (tag && INPUT_TAGS.has(tag))) return;
       if (e.code === "Space") {
         e.preventDefault();
         setFlipped((v) => !v);
       } else if (flipped() && /^[1-4]$/.test(e.key)) {
-        const opts = previewIntervals(current().card);
-        const pick = opts[Number(e.key) - 1];
-        if (pick) handleRate(pick.grade);
+        const pick = Grades[Number(e.key) - 1];
+        if (pick) handleRate(pick);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -74,9 +74,7 @@ export function FlashcardDeck(props: {
                   </Show>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate(`/chat?prompt=${encodeURIComponent(`Explain this missed question: ${card.prompt}`)}`)
-                    }
+                    onClick={() => navigate(chatPromptUrl(`Explain this missed question: ${card.prompt}`))}
                     class="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-xs font-medium text-brand hover:underline"
                   >
                     <MessageSquare class="h-3 w-3" /> Ask Tutor

@@ -155,3 +155,26 @@ async def test_36_delete_material_204(admin_headers, material_id):
     assert r.status_code == 204
     r2 = await api("get", f"/api/v1/materials/{material_id}", headers=admin_headers)
     assert r2.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_37_analytics_endpoints_and_keyset_essays(student_headers, admin_headers):
+    """SQL analytics endpoints and keyset essay endpoint return structured data and enforce RBAC."""
+    r_me = await api("get", "/api/v1/analytics/me", headers=student_headers)
+    assert r_me.status_code == 200, r_me.text
+    assert "sorted_scores" in r_me.json() and "heatmap" in r_me.json()
+
+    assert (await api("get", "/api/v1/analytics/admin", headers=student_headers)).status_code == 403
+    assert (await api("get", "/api/v1/analytics/students", headers=student_headers)).status_code == 403
+
+    r_admin = await api("get", "/api/v1/analytics/admin", headers=admin_headers)
+    assert r_admin.status_code == 200, r_admin.text
+    assert len(r_admin.json()["histogram"]) == 6
+
+    r_roster = await api("get", "/api/v1/analytics/students", headers=admin_headers)
+    assert r_roster.status_code == 200, r_roster.text
+    assert isinstance(r_roster.json(), list) and len(r_roster.json()) >= 1
+
+    r_essays = await api("get", "/api/v1/essays/my", headers=student_headers)
+    assert r_essays.status_code == 200
+    assert "items" in r_essays.json() and "next_before_id" in r_essays.json()

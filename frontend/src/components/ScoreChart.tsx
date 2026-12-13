@@ -18,7 +18,7 @@ import {
   ScatterController,
   Tooltip,
 } from "chart.js";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onCleanup } from "solid-js";
 import { resolvedScheme } from "@/state/theme";
 
 Chart.register(
@@ -39,21 +39,30 @@ Chart.register(
   Filler,
 );
 
-export function ScoreChart(props: {
-  title: string;
-  buildConfig: (isDark: boolean) => ChartConfiguration;
-  heightClass?: string;
-}) {
+export function ScoreChart(props: { title: string; buildConfig: (isDark: boolean) => ChartConfiguration }) {
   const [canvas, setCanvas] = createSignal<HTMLCanvasElement>();
+  let instance: Chart | undefined;
+  let lastType: string | undefined;
 
   createEffect(
     () => ({ el: canvas(), cfg: props.buildConfig(resolvedScheme() === "dark") }),
     ({ el, cfg }) => {
       if (!el) return;
-      const instance = new Chart(el, cfg);
-      return () => instance.destroy();
+      if (instance && lastType === cfg.type) {
+        instance.data = cfg.data;
+        if (cfg.options) instance.options = cfg.options;
+        instance.update("none");
+        return;
+      }
+      instance?.destroy();
+      lastType = cfg.type;
+      instance = new Chart(el, cfg);
     },
   );
+  onCleanup(() => {
+    instance?.destroy();
+    instance = undefined;
+  });
 
   const downloadPng = () => {
     const el = canvas();
@@ -79,7 +88,7 @@ export function ScoreChart(props: {
           <Download class="h-3.5 w-3.5" />
         </button>
       </div>
-      <div class={["relative w-full", props.heightClass ?? "h-64"]}>
+      <div class="relative h-64 w-full">
         <canvas ref={setCanvas} aria-label={props.title} />
       </div>
     </div>

@@ -122,8 +122,8 @@ async def test_25_quiz_attempt_history_in_db(student_headers, admin_headers, qui
 
     attempts_r = await api("get", f"/api/v1/quizzes/{quiz_id}/attempts", headers=student_headers)
     assert attempts_r.status_code == 200
-    assert len(attempts_r.json()) >= 1
+    assert len(attempts_r.json()["items"]) >= 1
 
     my_r = await api("get", "/api/v1/quizzes/attempts/my", headers=student_headers)
     assert my_r.status_code == 200
-    assert any(a["quiz_id"] == quiz_id for a in my_r.json())
+    assert any(a["quiz_id"] == quiz_id for a in my_r.json()["items"])

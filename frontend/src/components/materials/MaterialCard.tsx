@@ -3,8 +3,8 @@ import type { JSX } from "@solidjs/web";
 import type { Schemas } from "@/api/client";
 
 export function MaterialCard(props: {
-  material: Schemas["MaterialResponse"];
-  onRead: (m: Schemas["MaterialResponse"]) => void;
+  material: Schemas["MaterialSummaryResponse"];
+  onRead: (m: Schemas["MaterialSummaryResponse"]) => void;
   actions?: JSX.Element;
 }) {
   return (

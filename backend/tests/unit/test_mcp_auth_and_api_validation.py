@@ -156,8 +156,8 @@ async def test_pagination_bounds_and_upload_validation_return_422():
 
 @pytest.mark.asyncio
 async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
-    fake_student = SimpleNamespace(id=2, role=SimpleNamespace(name="student"), is_active=True)
-    fake_admin = SimpleNamespace(id=1, role=SimpleNamespace(name="admin"), is_active=True)
+    fake_student = SimpleNamespace(id=2, role=SimpleNamespace(name="student"), is_admin=False, is_active=True)
+    fake_admin = SimpleNamespace(id=1, role=SimpleNamespace(name="admin"), is_admin=True, is_active=True)
     sample_user = {
         "id": 2,
         "email": "student@omnitest.com",
@@ -176,11 +176,11 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
 
     class _FakeQuizSvc:
         async def get_attempts(self, **_kwargs):
-            return []
+            return {"items": [], "next_before_id": None}
 
     class _FakeEssaySvc:
         async def get_student_essays(self, **_kwargs):
-            return []
+            return {"items": [], "next_before_id": None}
 
     app.dependency_overrides[get_current_user] = lambda: fake_student
     try:
@@ -200,10 +200,24 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
             assert r_users.status_code == 200 and r_users.json()[0]["email"] == "student@omnitest.com"
             r_patch = await client.patch("/api/v1/auth/users/2", json={"is_active": False})
             assert r_patch.status_code == 200 and r_patch.json()["is_active"] is False
-            assert (await client.get("/api/v1/quizzes/attempts")).status_code == 200
-            assert (await client.get("/api/v1/essays")).status_code == 200
+            assert (await client.get("/api/v1/quizzes/attempts")).json()["items"] == []
+            assert (await client.get("/api/v1/essays")).json()["items"] == []
     finally:
         app.dependency_overrides.clear()
 
     with pytest.raises(ValidationError, match="own admin account"):
         await AuthService(SimpleNamespace()).set_user_active(1, False, acting_admin_id=1)
+
+
+def test_slice_keyset_and_slug_field():
+    from pydantic import TypeAdapter
+    from app.core.repository import slice_keyset
+    from app.core.schemas import SlugField
+
+    items, next_cursor = slice_keyset([10, 9, 8], 2, lambda x: x)
+    assert items == [10, 9]
+    assert next_cursor == 9
+    items2, next_cursor2 = slice_keyset([10, 9], 2, lambda x: x)
+    assert items2 == [10, 9]
+    assert next_cursor2 is None
+    assert TypeAdapter(SlugField).validate_python("  ALGEBRA ") == "algebra"

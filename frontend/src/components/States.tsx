@@ -1,11 +1,9 @@
 import { AlertCircle, RefreshCw } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { Errored, Loading, Show } from "solid-js";
+import { Errored, Loading, Repeat, Show } from "solid-js";
 import { slowWakeupSeconds } from "@/state/network";
 
 export function LoadingSkeleton(props: { label?: string; rows?: number }) {
-  const placeholders = () => Array.from({ length: props.rows ?? 3 }, (_, idx) => idx);
-
   return (
     <div class="space-y-4" role="status" aria-live="polite">
       <div class="flex items-center justify-between text-sm text-muted">
@@ -15,22 +13,17 @@ export function LoadingSkeleton(props: { label?: string; rows?: number }) {
         </Show>
       </div>
       <div class="grid gap-3">
-        {placeholders().map(() => (
-          <div class="reading-surface h-20 animate-pulse rounded-2xl p-4" />
-        ))}
+        <Repeat count={props.rows ?? 3}>{() => <div class="reading-surface h-20 animate-pulse rounded-2xl p-4" />}</Repeat>
       </div>
     </div>
   );
 }
 
-export function EmptyState(props: { title: string; message: string; action?: JSX.Element }) {
+export function EmptyState(props: { title: string; message: string }) {
   return (
     <div class="reading-surface flex flex-col items-center justify-center gap-2 rounded-2xl p-8 text-center">
       <h3 class="text-base font-semibold text-ink">{props.title}</h3>
       <p class="max-w-md text-sm text-muted">{props.message}</p>
-      <Show when={props.action}>
-        <div class="mt-2">{props.action}</div>
-      </Show>
     </div>
   );
 }

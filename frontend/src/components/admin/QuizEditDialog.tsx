@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
+import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { GlassDialog } from "@/components/GlassDialog";
 import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
@@ -54,22 +55,7 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
         onTopic={setTopic}
         onDifficulty={setDifficulty}
       />
-      <div class="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="rounded-xl border border-edge px-4 py-2 text-xs text-muted"
-          onClick={() => props.onClose()}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={saving()}
-          class="glass-btn rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink"
-        >
-          {saving() ? "Saving..." : "Save changes"}
-        </button>
-      </div>
+      <DialogFormFooter saving={saving()} submitLabel="Save changes" onCancel={props.onClose} />
     </form>
   );
 }

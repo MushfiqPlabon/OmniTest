@@ -1,12 +1,10 @@
 import { X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal } from "solid-js";
-
-let nextDialogId = 1;
+import { createEffect, createSignal, createUniqueId } from "solid-js";
 
 export function GlassDialog(props: { open: boolean; title: string; onClose: () => void; children: JSX.Element }) {
   const [dialogEl, setDialogEl] = createSignal<HTMLDialogElement>();
-  const titleId = `glass-dialog-title-${nextDialogId++}`;
+  const titleId = `glass-dialog-title-${createUniqueId()}`;
 
   createEffect(
     () => ({ el: dialogEl(), open: props.open }),

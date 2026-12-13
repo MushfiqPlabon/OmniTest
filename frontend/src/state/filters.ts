@@ -1,19 +1,22 @@
 import { useSearchParams } from "@solidjs/router";
+import { createMemo } from "solid-js";
 import type { FilterState } from "@/components/FilterBar";
+
+export function parsePositiveIntParam(rawVal: string | string[] | undefined): number | null {
+  const num = typeof rawVal === "string" ? Number(rawVal) : 0;
+  return Number.isInteger(num) && num > 0 ? num : null;
+}
 
 export function usePagedFilters() {
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const filters = (): FilterState => ({
+  const filters = createMemo<FilterState>(() => ({
     search: typeof searchParams.search === "string" ? searchParams.search : "",
     subject: typeof searchParams.subject === "string" ? searchParams.subject : "",
     difficulty: typeof searchParams.difficulty === "string" ? searchParams.difficulty : "",
-  });
+  }));
 
-  const page = (): number => {
-    const raw = typeof searchParams.page === "string" ? Number(searchParams.page) : 1;
-    return Number.isFinite(raw) && raw >= 1 ? Math.floor(raw) : 1;
-  };
+  const page = createMemo<number>(() => parsePositiveIntParam(searchParams.page) ?? 1);
 
   const updateFilters = (next: Partial<FilterState>) => {
     const patch: Record<string, string | undefined> = { page: undefined };
@@ -42,5 +45,5 @@ export function usePagedFilters() {
     };
   };
 
-  return { filters, page, updateFilters, clearFilters, setPage, apiQuery };
+  return { filters, updateFilters, clearFilters, setPage, apiQuery };
 }

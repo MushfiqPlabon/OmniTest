@@ -9,6 +9,7 @@ import { EssayWorkspace } from "@/components/essays/EssayWorkspace";
 import { FilterBar } from "@/components/FilterBar";
 import { Pagination } from "@/components/Pagination";
 import { AsyncBoundary, EmptyState } from "@/components/States";
+import { errorMessage } from "@/lib/format";
 import { useAuth } from "@/state/auth";
 import { usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
@@ -20,19 +21,32 @@ export function EssaysPage() {
   const { filters, updateFilters, clearFilters, setPage, apiQuery } = usePagedFilters();
   const [selected, setSelected] = createSignal<Schemas["PromptResponse"] | null>(null);
   const [viewHistory, setViewHistory] = createSignal(false);
-  const [historyLimit, setHistoryLimit] = createSignal(15);
+  const [olderEssays, setOlderEssays] = createSignal<{ items: Schemas["EssayResponse"][]; cursor?: number | null }>({
+    items: [],
+  });
   const [adminOpen, setAdminOpen] = createSignal(false);
 
-  const prompts = createMemo(async () => {
-    const query = apiQuery(8);
-    return unwrap(api.GET("/api/v1/essays/prompts", { params: { query } }));
-  });
-
-  const history = createMemo(async () => {
-    if (!viewHistory()) return [];
-    const limit = historyLimit();
-    return unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit, offset: 0 } } }));
-  });
+  const prompts = createMemo(async () => unwrap(api.GET("/api/v1/essays/prompts", { params: { query: apiQuery(8) } })));
+  const history = createMemo(async () =>
+    viewHistory()
+      ? unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 15 } } }))
+      : { items: [], next_before_id: null as number | null },
+  );
+  const nextCursor = () => (olderEssays().cursor !== undefined ? olderEssays().cursor : (history().next_before_id ?? null));
+  const resetHistory = () => {
+    setOlderEssays({ items: [] });
+    void refresh(history);
+  };
+  const loadMoreHistory = async () => {
+    const before_id = nextCursor();
+    if (!before_id) return;
+    try {
+      const p = await unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 15, before_id } } }));
+      setOlderEssays((prev) => ({ items: [...prev.items, ...p.items], cursor: p.next_before_id ?? null }));
+    } catch (err) {
+      toast.push(errorMessage(err, "Failed to load older submissions"), "error");
+    }
+  };
 
   const del = useConfirmDelete(async (id) => {
     await unwrap(api.DELETE("/api/v1/essays/prompts/{prompt_id}", { params: { path: { prompt_id: id } } }));
@@ -83,53 +97,37 @@ export function EssaysPage() {
             when={!viewHistory()}
             fallback={
               <EssayHistoryList
-                items={() => history()}
-                hasMore={() => history().length >= historyLimit() && historyLimit() < 100}
-                onLoadMore={() => setHistoryLimit((n) => Math.min(100, n + 15))}
-                onRetry={() => void refresh(history)}
+                items={() => [...history().items, ...olderEssays().items]}
+                hasMore={() => nextCursor() !== null}
+                onLoadMore={() => void loadMoreHistory()}
+                onRetry={resetHistory}
               />
             }
           >
             <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
             <AsyncBoundary label="Loading essay prompts..." rows={4} onRetry={() => void refresh(prompts)}>
-              <Show
-                when={prompts().items.length > 0}
-                fallback={<EmptyState title="No prompts found" message="Adjust your filters or check back later." />}
-              >
+              <Show when={prompts().items.length > 0} fallback={<EmptyState title="No prompts found" message="Adjust your filters or check back later." />}>
                 <div class="grid gap-4 md:grid-cols-2">
                   <For each={prompts().items}>
                     {(p) => (
                       <EssayPromptCard
                         prompt={p}
                         isAdmin={isAdmin()}
-                        onWrite={(item) => {
-                          setViewHistory(false);
-                          setSelected(item);
-                        }}
+                        onWrite={(item) => { setViewHistory(false); setSelected(item); }}
                         onDelete={(id) => del.setTargetId(id)}
                       />
                     )}
                   </For>
                 </div>
-                <Pagination
-                  page={prompts().page}
-                  pages={prompts().pages}
-                  total={prompts().total}
-                  onPageChange={setPage}
-                />
+                <Pagination page={prompts().page} pages={prompts().pages} total={prompts().total} onPageChange={setPage} />
               </Show>
             </AsyncBoundary>
           </Show>
         }
       >
-        {(p) => <EssayWorkspace prompt={p} onBack={() => setSelected(null)} onGraded={() => void refresh(history)} />}
+        {(p) => <EssayWorkspace prompt={p} onBack={() => setSelected(null)} onGraded={resetHistory} />}
       </Show>
-
-      <EssayAdminDialog
-        open={adminOpen()}
-        onClose={() => setAdminOpen(false)}
-        onCreated={() => void refresh(prompts)}
-      />
+      <EssayAdminDialog open={adminOpen()} onClose={() => setAdminOpen(false)} onCreated={() => void refresh(prompts)} />
       <ConfirmDialog
         open={del.targetId() !== null}
         title="Delete Essay Prompt?"

@@ -1,4 +1,5 @@
 import { Download, Search, Users } from "@lucide/solid";
+import { AdminPageBanner } from "@/components/admin/AdminBanner";
 import type { FilterMode } from "@/components/admin/studentRoster";
 
 const MODES: readonly [FilterMode, string][] = [
@@ -17,28 +18,21 @@ export function AdminStudentsHeader(props: {
 }) {
   return (
     <>
-      <div class="reading-surface flex flex-wrap items-center justify-between gap-4 rounded-2xl border-l-4 border-l-accent p-5">
-        <div>
-          <span class="inline-flex items-center gap-1.5 rounded-full bg-accent/15 px-2.5 py-0.5 text-xs font-semibold text-accent">
-            <Users class="h-3.5 w-3.5" /> Student Oversight
-          </span>
-          <h1
-            id="page-heading"
-            tabindex="-1"
-            class="mt-1.5 text-2xl font-bold tracking-tight text-ink focus:outline-none"
+      <AdminPageBanner
+        badgeIcon={<Users class="h-3.5 w-3.5" />}
+        badge="Student Oversight"
+        title="Enrolled Students & Performance"
+        subtitle="Fuzzy search, cohort z-scores, optimistic account access, and CSV export."
+        actions={
+          <button
+            type="button"
+            onClick={() => props.onExportCsv()}
+            class="inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas"
           >
-            Enrolled Students & Performance
-          </h1>
-          <p class="text-sm text-muted">Fuzzy search, cohort z-scores, optimistic account access, and CSV export.</p>
-        </div>
-        <button
-          type="button"
-          onClick={() => props.onExportCsv()}
-          class="inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-canvas"
-        >
-          <Download class="h-4 w-4" /> Export CSV
-        </button>
-      </div>
+            <Download class="h-4 w-4" /> Export CSV
+          </button>
+        }
+      />
 
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="relative min-w-[16rem] flex-1 sm:max-w-xs">

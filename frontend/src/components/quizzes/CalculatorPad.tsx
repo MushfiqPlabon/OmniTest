@@ -16,9 +16,8 @@ export function CalculatorPad() {
     if (!raw) return;
     setError("");
     try {
-      const mod = await import("expr-eval");
-      const ParserCtor = mod.Parser ?? (mod as unknown as { default?: { Parser: typeof mod.Parser } }).default?.Parser;
-      const val = String(ParserCtor.evaluate(raw));
+      const { Parser } = await import("expr-eval");
+      const val = String(Parser.evaluate(raw));
       setOutput(val);
       setHistory((prev) => [{ expr: raw, val }, ...prev].slice(0, 5));
     } catch {

@@ -9,7 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.modules.auth.dependencies import AdminUser, CurrentUser, HistoryPaging, get_auth_service, require_admin
+from app.core.dependencies import HistoryPaging
+from app.modules.auth.dependencies import AdminUser, CurrentUser, get_auth_service, require_admin
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, UserStatusUpdate
 from app.modules.auth.services import AuthService
 

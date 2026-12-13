@@ -6,31 +6,26 @@ import { QuizEditDialog } from "@/components/admin/QuizEditDialog";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
+import { useConfirmDelete } from "@/state/useConfirmDelete";
 
-export function AdminQuizzesPanel(props: {
-  items: Schemas["QuizResponse"][];
-  userMap?: Map<number, Schemas["UserResponse"]>;
-  onChanged: () => void;
-}) {
+export function AdminQuizzesPanel(props: { items: Schemas["QuizResponse"][]; onChanged: () => void }) {
   const toast = useToast();
   const [editing, setEditing] = createSignal<Schemas["QuizResponse"] | null>(null);
   const [viewing, setViewing] = createSignal<Schemas["QuizResponse"] | null>(null);
   const [attempts, setAttempts] = createSignal<Schemas["AttemptSummaryResponse"][]>([]);
   const [loadingAttempts, setLoadingAttempts] = createSignal(false);
-  const [deleteTarget, setDeleteTarget] = createSignal<Schemas["QuizResponse"] | null>(null);
-  const [deleting, setDeleting] = createSignal(false);
 
   const openAttempts = async (q: Schemas["QuizResponse"]) => {
     setViewing(q);
     setAttempts([]);
     setLoadingAttempts(true);
     try {
-      const list = await unwrap(
+      const page = await unwrap(
         api.GET("/api/v1/quizzes/{quiz_id}/attempts", {
-          params: { path: { quiz_id: q.id }, query: { limit: 50, offset: 0 } },
+          params: { path: { quiz_id: q.id }, query: { limit: 100 } },
         }),
       );
-      if (viewing()?.id === q.id) setAttempts(list);
+      if (viewing()?.id === q.id) setAttempts(page.items);
     } catch (err) {
       if (viewing()?.id === q.id) toast.push(errorMessage(err, "Failed to load attempts"), "error");
     } finally {
@@ -38,21 +33,11 @@ export function AdminQuizzesPanel(props: {
     }
   };
 
-  const confirmRemove = async () => {
-    const target = deleteTarget();
-    if (!target) return;
-    setDeleting(true);
-    try {
-      await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: target.id } } }));
-      toast.push("Quiz deleted", "info");
-      setDeleteTarget(null);
-      props.onChanged();
-    } catch (err) {
-      toast.push(errorMessage(err, "Delete failed"), "error");
-    } finally {
-      setDeleting(false);
-    }
-  };
+  const del = useConfirmDelete<Schemas["QuizResponse"]>(async (target) => {
+    await unwrap(api.DELETE("/api/v1/quizzes/{quiz_id}", { params: { path: { quiz_id: target.id } } }));
+    toast.push("Quiz deleted", "info");
+    props.onChanged();
+  });
 
   return (
     <>
@@ -106,7 +91,7 @@ export function AdminQuizzesPanel(props: {
                         type="button"
                         class="rounded-lg p-1.5 text-muted hover:text-danger"
                         aria-label={`Delete ${q.title}`}
-                        onClick={() => setDeleteTarget(q)}
+                        onClick={() => del.setTargetId(q)}
                       >
                         <Trash2 class="h-3.5 w-3.5" />
                       </button>
@@ -122,18 +107,16 @@ export function AdminQuizzesPanel(props: {
       <QuizAttemptsDialog
         quiz={viewing()}
         attempts={attempts()}
-        userMap={props.userMap}
         loading={loadingAttempts()}
         onClose={() => setViewing(null)}
       />
       <ConfirmDialog
-        open={Boolean(deleteTarget())}
-        title={`Delete "${deleteTarget()?.title ?? "quiz"}"?`}
+        open={del.targetId() !== null}
+        title={`Delete "${del.targetId()?.title ?? "quiz"}"?`}
         message="This permanently removes the quiz and its questions."
-        confirmLabel="Delete"
-        busy={deleting()}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => void confirmRemove()}
+        busy={del.deleting()}
+        onCancel={() => del.setTargetId(null)}
+        onConfirm={() => void del.confirm()}
       />
     </>
   );

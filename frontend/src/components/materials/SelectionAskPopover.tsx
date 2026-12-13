@@ -1,6 +1,7 @@
 import { MessageSquare } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
 import { createSignal, onSettled, Show } from "solid-js";
+import { chatPromptUrl } from "@/lib/format";
 
 export function SelectionAskPopover(props: { container: () => HTMLElement | undefined; materialTitle: string }) {
   const navigate = useNavigate();
@@ -57,7 +58,7 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
           onClick={() => {
             const prompt = `Explain this concept from "${props.materialTitle}": "${quote()}"`;
             setPos(null);
-            navigate(`/chat?prompt=${encodeURIComponent(prompt)}`);
+            navigate(chatPromptUrl(prompt));
           }}
           class="no-print glass-surface fixed z-40 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-brand shadow-lg"
         >

@@ -4,6 +4,8 @@ import type { Schemas } from "@/api/client";
 import { QuizQuestionCard } from "@/components/quizzes/QuizQuestionCard";
 import type { QuizDraftState } from "@/lib/quizDraft";
 
+const EMPTY_ELIMINATED: string[] = [];
+
 export function QuizQuestionList(props: {
   quizId: number;
   indexById: Map<number, number>;
@@ -25,7 +27,7 @@ export function QuizQuestionList(props: {
             index={props.indexById.get(q.id) ?? 0}
             value={props.draft.answers[String(q.id)] ?? ""}
             flagged={Boolean(props.draft.flagged[String(q.id)])}
-            eliminated={props.draft.eliminated[String(q.id)] ?? []}
+            eliminated={props.draft.eliminated[String(q.id)] ?? EMPTY_ELIMINATED}
             onChange={(val) => props.onAnswer(q.id, val)}
             onToggleFlag={() => props.onToggleFlag(q.id)}
             onToggleEliminate={(opt) => props.onToggleEliminate(q.id, opt)}

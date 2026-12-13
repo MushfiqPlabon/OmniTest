@@ -9,7 +9,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.modules.auth.dependencies import CurrentUser, HistoryPaging
+from app.core.dependencies import HistoryPaging
+from app.modules.auth.dependencies import CurrentUser
 from app.modules.chat.dependencies import get_chat_service
 from app.modules.chat.schemas import ChatRequest, ChatResponse, SessionDetailResponse, SessionResponse
 from app.modules.chat.services import ChatService

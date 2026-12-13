@@ -8,23 +8,19 @@ import { formatShortDate, toPercent } from "@/lib/format";
 export function QuizAttemptsDialog(props: {
   quiz: Schemas["QuizResponse"] | null;
   attempts: Schemas["AttemptSummaryResponse"][];
-  userMap?: Map<number, Schemas["UserResponse"]>;
   loading: boolean;
   onClose: () => void;
 }) {
   const exportCsv = () => {
-    const rows = props.attempts.map((a) => {
-      const u = props.userMap?.get(a.user_id);
-      return {
-        attempt_id: a.id,
-        student_name: u?.full_name ?? `User #${a.user_id}`,
-        student_email: u?.email ?? "",
-        score: a.score,
-        max_score: a.max_score,
-        percentage: toPercent(a.score, a.max_score),
-        completed_at: a.completed_at,
-      };
-    });
+    const rows = props.attempts.map((a) => ({
+      attempt_id: a.id,
+      student_name: a.student_name ?? `User #${a.user_id}`,
+      student_email: a.student_email ?? "",
+      score: a.score,
+      max_score: a.max_score,
+      percentage: toPercent(a.score, a.max_score),
+      completed_at: a.completed_at,
+    }));
     downloadCsv(`quiz-${props.quiz?.id ?? "all"}-attempts.csv`, rows);
   };
 
@@ -60,24 +56,21 @@ export function QuizAttemptsDialog(props: {
               </thead>
               <tbody class="divide-y divide-edge">
                 <For each={props.attempts}>
-                  {(a) => {
-                    const student = () => props.userMap?.get(a.user_id);
-                    return (
-                      <tr>
-                        <td class="py-2 pr-3 font-mono text-ink tabular-nums">#{a.id}</td>
-                        <td class="py-2 pr-3">
-                          <div class="font-medium text-ink">{student()?.full_name ?? `User #${a.user_id}`}</div>
-                          <Show when={student()?.email}>
-                            <div class="text-[11px] text-muted">{student()?.email}</div>
-                          </Show>
-                        </td>
-                        <td class="py-2 pr-3 font-mono font-semibold text-brand tabular-nums">
-                          {a.score}/{a.max_score} ({toPercent(a.score, a.max_score)}%)
-                        </td>
-                        <td class="py-2 text-muted">{formatShortDate(a.completed_at)}</td>
-                      </tr>
-                    );
-                  }}
+                  {(a) => (
+                    <tr>
+                      <td class="py-2 pr-3 font-mono text-ink tabular-nums">#{a.id}</td>
+                      <td class="py-2 pr-3">
+                        <div class="font-medium text-ink">{a.student_name ?? `User #${a.user_id}`}</div>
+                        <Show when={a.student_email}>
+                          <div class="text-[11px] text-muted">{a.student_email}</div>
+                        </Show>
+                      </td>
+                      <td class="py-2 pr-3 font-mono font-semibold text-brand tabular-nums">
+                        {a.score}/{a.max_score} ({toPercent(a.score, a.max_score)}%)
+                      </td>
+                      <td class="py-2 text-muted">{formatShortDate(a.completed_at)}</td>
+                    </tr>
+                  )}
                 </For>
               </tbody>
             </table>

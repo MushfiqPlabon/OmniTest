@@ -51,6 +51,7 @@ async def test_16_list_materials_with_filter_and_search(student_headers, materia
     data = r.json()
     assert data["total"] >= 1
     assert {m["subject"] for m in data["items"]} == {"science"}
+    assert all("content" not in m for m in data["items"])
 
 
 @pytest.mark.asyncio

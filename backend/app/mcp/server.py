@@ -1,8 +1,4 @@
-"""Model Context Protocol (MCP) server exposing OmniTest tools, resources, and prompts.
-
-External AI clients connect over authenticated HTTP (`/mcp`) or local stdio
-(`python -m app.mcp.server`), delegating directly to `app.modules.chat.tools`.
-"""
+"""Model Context Protocol (MCP) server exposing OmniTest tools, resources, and prompts."""
 
 from typing import Annotated
 
@@ -10,23 +6,22 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from pydantic import Field
-from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.exceptions import UnauthorizedError
-from app.core.schemas import DifficultyLevel, QuestionType
+from app.core.exceptions import NotFoundError, UnauthorizedError
+from app.core.schemas import DifficultyLevel, QuestionType, SlugField
 from app.core.security import extract_user_id_from_token
-from app.integrations.llm.tools import GenerateQuizArgs, SearchMaterialsArgs
-from app.modules.auth.models import User
+from app.modules.auth.repositories import AuthRepository
+from app.modules.chat.schemas import GenerateQuizArgs, SearchMaterialsArgs
 from app.modules.chat.tools import run_generate_practice_quiz, run_search_study_materials
 from app.modules.materials.repositories import MaterialRepository
+from app.modules.materials.services import MaterialService
 
 
 async def _is_active_user(user_id: int) -> bool:
-    """Confirm the token's user still exists and is active in PostgreSQL."""
+    """Confirm the token's user still exists and is active via `AuthRepository`."""
     async with AsyncSessionLocal() as session:
-        stmt = select(User.is_active).where(User.id == user_id)
-        return bool((await session.execute(stmt)).scalar_one_or_none())
+        return await AuthRepository(session).is_active_user(user_id)
 
 
 class JWTAuth(TokenVerifier):
@@ -66,15 +61,14 @@ async def search_study_materials(
 
 @mcp.tool()
 async def generate_practice_quiz(
-    subject: str,
-    topic: str,
+    subject: SlugField,
+    topic: SlugField,
     difficulty: DifficultyLevel = "medium",
-    num_questions: Annotated[int, Field(ge=1, le=10)] = 3,
+    num_questions: Annotated[int, Field(ge=1, le=10)] = 5,
     question_type: QuestionType = "mcq",
     user_id: int | None = None,
 ) -> str:
     """Generate and save an AI practice quiz in PostgreSQL for GED/SAT prep."""
-    # On HTTP `/mcp`, derive user_id strictly from the verified JWT (never caller input).
     access = get_access_token()
     effective_user_id = int(access.client_id) if access else user_id
     if effective_user_id is None:
@@ -95,16 +89,12 @@ async def generate_practice_quiz(
 
 
 @mcp.resource("study-material://{material_id}")
-async def get_study_material_resource(material_id: str) -> str:
-    """Read complete study material content from PostgreSQL by ID."""
-    try:
-        parsed_id = int(material_id)
-    except ValueError:
-        return "Invalid material_id format"
-
+async def get_study_material_resource(material_id: int) -> str:
+    """Read complete study material content from PostgreSQL via `MaterialService`."""
     async with AsyncSessionLocal() as session:
-        material = await MaterialRepository(session).get_by_id(parsed_id)
-        if not material:
+        try:
+            material = await MaterialService(MaterialRepository(session)).get_by_id(material_id)
+        except NotFoundError:
             return f"Study material #{material_id} not found."
 
     return (

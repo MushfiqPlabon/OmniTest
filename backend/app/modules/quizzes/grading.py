@@ -1,11 +1,4 @@
-"""Pure quiz grading helpers isolated from database and HTTP layers.
-
-When it runs: Invoked by `QuizService.submit_attempt` when a student submits answers.
-How & why: Normalizes MCQ numbers/letters (`1->A`), normalizes whitespace and edge
-punctuation on text answers, and computes feedback without SQLAlchemy or FastAPI.
-"""
-
-import re
+"""Pure quiz grading helpers isolated from database and HTTP layers."""
 
 from app.core.utils import calculate_percentage
 from app.modules.quizzes.models import Question, Quiz
@@ -23,9 +16,8 @@ def normalize_mcq_answer(answer: str) -> str:
 
 
 def _normalize_text_answer(answer: str) -> str:
-    """Collapse extra whitespace and strip edge punctuation for fair short-answer matching."""
-    collapsed = re.sub(r"\s+", " ", answer.strip())
-    return collapsed.strip(".,;:!?").upper()
+    """Collapse extra whitespace in C and strip edge punctuation for fair short-answer matching."""
+    return " ".join(answer.split()).strip(".,;:!?").upper()
 
 
 def _answers_match(question: Question, submitted: str) -> bool:
@@ -62,9 +54,15 @@ def grade_quiz_attempt(
     quiz: Quiz,
     submitted_answers: dict[str, str],
 ) -> tuple[int, int, float, str, list[AttemptDetailItem]]:
-    """Grade submitted answers against `quiz.questions` and build per-question details."""
+    """Grade submitted answers against `quiz.questions` in one pass."""
     answer_by_qid = {int(q_id.strip()): ans for q_id, ans in submitted_answers.items()}
-    details = [_grade_question(question, answer_by_qid) for question in quiz.questions]
-    correct_count = sum(1 for item in details if item.is_correct)
-    percentage = calculate_percentage(correct_count, len(quiz.questions))
-    return correct_count, len(quiz.questions), percentage, _build_feedback(percentage), details
+    details: list[AttemptDetailItem] = []
+    correct_count = 0
+    for question in quiz.questions:
+        item = _grade_question(question, answer_by_qid)
+        if item.is_correct:
+            correct_count += 1
+        details.append(item)
+    total = len(quiz.questions)
+    percentage = calculate_percentage(correct_count, total)
+    return correct_count, total, percentage, _build_feedback(percentage), details

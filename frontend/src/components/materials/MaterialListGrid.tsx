@@ -30,10 +30,10 @@ export function MaterialsHeader(props: { isAdmin: boolean; onAdd: () => void }) 
 }
 
 export function MaterialListGrid(props: {
-  data: { items: Schemas["MaterialResponse"][]; page: number; pages: number; total: number; offline?: boolean };
+  data: { items: Schemas["MaterialSummaryResponse"][]; page: number; pages: number; total: number; offline?: boolean };
   pending: boolean;
-  onRead: (m: Schemas["MaterialResponse"]) => void;
-  actionsFor: (m: Schemas["MaterialResponse"]) => JSX.Element;
+  onRead: (m: Schemas["MaterialSummaryResponse"]) => void;
+  actionsFor: (m: Schemas["MaterialSummaryResponse"]) => JSX.Element;
   onPageChange: (page: number) => void;
 }) {
   return (

@@ -1,20 +1,11 @@
-"""Business logic for study guides, chunking, and pgvector RAG search.
-
-When & how: Saves guides via `BaseRepository`, then splits text into 500-char
-chunks (50 overlap) and embeds them on create, upload, or content edits.
-Why: Softly warns on transient embedding failures so saving guides never aborts.
-"""
+"""Business logic for study guides, chunking, and pgvector RAG search."""
 
 import logging
 
-from fastapi import UploadFile
 from fastapi_pagination import Page, Params
+from sqlalchemy.orm import defer
 
-from app.core.constants import CHUNK_OVERLAP, CHUNK_SIZE
-from app.core.database import release_transaction
-from app.core.schemas import DifficultyLevel
 from app.core.utils import chunk_text
-from app.filters import StudyMaterialFilter
 from app.integrations import embedding
 from app.modules.materials.models import StudyMaterial
 from app.modules.materials.repositories import MaterialRepository
@@ -23,9 +14,10 @@ from app.modules.materials.schemas import (
     KnowledgeChunkResponse,
     MaterialCreate,
     MaterialResponse,
+    MaterialSummaryResponse,
     MaterialUpdate,
+    StudyMaterialFilter,
 )
-from app.modules.materials.uploads import parse_uploaded_material
 
 logger = logging.getLogger("omnitest.materials")
 
@@ -44,20 +36,6 @@ class MaterialService:
         await self.try_ingest_chunks(response.id, response.content)
         return response
 
-    async def upload_material(
-        self,
-        *,
-        file: UploadFile,
-        title: str,
-        subject: str,
-        topic: str,
-        difficulty: DifficultyLevel,
-        user_id: int | None = None,
-    ) -> MaterialResponse:
-        """Parse an uploaded `.md`/`.txt` file and store it as a study material."""
-        create_dto = await parse_uploaded_material(file, title, subject, topic, difficulty)
-        return await self.create_material(create_dto, user_id=user_id)
-
     async def get_by_id(self, material_id: int) -> MaterialResponse:
         """Fetch one study guide or raise HTTP 404 NotFoundError."""
         material = await self.repo.get_or_404(material_id, "Study material")
@@ -65,20 +43,28 @@ class MaterialService:
 
     async def list_materials(
         self,
-        filters: StudyMaterialFilter | None = None,
-        params: Params | None = None,
-    ) -> Page[MaterialResponse]:
-        """Return paginated study guides matching optional filters and keyword search."""
-        return await self.repo.list_filtered(filters=filters, params=params, schema=MaterialResponse)
+        filters: StudyMaterialFilter,
+        params: Params,
+    ) -> Page[MaterialSummaryResponse]:
+        """Return paginated study guide metadata (deferring TOAST `content` blobs)."""
+        return await self.repo.list_filtered(
+            filters=filters,
+            params=params,
+            schema=MaterialSummaryResponse,
+            options=(defer(StudyMaterial.content),),
+        )
 
     async def update_material(self, material_id: int, data: MaterialUpdate) -> MaterialResponse:
-        """Partially update fields sent by the caller and re-embed chunks if content changed."""
-        material = await self.repo.get_or_404(material_id, "Study material")
+        """Partially update fields sent by the caller and re-embed chunks only if content changed."""
         update_dict = data.model_dump(exclude_unset=True)
-        updated = await self.repo.update(material, update_dict)
+        content_changed = False
+        if "content" in update_dict:
+            existing = await self.repo.get_or_404(material_id, "Study material")
+            content_changed = update_dict["content"] != existing.content
+        updated = await self.repo.update_by_id(material_id, update_dict, "Study material")
         response = MaterialResponse.model_validate(updated)
 
-        if "content" in update_dict:
+        if content_changed:
             await self.try_ingest_chunks(response.id, response.content)
         return response
 
@@ -91,15 +77,15 @@ class MaterialService:
         try:
             await self.ingest_material_chunks(material_id, content)
         except Exception as exc:
-            await release_transaction(self.repo.session)
+            await self.repo.release_transaction()
             logger.warning("Failed to ingest chunks for material %s: %s", material_id, exc)
 
     async def ingest_material_chunks(self, material_id: int, content: str) -> int:
         """Split material text into overlapping chunks, embed them, and replace stored vectors."""
-        raw_chunks = chunk_text(content, chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+        raw_chunks = chunk_text(content)
         if not raw_chunks:
             return 0
-        await release_transaction(self.repo.session)
+        await self.repo.release_transaction()
         vectors = await embedding.embed_texts(raw_chunks)
         if len(vectors) != len(raw_chunks):
             raise ValueError("Embedding count did not match chunk count")
@@ -122,7 +108,7 @@ class MaterialService:
         min_similarity: float = 0.0,
     ) -> list[KnowledgeChunkResponse]:
         """Embed a query, run pgvector cosine similarity search, and return matching chunks."""
-        await release_transaction(self.repo.session)
+        await self.repo.release_transaction()
         query_vec = await embedding.embed_query(query)
         rows = await self.repo.search_similar_chunks(query_vec, limit=limit)
         return [

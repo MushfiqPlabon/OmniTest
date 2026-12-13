@@ -2,54 +2,12 @@ import { ArrowRight, Compass, Flame, GraduationCap, Sparkles } from "@lucide/sol
 import { useNavigate } from "@solidjs/router";
 import { createMemo, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
-import { meanOrNull } from "@/lib/format";
+import { estimateExamBands } from "@/lib/format";
 import { dueCount } from "@/lib/srsDeck";
-import {
-  computeRegressionForecast,
-  computeScoreStats,
-  computeStudyStreak,
-  essayPercent,
-  estimateExamBands,
-} from "@/lib/stats";
 
-function findWeakestSubject(attempts: Schemas["UserAttemptSummaryResponse"][], essays: Schemas["EssayResponse"][]) {
-  const map = new Map<string, number[]>();
-  const pushScore = (key: string, val: number) => {
-    let list = map.get(key);
-    if (!list) {
-      list = [];
-      map.set(key, list);
-    }
-    list.push(val);
-  };
-  for (const a of attempts) pushScore((a.quiz_subject ?? "general").trim().toLowerCase() || "general", a.percentage);
-  for (const e of essays) pushScore((e.subject ?? "writing").trim().toLowerCase() || "writing", essayPercent(e));
-
-  let weakest: { subject: string; avg: number } | null = null;
-  for (const [subject, vals] of map) {
-    const avg = meanOrNull(vals);
-    if (avg !== null && (!weakest || avg < weakest.avg)) weakest = { subject, avg };
-  }
-  return weakest;
-}
-
-export function ReadinessInsights(props: {
-  attempts: Schemas["UserAttemptSummaryResponse"][];
-  essays: Schemas["EssayResponse"][];
-}) {
+export function ReadinessInsights(props: { data: Schemas["StudentAnalyticsResponse"] }) {
   const navigate = useNavigate();
-  const qSorted = createMemo(() =>
-    [...props.attempts]
-      .sort((a, b) => a.completed_at.localeCompare(b.completed_at))
-      .map((a) => Math.round(a.percentage)),
-  );
-  const stats = createMemo(() => computeScoreStats([...qSorted(), ...props.essays.map(essayPercent)]));
-  const reg = createMemo(() => computeRegressionForecast(qSorted(), 1));
-  const band = createMemo(() => estimateExamBands(stats().median));
-  const streak = createMemo(() =>
-    computeStudyStreak([...props.attempts.map((a) => a.completed_at), ...props.essays.map((e) => e.created_at)]),
-  );
-  const weakest = createMemo(() => findWeakestSubject(props.attempts, props.essays));
+  const band = createMemo(() => estimateExamBands(props.data.median_pct));
 
   return (
     <div class="grid gap-4 lg:grid-cols-3">
@@ -62,7 +20,7 @@ export function ReadinessInsights(props: {
           GED ~{band().ged ?? "—"} · SAT ~{band().sat ?? "—"}
         </p>
         <p class="mt-0.5 text-xs text-muted">
-          Tier: <strong class="text-brand">{band().tier}</strong> · StdDev ±{stats().stdDev ?? "—"}%
+          Tier: <strong class="text-brand">{band().tier}</strong> · StdDev ±{props.data.std_dev_pct ?? "—"}%
         </p>
       </div>
 
@@ -72,13 +30,13 @@ export function ReadinessInsights(props: {
           <Flame class="h-4 w-4 text-accent" />
         </div>
         <p class="mt-2 text-lg font-bold text-ink tabular-nums">
-          {streak().currentStreak} day streak ({streak().activeDays} active days)
+          {props.data.streak.current_streak} day streak ({props.data.streak.active_days} active days)
         </p>
         <p class="mt-0.5 text-xs text-muted tabular-nums">
-          <Show when={reg()} fallback={<span>Take 2+ quizzes to unlock regression forecast</span>}>
+          <Show when={props.data.forecast} fallback={<span>Take 2+ quizzes to unlock regression forecast</span>}>
             {(r) => (
               <span>
-                Next quiz projection: {r().projectedNext}% ({r().slope >= 0 ? "+" : ""}
+                Next quiz projection: {r().projected_next}% ({r().slope >= 0 ? "+" : ""}
                 {r().slope}%/quiz)
               </span>
             )}
@@ -110,7 +68,7 @@ export function ReadinessInsights(props: {
           }
         >
           <Show
-            when={weakest()}
+            when={props.data.weakest_subject}
             fallback={<p class="mt-2 text-xs text-muted">Complete a drill to get targeted tips.</p>}
           >
             {(w) => (

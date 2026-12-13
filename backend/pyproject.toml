@@ -63,6 +63,5 @@ ignore = [
 "alembic/*" = ["F401"]
 "__init__.py" = ["F401"]
 "tests/*" = ["F401", "B018", "SIM115", "E402"]
-"scripts/*" = ["F401"]
 
 

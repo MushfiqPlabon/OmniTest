@@ -1,6 +1,6 @@
 import { Plus } from "@lucide/solid";
 import { useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
@@ -8,9 +8,10 @@ import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-import { fetchQuizzesPage, syncQuizPalette } from "@/lib/quizDraft";
+import { fetchQuizzesPage } from "@/lib/quizDraft";
 import { useAuth } from "@/state/auth";
-import { usePagedFilters } from "@/state/filters";
+import { syncQuizPalette, usePaletteSync } from "@/state/commandRegistry";
+import { parsePositiveIntParam, usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 import { useConfirmDelete } from "@/state/useConfirmDelete";
 
@@ -24,24 +25,9 @@ export function QuizzesPage() {
 
   const listPage = createMemo(async () => fetchQuizzesPage(apiQuery(8)));
 
-  createEffect(
-    () => {
-      if (isPending(() => listPage())) return null;
-      try {
-        return listPage().items;
-      } catch {
-        return null;
-      }
-    },
-    (items) => {
-      if (items) syncQuizPalette(items);
-    },
-  );
+  usePaletteSync(() => listPage().items, syncQuizPalette);
 
-  const deepLinkQuizId = () => {
-    const raw = typeof searchParams.quizId === "string" ? Number(searchParams.quizId) : 0;
-    return Number.isInteger(raw) && raw > 0 ? raw : null;
-  };
+  const deepLinkQuizId = () => parsePositiveIntParam(searchParams.quizId);
 
   const effectiveId = createMemo(() => {
     const dl = deepLinkQuizId();

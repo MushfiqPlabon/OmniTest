@@ -1,6 +1,7 @@
 import { Layers } from "@lucide/solid";
 import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { textCollator } from "@/lib/format";
 
 interface SubjectRow {
   subject: string;
@@ -10,25 +11,28 @@ interface SubjectRow {
 }
 
 function buildCoverage(
-  materials: Schemas["MaterialResponse"][],
+  materials: Schemas["MaterialSummaryResponse"][],
   quizzes: Schemas["QuizResponse"][],
   prompts: Schemas["PromptResponse"][],
 ): SubjectRow[] {
   const map = new Map<string, SubjectRow>();
   const touch = (raw: string) => {
     const key = raw.trim() || "General";
-    const row = map.get(key) ?? { subject: key, materials: 0, quizzes: 0, prompts: 0 };
-    map.set(key, row);
+    let row = map.get(key);
+    if (!row) {
+      row = { subject: key, materials: 0, quizzes: 0, prompts: 0 };
+      map.set(key, row);
+    }
     return row;
   };
   for (const m of materials) touch(m.subject).materials += 1;
   for (const q of quizzes) touch(q.subject).quizzes += 1;
   for (const p of prompts) touch(p.subject).prompts += 1;
-  return Array.from(map.values()).toSorted((a, b) => a.subject.localeCompare(b.subject));
+  return Array.from(map.values()).toSorted((a, b) => textCollator.compare(a.subject, b.subject));
 }
 
 export function CurriculumCoverageCard(props: {
-  materials: Schemas["MaterialResponse"][];
+  materials: Schemas["MaterialSummaryResponse"][];
   quizzes: Schemas["QuizResponse"][];
   prompts: Schemas["PromptResponse"][];
 }) {

@@ -18,7 +18,10 @@ export function ReviewPage() {
     });
   });
 
-  const dueCards = createMemo(() => deck().filter((c) => isDue(c)));
+  const dueCards = createMemo(() => {
+    const nowMs = Date.now();
+    return deck().filter((c) => isDue(c, nowMs));
+  });
 
   const onRate = async (id: string, grade: Grade) => {
     const next = await rateDeckCard(id, grade);

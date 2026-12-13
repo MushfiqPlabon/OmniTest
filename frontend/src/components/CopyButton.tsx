@@ -1,11 +1,10 @@
 import { Check, Copy } from "@lucide/solid";
 import { createSignal, onCleanup, Show } from "solid-js";
 
-let lastStatusMsg = "";
-
 export function CopyButton(props: { text: string; label?: string }) {
   const [status, setStatus] = createSignal<"idle" | "copied" | "failed">("idle");
   const [announcement, setAnnouncement] = createSignal("");
+  let lastStatusMsg = "";
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   onCleanup(() => clearTimeout(timer));

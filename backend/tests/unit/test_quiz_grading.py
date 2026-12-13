@@ -43,6 +43,8 @@ def test_attempt_create_and_quiz_create_validation():
         AttemptCreate(answers={"abc": "A"})
     with pytest.raises(ValidationError, match="Duplicate"):
         AttemptCreate(answers={"1": "A", " 1 ": "B"})
+    normalized = AttemptCreate(answers={" 01 ": "B"})
+    assert normalized.answers == {"1": "B"}
     with pytest.raises(ValidationError):
         QuizCreate(title="Empty Quiz", subject="math", topic="algebra", questions=[])
 

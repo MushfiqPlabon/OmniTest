@@ -1,30 +1,38 @@
 import { Printer } from "@lucide/solid";
-import { createSignal, For, Show } from "solid-js";
-import { essayPercent, type StudentSummary } from "@/components/admin/adminStats";
+import { createMemo, createSignal, For, Show } from "solid-js";
+import { api, type Schemas, unwrap } from "@/api/client";
 import { GlassDialog } from "@/components/GlassDialog";
-import { formatShortDate } from "@/lib/format";
+import { AsyncBoundary } from "@/components/States";
+import { TabList } from "@/components/TabList";
+import { formatShortDate, toPercent } from "@/lib/format";
 
-export function StudentDetailDialog(props: {
-  student: StudentSummary | null;
+function StudentDetailBody(props: {
+  userId: number;
+  student?: Schemas["StudentRosterItem"] | null;
   toggling: boolean;
-  onClose: () => void;
   onToggleActive: (userId: number, nextActive: boolean) => void;
 }) {
   const [tab, setTab] = createSignal<"quizzes" | "essays">("quizzes");
 
+  const detail = createMemo(async () => {
+    const [attRes, essRes, roster] = await Promise.all([
+      unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { user_id: props.userId, limit: 100 } } })),
+      unwrap(api.GET("/api/v1/essays", { params: { query: { user_id: props.userId, limit: 100 } } })),
+      props.student ? Promise.resolve(null) : unwrap(api.GET("/api/v1/analytics/students")),
+    ]);
+    const info = props.student ?? roster?.find((r) => r.id === props.userId) ?? null;
+    return { info, attempts: attRes.items, essays: essRes.items };
+  });
+
   return (
-    <GlassDialog
-      open={Boolean(props.student)}
-      title={props.student?.user.full_name ?? "Student Profile"}
-      onClose={() => props.onClose()}
-    >
-      <Show when={props.student} keyed>
-        {(s) => (
-          <div class="space-y-4">
+    <AsyncBoundary label="Loading student submissions…" rows={3}>
+      <div class="space-y-4">
+        <Show when={detail().info} keyed>
+          {(s) => (
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge bg-canvas p-3">
               <div>
-                <p class="text-xs font-medium text-ink">{s.user.email}</p>
-                <p class="text-[11px] text-muted">Joined {formatShortDate(s.user.created_at)}</p>
+                <p class="text-xs font-medium text-ink">{s.email}</p>
+                <p class="text-[11px] text-muted">Joined {formatShortDate(s.created_at)}</p>
               </div>
               <div class="no-print flex items-center gap-2">
                 <button
@@ -37,89 +45,99 @@ export function StudentDetailDialog(props: {
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={s.user.is_active ? "true" : "false"}
+                  aria-checked={s.is_active ? "true" : "false"}
                   disabled={props.toggling}
                   class={[
                     "glass-btn rounded-full px-3 py-1 text-xs font-semibold",
-                    s.user.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger",
+                    s.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger",
                   ]}
-                  onClick={() => props.onToggleActive(s.user.id, !s.user.is_active)}
+                  onClick={() => props.onToggleActive(s.id, !s.is_active)}
                 >
-                  {s.user.is_active ? "Active Account" : "Disabled"}
+                  {s.is_active ? "Active Account" : "Disabled"}
                 </button>
               </div>
             </div>
+          )}
+        </Show>
 
-            <div class="flex gap-4 border-b border-edge text-xs" role="tablist" aria-label="Student work tabs">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab() === "quizzes" ? "true" : "false"}
-                class="border-b-2 border-transparent pb-2 font-medium text-muted aria-selected:border-accent aria-selected:text-ink"
-                onClick={() => setTab("quizzes")}
-              >
-                Quiz Attempts ({s.attempts.length})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={tab() === "essays" ? "true" : "false"}
-                class="border-b-2 border-transparent pb-2 font-medium text-muted aria-selected:border-accent aria-selected:text-ink"
-                onClick={() => setTab("essays")}
-              >
-                Essay Submissions ({s.essays.length})
-              </button>
+        <TabList
+          options={[
+            { value: "quizzes" as const, label: `Quiz Attempts (${detail().attempts.length})` },
+            { value: "essays" as const, label: `Essay Submissions (${detail().essays.length})` },
+          ]}
+          value={tab()}
+          onChange={setTab}
+          variant="underline"
+          ariaLabel="Student work tabs"
+        />
+
+        <Show when={tab() === "quizzes"}>
+          <Show
+            when={detail().attempts.length > 0}
+            fallback={<p class="text-xs text-muted">No quiz attempts submitted yet.</p>}
+          >
+            <div class="divide-y divide-edge text-xs">
+              <For each={detail().attempts}>
+                {(a) => (
+                  <div class="flex items-center justify-between py-2">
+                    <div>
+                      <p class="font-medium text-ink">{a.quiz_title ?? `Quiz #${a.quiz_id}`}</p>
+                      <p class="text-[11px] text-muted">
+                        {a.quiz_subject ?? "general"} · {formatShortDate(a.completed_at)}
+                      </p>
+                    </div>
+                    <span class="font-mono font-semibold text-brand tabular-nums">
+                      {a.score}/{a.max_score} ({Math.round(a.percentage)}%)
+                    </span>
+                  </div>
+                )}
+              </For>
             </div>
+          </Show>
+        </Show>
 
-            <Show when={tab() === "quizzes"}>
-              <Show
-                when={s.attempts.length > 0}
-                fallback={<p class="text-xs text-muted">No quiz attempts submitted yet.</p>}
-              >
-                <div class="divide-y divide-edge text-xs">
-                  <For each={s.attempts}>
-                    {(a) => (
-                      <div class="flex items-center justify-between py-2">
-                        <div>
-                          <p class="font-medium text-ink">{a.quiz_title ?? `Quiz #${a.quiz_id}`}</p>
-                          <p class="text-[11px] text-muted">
-                            {a.quiz_subject ?? "general"} · {formatShortDate(a.completed_at)}
-                          </p>
-                        </div>
-                        <span class="font-mono font-semibold text-brand tabular-nums">
-                          {a.score}/{a.max_score} ({Math.round(a.percentage)}%)
-                        </span>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </Show>
+        <Show when={tab() === "essays"}>
+          <Show when={detail().essays.length > 0} fallback={<p class="text-xs text-muted">No essays submitted yet.</p>}>
+            <div class="space-y-2.5 text-xs">
+              <For each={detail().essays}>
+                {(e) => (
+                  <div class="rounded-xl border border-edge bg-canvas p-3">
+                    <div class="mb-1 flex items-center justify-between">
+                      <span class="font-semibold text-ink">
+                        Prompt #{e.prompt_id} ({e.subject ?? "writing"})
+                      </span>
+                      <span class="font-mono font-semibold text-brand tabular-nums">
+                        {e.score}/{e.max_score} ({toPercent(e.score, e.max_score)}%)
+                      </span>
+                    </div>
+                    <p class="line-clamp-2 text-[11px] text-ink">{e.response_text}</p>
+                    <p class="mt-1.5 text-[11px] text-muted">AI Feedback: {e.feedback}</p>
+                  </div>
+                )}
+              </For>
+            </div>
+          </Show>
+        </Show>
+      </div>
+    </AsyncBoundary>
+  );
+}
 
-            <Show when={tab() === "essays"}>
-              <Show when={s.essays.length > 0} fallback={<p class="text-xs text-muted">No essays submitted yet.</p>}>
-                <div class="space-y-2.5 text-xs">
-                  <For each={s.essays}>
-                    {(e) => (
-                      <div class="rounded-xl border border-edge bg-canvas p-3">
-                        <div class="mb-1 flex items-center justify-between">
-                          <span class="font-semibold text-ink">
-                            Prompt #{e.prompt_id} ({e.subject ?? "writing"})
-                          </span>
-                          <span class="font-mono font-semibold text-brand tabular-nums">
-                            {e.score}/{e.max_score} ({essayPercent(e)}%)
-                          </span>
-                        </div>
-                        <p class="line-clamp-2 text-[11px] text-ink">{e.response_text}</p>
-                        <p class="mt-1.5 text-[11px] text-muted">AI Feedback: {e.feedback}</p>
-                      </div>
-                    )}
-                  </For>
-                </div>
-              </Show>
-            </Show>
-          </div>
-        )}
+export function StudentDetailDialog(props: {
+  userId: number | null;
+  student?: Schemas["StudentRosterItem"] | null;
+  toggling: boolean;
+  onClose: () => void;
+  onToggleActive: (userId: number, nextActive: boolean) => void;
+}) {
+  return (
+    <GlassDialog
+      open={props.userId !== null}
+      title={props.student?.full_name ?? (props.userId !== null ? `Student #${props.userId}` : "Student Profile")}
+      onClose={() => props.onClose()}
+    >
+      <Show when={props.userId} keyed>
+        {(uid) => <StudentDetailBody userId={uid} student={props.student} toggling={props.toggling} onToggleActive={props.onToggleActive} />}
       </Show>
     </GlassDialog>
   );

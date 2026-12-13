@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { type Difficulty, INPUT_CLS, SUBJECT_SUGGESTIONS } from "@/lib/format";
+import { type Difficulty, DIFFICULTIES, INPUT_CLS, SUBJECT_SUGGESTIONS } from "@/lib/format";
 
 export function CurriculumMetaFields(props: {
   listId: string;
@@ -41,13 +41,13 @@ export function CurriculumMetaFields(props: {
       <label class="space-y-1 text-xs font-medium text-ink">
         <span>Difficulty</span>
         <select
-          class={INPUT_CLS}
+          class={`${INPUT_CLS} capitalize`}
           value={props.difficulty}
           onChange={(e) => props.onDifficulty(e.currentTarget.value as Difficulty)}
         >
-          <option value="easy">Easy</option>
-          <option value="medium">Medium</option>
-          <option value="hard">Hard</option>
+          {DIFFICULTIES.map((d) => (
+            <option value={d}>{d}</option>
+          ))}
         </select>
       </label>
     </div>

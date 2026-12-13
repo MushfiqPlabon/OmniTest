@@ -23,12 +23,11 @@ export function trackFlightStart(): () => void {
   inFlight += 1;
   if (inFlight === 1 && typeof window !== "undefined") {
     startedAt = Date.now();
+    const updateElapsed = () => setSlowWakeupSeconds(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
     delayTimer = setTimeout(() => {
       if (inFlight <= 0) return;
-      setSlowWakeupSeconds(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
-      tickTimer = setInterval(() => {
-        setSlowWakeupSeconds(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
-      }, 1000);
+      updateElapsed();
+      tickTimer = setInterval(updateElapsed, 1000);
     }, 4000);
   }
   let ended = false;

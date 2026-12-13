@@ -1,9 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createContext, createMemo, createSignal, untrack, useContext } from "solid-js";
 import { ApiError, api, configureApiAuth, type Schemas, unwrap } from "@/api/client";
-import { setStorageUserScope } from "@/lib/format";
 import { resetDueCount } from "@/lib/srsDeck";
 import { clearPaletteRegistry } from "@/state/commandRegistry";
+import { setStorageUserScope } from "@/state/storageScope";
 import { useToast } from "@/state/toast";
 
 const TOKEN_KEY = "omnitest_jwt";
@@ -17,7 +17,6 @@ function readToken(): string | null {
 }
 
 interface AuthContextValue {
-  token: () => string | null;
   user: () => Schemas["UserResponse"] | null;
   isAdmin: () => boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -80,7 +79,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
     }
   });
 
-  const isAdmin = () => user()?.role === "admin";
+  const isAdmin = createMemo(() => user()?.role === "admin");
 
   const login = async (email: string, password: string) => {
     const data = await unwrap(api.POST("/api/v1/auth/login", { body: { email, password } }), true);
@@ -105,9 +104,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
     await login(email, password);
   };
 
-  return (
-    <AuthContext value={{ token, user, isAdmin, login, register, loginDemo, logout }}>{props.children}</AuthContext>
-  );
+  return <AuthContext value={{ user, isAdmin, login, register, loginDemo, logout }}>{props.children}</AuthContext>;
 }
 
 export function useAuth(): AuthContextValue {

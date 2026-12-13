@@ -2,7 +2,7 @@ import { get, set } from "idb-keyval";
 import { createSignal } from "solid-js";
 import { type Card, createEmptyCard, fsrs, type Grade, Grades, Rating, show_diff_message } from "ts-fsrs";
 import type { Schemas } from "@/api/client";
-import { scopedStorageKey } from "@/lib/format";
+import { scopedStorageKey } from "@/state/storageScope";
 
 export interface SrsCardEntry {
   id: string;
@@ -16,6 +16,7 @@ export interface SrsCardEntry {
   card: Card;
 }
 
+type DeckMap = Record<string, SrsCardEntry>;
 const DECK_BASE = "omnitest_srs_deck_v1";
 const deckKey = () => scopedStorageKey(DECK_BASE);
 const scheduler = fsrs();
@@ -27,32 +28,49 @@ export function resetDueCount(): void {
   setDueCount(0);
 }
 
-const isDue = (c: SrsCardEntry, now = new Date()) => new Date(c.card.due).getTime() <= now.getTime();
+export const isDue = (c: SrsCardEntry, nowMs = Date.now()) => c.card.due.getTime() <= nowMs;
+
 const normalizeCard = (c: Card): Card => ({
   ...c,
-  due: new Date(c.due),
-  last_review: c.last_review ? new Date(c.last_review) : undefined,
+  due: c.due instanceof Date ? c.due : new Date(c.due),
+  last_review: c.last_review ? (c.last_review instanceof Date ? c.last_review : new Date(c.last_review)) : undefined,
 });
 
-export async function loadDeck(): Promise<SrsCardEntry[]> {
+function countDue(map: DeckMap, nowMs = Date.now()): number {
+  let count = 0;
+  for (const id in map) {
+    if (map[id].card.due.getTime() <= nowMs) count += 1;
+  }
+  return count;
+}
+
+async function readDeckMap(): Promise<DeckMap> {
   try {
-    const raw = (await get<SrsCardEntry[]>(deckKey())) ?? [];
-    const list = raw.map((e) => ({ ...e, card: normalizeCard(e.card) }));
-    setDueCount(list.filter((c) => isDue(c)).length);
-    return list;
+    const raw = await get<DeckMap | SrsCardEntry[]>(deckKey());
+    if (!raw) return {};
+    const out: DeckMap = {};
+    const entries = Array.isArray(raw) ? raw : Object.values(raw);
+    for (const e of entries) out[e.id] = { ...e, card: normalizeCard(e.card) };
+    return out;
   } catch {
-    return [];
+    return {};
   }
 }
 
-async function saveDeck(list: SrsCardEntry[]): Promise<SrsCardEntry[]> {
-  setDueCount(list.filter((c) => isDue(c)).length);
+export async function loadDeck(): Promise<SrsCardEntry[]> {
+  const map = await readDeckMap();
+  setDueCount(countDue(map));
+  return Object.values(map);
+}
+
+async function saveDeckMap(map: DeckMap): Promise<SrsCardEntry[]> {
+  setDueCount(countDue(map));
   try {
-    await set(deckKey(), list);
+    await set(deckKey(), map);
   } catch {
     // Ignore storage quota/privacy restrictions.
   }
-  return list;
+  return Object.values(map);
 }
 
 export async function recordMissedQuestions(
@@ -62,15 +80,14 @@ export async function recordMissedQuestions(
   const missed = details.filter((d) => !d.is_correct);
   if (missed.length === 0) return 0;
   const now = new Date();
-  const deck = await loadDeck();
-  const byId = new Map(deck.map((c) => [c.id, c]));
+  const map = await readDeckMap();
   let added = 0;
   for (const m of missed) {
     const id = `${quiz.id}:${m.question_id}`;
-    const prev = byId.get(id);
+    const prev = map[id];
     if (!prev) added += 1;
-    const nextCard = prev ? scheduler.next(normalizeCard(prev.card), now, Rating.Again).card : createEmptyCard(now);
-    byId.set(id, {
+    const nextCard = prev ? scheduler.next(prev.card, now, Rating.Again).card : createEmptyCard(now);
+    map[id] = {
       id,
       quizId: quiz.id,
       quizTitle: quiz.title,
@@ -80,9 +97,9 @@ export async function recordMissedQuestions(
       correctAnswer: m.correct_answer,
       explanation: m.explanation ?? "",
       card: nextCard,
-    });
+    };
   }
-  await saveDeck([...byId.values()]);
+  await saveDeckMap(map);
   return added;
 }
 
@@ -104,18 +121,16 @@ export function previewIntervals(card: Card) {
 }
 
 export async function rateDeckCard(id: string, grade: Grade): Promise<SrsCardEntry[]> {
-  const deck = await loadDeck();
-  const updated = deck.map((entry) => {
-    if (entry.id !== id) return entry;
-    const res = scheduler.next(normalizeCard(entry.card), new Date(), grade);
-    return { ...entry, card: res.card };
-  });
-  return saveDeck(updated);
+  const map = await readDeckMap();
+  const entry = map[id];
+  if (entry) {
+    map[id] = { ...entry, card: scheduler.next(entry.card, new Date(), grade).card };
+  }
+  return saveDeckMap(map);
 }
 
 export async function removeDeckCard(id: string): Promise<SrsCardEntry[]> {
-  const deck = await loadDeck();
-  return saveDeck(deck.filter((c) => c.id !== id));
+  const map = await readDeckMap();
+  delete map[id];
+  return saveDeckMap(map);
 }
-
-export { isDue };

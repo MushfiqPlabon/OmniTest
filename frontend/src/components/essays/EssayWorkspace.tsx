@@ -1,11 +1,12 @@
 import { ArrowLeft, Send } from "@lucide/solid";
-import { createMemo, createSignal, Show, untrack } from "solid-js";
+import { createDeferred, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { EssayRubricChecklist } from "@/components/essays/EssayRubricChecklist";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
+import { loadEssayDraft, saveEssayDraft } from "@/lib/essayDraft";
 import { errorMessage } from "@/lib/format";
-import { analyzeReadability, loadEssayDraft, saveEssayDraft } from "@/lib/readability";
+import { analyzeReadability } from "@/lib/readability";
 import { useToast } from "@/state/toast";
 
 interface EssayWorkspaceProps {
@@ -19,13 +20,23 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
   const [draft, setDraft] = createSignal(untrack(() => loadEssayDraft(props.prompt.id)));
   const [submitting, setSubmitting] = createSignal(false);
   const [graded, setGraded] = createSignal<Schemas["EssayResponse"] | null>(null);
+  let draftTimer: ReturnType<typeof setTimeout> | undefined;
+  const saveNow = (val: string) => {
+    clearTimeout(draftTimer);
+    draftTimer = undefined;
+    saveEssayDraft(props.prompt.id, val);
+  };
+  onCleanup(() => draftTimer && saveNow(draft()));
 
   const updateDraft = (val: string) => {
     setDraft(val);
-    saveEssayDraft(props.prompt.id, val);
+    if (!val) return saveNow("");
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(() => saveNow(val), 300);
   };
 
-  const metrics = createMemo(() => analyzeReadability(draft()));
+  const deferredDraft = createDeferred(draft);
+  const metrics = createMemo(() => analyzeReadability(deferredDraft()));
   const wordCount = () => metrics().words;
 
   const submitEssay = async (e: SubmitEvent) => {

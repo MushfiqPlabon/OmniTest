@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
+import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { EssayRubricFields } from "@/components/essays/EssayRubricFields";
 import { GlassDialog } from "@/components/GlassDialog";
 import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
@@ -85,22 +86,11 @@ function EssayPromptForm(props: {
         criteria={criteria()}
         onChangeCriteria={setCriteria}
       />
-      <div class="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="rounded-xl border border-edge px-4 py-2 text-xs font-medium text-muted"
-          onClick={() => props.onClose()}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="glass-btn rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink disabled:opacity-50"
-          disabled={saving()}
-        >
-          {saving() ? "Saving..." : props.editing ? "Save changes" : "Create prompt"}
-        </button>
-      </div>
+      <DialogFormFooter
+        saving={saving()}
+        submitLabel={props.editing ? "Save changes" : "Create prompt"}
+        onCancel={props.onClose}
+      />
     </form>
   );
 }

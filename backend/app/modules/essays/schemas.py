@@ -1,10 +1,21 @@
-"""Pydantic schemas for essay prompts, scoring rubrics, student submissions, and Gemini evaluation."""
+"""Pydantic schemas and filter definition for essay prompts, rubrics, and grading."""
 
 from datetime import datetime
 
+from fastapi_filter.contrib.sqlalchemy import Filter
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.schemas import DifficultyLevel, PatchModel, SlugField
+from app.core.filters import SearchFilterFields
+from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase
+from app.modules.essays.models import EssayPrompt
+
+
+class EssayPromptFilter(SearchFilterFields):
+    """Filters for EssayPrompt list queries."""
+
+    class Constants(Filter.Constants):
+        model = EssayPrompt
+        search_model_fields = ["topic", "prompt_text"]
 
 
 class RubricCriterion(BaseModel):
@@ -34,40 +45,25 @@ def default_essay_rubric() -> EssayRubric:
     )
 
 
-class PromptCreate(BaseModel):
+class PromptCreate(CurriculumCreateBase):
     """Request body for creating a new essay prompt."""
 
-    subject: SlugField
-    topic: SlugField
     prompt_text: str = Field(..., min_length=10)
     rubric: EssayRubric = Field(default_factory=default_essay_rubric)
-    difficulty: DifficultyLevel = "medium"
 
 
-class PromptUpdate(PatchModel):
+class PromptUpdate(CurriculumUpdateBase):
     """Partial `PATCH` payload for editing an existing essay prompt."""
 
-    subject: SlugField | None = None
-    topic: SlugField | None = None
     prompt_text: str | None = Field(default=None, min_length=10)
     rubric: EssayRubric | None = None
-    difficulty: DifficultyLevel | None = None
 
 
-class PromptResponse(BaseModel):
+class PromptResponse(CurriculumResponseBase):
     """Public representation of a stored essay prompt and its rubric."""
 
-    id: int
-    subject: str
-    topic: str
     prompt_text: str
     rubric: EssayRubric
-    difficulty: str
-    created_by: int | None
-    created_at: datetime
-    updated_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class EssaySubmit(BaseModel):

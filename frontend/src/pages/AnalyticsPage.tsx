@@ -9,22 +9,11 @@ import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
 import { KpiCard } from "@/components/KpiCard";
 import { ScoreChart } from "@/components/ScoreChart";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-import { meanOrNull } from "@/lib/format";
-import { essayPercent } from "@/lib/stats";
 
-const avgPctLabel = (vals: number[]) => {
-  const m = meanOrNull(vals);
-  return m !== null ? `${m}%` : "—";
-};
+const pctLabel = (v: number | null) => (v !== null ? `${v}%` : "—");
 
 export function AnalyticsPage() {
-  const summary = createMemo(async () => {
-    const [attempts, essays] = await Promise.all([
-      unwrap(api.GET("/api/v1/quizzes/attempts/my", { params: { query: { limit: 50, offset: 0 } } })),
-      unwrap(api.GET("/api/v1/essays/my", { params: { query: { limit: 50, offset: 0 } } })),
-    ]);
-    return { attempts, essays };
-  });
+  const analytics = createMemo(async () => unwrap(api.GET("/api/v1/analytics/me")));
 
   return (
     <div class="space-y-6">
@@ -37,9 +26,9 @@ export function AnalyticsPage() {
         </p>
       </div>
 
-      <AsyncBoundary label="Loading performance analytics…" rows={4} onRetry={() => void refresh(summary)}>
+      <AsyncBoundary label="Loading performance analytics…" rows={4} onRetry={() => void refresh(analytics)}>
         <Show
-          when={summary().attempts.length > 0 || summary().essays.length > 0}
+          when={analytics().quiz_count > 0 || analytics().essay_count > 0}
           fallback={
             <EmptyState
               title="No graded activity yet"
@@ -47,54 +36,54 @@ export function AnalyticsPage() {
             />
           }
         >
-          <div class={["space-y-6", isPending(() => summary()) ? "opacity-70 transition-opacity" : ""]}>
+          <div class={["space-y-6", isPending(() => analytics()) ? "opacity-70 transition-opacity" : ""]}>
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <KpiCard
                 label="Quizzes Taken"
-                value={summary().attempts.length}
+                value={analytics().quiz_count}
                 icon={<CheckCircle2 class="h-4 w-4 text-brand" />}
               />
               <KpiCard
                 label="Avg Quiz Score"
-                value={avgPctLabel(summary().attempts.map((a) => a.percentage))}
+                value={pctLabel(analytics().avg_quiz_pct)}
                 icon={<TrendingUp class="h-4 w-4 text-brand" />}
               />
               <KpiCard
                 label="Essays Graded"
-                value={summary().essays.length}
+                value={analytics().essay_count}
                 icon={<PenTool class="h-4 w-4 text-brand" />}
               />
               <KpiCard
                 label="Avg Essay Score"
-                value={avgPctLabel(summary().essays.map(essayPercent))}
+                value={pctLabel(analytics().avg_essay_pct)}
                 icon={<Award class="h-4 w-4 text-brand" />}
               />
             </div>
-            <ReadinessInsights attempts={summary().attempts} essays={summary().essays} />
-            <WhatIfSimulator
-              scores={[
-                ...summary().attempts.map((a) => Math.round(a.percentage)),
-                ...summary().essays.map(essayPercent),
-              ]}
-            />
+            <ReadinessInsights data={analytics()} />
+            <WhatIfSimulator sortedScores={analytics().sorted_scores} />
             <div class="grid gap-5 lg:grid-cols-3">
               <ScoreChart
                 title="Score Trend & Forecast (%)"
-                buildConfig={(isDark) => buildTrendConfig(summary().attempts, summary().essays, isDark)}
+                buildConfig={(isDark) =>
+                  buildTrendConfig(
+                    analytics().trend_quiz_scores,
+                    analytics().trend_essay_scores,
+                    analytics().forecast,
+                    isDark,
+                  )
+                }
               />
               <ScoreChart
                 title="Average by Subject (%)"
-                buildConfig={(isDark) => buildSubjectConfig(summary().attempts, summary().essays, isDark)}
+                buildConfig={(isDark) => buildSubjectConfig(analytics().subjects, isDark)}
               />
               <ScoreChart
                 title="Subject Mastery Radar"
-                buildConfig={(isDark) => buildSubjectRadarConfig(summary().attempts, summary().essays, isDark)}
+                buildConfig={(isDark) => buildSubjectRadarConfig(analytics().subjects, isDark)}
               />
             </div>
-            <ActivityHeatmap
-              dates={[...summary().attempts.map((a) => a.completed_at), ...summary().essays.map((e) => e.created_at)]}
-            />
-            <RecentActivity attempts={summary().attempts} essays={summary().essays} />
+            <ActivityHeatmap days={analytics().heatmap} />
+            <RecentActivity attempts={analytics().recent_attempts} essays={analytics().recent_essays} />
           </div>
         </Show>
       </AsyncBoundary>

@@ -15,10 +15,10 @@ from app.core.utils import calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
 from app.integrations.llm.chat import _build_contents, _execute_tool_calls
 from app.integrations.llm.structured import strip_markdown_fences
-from app.integrations.llm.tools import GenerateQuizArgs, SearchMaterialsArgs, ToolSpec, build_function_declaration
-from app.modules.chat.schemas import ChatMessageSchema, ChatRequest
-from app.modules.chat.services import ChatService
+from app.integrations.llm.tools import ToolSpec, build_function_declaration
 from app.modules.chat import tools as chat_tools
+from app.modules.chat.schemas import ChatMessageSchema, ChatRequest, GenerateQuizArgs, SearchMaterialsArgs
+from app.modules.chat.services import ChatService, format_tutor_prompt
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult
 from app.modules.essays.services import _clamp_criteria_scores
 
@@ -66,8 +66,8 @@ async def test_execute_tool_calls_blocks_user_override_and_sanitizes_errors():
         _FakeFC("broken_tool", {"subject": "math", "topic": "algebra"}),
     ]
     executed, _ = await _execute_tool_calls(calls, tool_map)
-    assert executed[0]["result"] == {"user_id": 99, "num_questions": 3}
-    assert executed[1]["result"] == {"status": "error", "message": "Tool execution failed."}
+    assert executed[0].result == {"user_id": 99, "num_questions": 3}
+    assert executed[1].result == {"status": "error", "message": "Tool execution failed."}
     assert "SECRET_SQL_ERROR" not in str(executed[1])
 
 
@@ -79,7 +79,7 @@ def test_strip_markdown_fences_and_percentage_helpers():
 
 
 def test_build_contents_signals_missing_rag_context():
-    contents = _build_contents([], "What is tungsten?", rag_context=None)
+    contents = _build_contents([], format_tutor_prompt("What is tungsten?", rag_context=None))
     assert "No relevant study materials were found" in contents[-1].parts[0].text
 
 
@@ -183,9 +183,9 @@ async def test_chat_service_uses_minimal_db_queries():
                 messages=[SimpleNamespace(role="user", content="full")],
             )
 
-        async def get_recent_messages(self, session_id: int, limit: int = 20):
-            self.calls.append(("get_recent_messages", session_id, limit))
-            return [SimpleNamespace(role="user", content="db_turn")]
+        async def get_owned_session_with_recent(self, session_id: int, user_id: int, limit: int = 20):
+            self.calls.append(("get_owned_session_with_recent", session_id, user_id, limit))
+            return [{"role": "user", "content": "db_turn"}]
 
         async def delete_owned_session(self, session_id: int, user_id: int) -> bool:
             self.calls.append(("delete_owned_session", session_id, user_id))
@@ -210,7 +210,7 @@ async def test_chat_service_uses_minimal_db_queries():
 
     sid_db, hist_db = await svc._resolve_session_and_history(7, ChatRequest(message="Hi", session_id=2, history=[]))
     assert (sid_db, hist_db) == (2, [{"role": "user", "content": "db_turn"}])
-    assert repo.calls[-2:] == [("get_owned_session", 2, 7, False), ("get_recent_messages", 2, 20)]
+    assert repo.calls[-1] == ("get_owned_session_with_recent", 2, 7, 20)
 
 
 def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():
@@ -260,16 +260,9 @@ async def test_reingest_material_does_not_read_expired_orm_after_release(monkeyp
                 raise RuntimeError("expired ORM content accessed")
             return "Photosynthesis converts light energy into chemical energy."
 
-    class _FakeSession:
-        def in_transaction(self) -> bool:
-            return True
-
-        async def rollback(self) -> None:
-            state["expired"] = True
-
     class _FakeRepo:
-        def __init__(self):
-            self.session = _FakeSession()
+        async def release_transaction(self) -> None:
+            state["expired"] = True
 
         async def get_or_404(self, material_id: int, label: str = "Resource"):
             return _ExpiringMaterial()

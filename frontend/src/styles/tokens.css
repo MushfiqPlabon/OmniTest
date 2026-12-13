@@ -48,8 +48,12 @@
   --ui-ok: var(--ok-light);
   --ui-danger: var(--danger-light);
 
-  --sb-track: #e6eef0;
-  --sb-thumb: #7b8f94;
+  --sb-track-light: #e6eef0;
+  --sb-track-dark: #182328;
+  --sb-thumb-light: #7b8f94;
+  --sb-thumb-dark: #688088;
+  --sb-track: var(--sb-track-light);
+  --sb-thumb: var(--sb-thumb-light);
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -73,8 +77,8 @@
     --ui-accent: var(--accent-dark);
     --ui-ok: var(--ok-dark);
     --ui-danger: var(--danger-dark);
-    --sb-track: #182328;
-    --sb-thumb: #688088;
+    --sb-track: var(--sb-track-dark);
+    --sb-thumb: var(--sb-thumb-dark);
   }
 }
 
@@ -91,15 +95,14 @@
     --ui-accent: light-dark(var(--accent-light), var(--accent-dark));
     --ui-ok: light-dark(var(--ok-light), var(--ok-dark));
     --ui-danger: light-dark(var(--danger-light), var(--danger-dark));
-    --sb-track: light-dark(#e6eef0, #182328);
-    --sb-thumb: light-dark(#7b8f94, #688088);
+    --sb-track: light-dark(var(--sb-track-light), var(--sb-track-dark));
+    --sb-thumb: light-dark(var(--sb-thumb-light), var(--sb-thumb-dark));
   }
 }
 
 @theme inline {
   --color-canvas: var(--ui-canvas);
   --color-surface: var(--ui-surface);
-  --color-glass: var(--ui-glass);
   --color-edge: var(--ui-edge);
   --color-ink: var(--ui-ink);
   --color-muted: var(--ui-muted);

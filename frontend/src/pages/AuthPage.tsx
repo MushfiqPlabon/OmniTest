@@ -1,8 +1,14 @@
 import { createSignal, Show } from "solid-js";
 import { AuthHero } from "@/components/auth/AuthHero";
 import { ErrorBanner } from "@/components/States";
+import { TabList } from "@/components/TabList";
 import { errorMessage, INPUT_CLS } from "@/lib/format";
 import { useAuth } from "@/state/auth";
+
+const AUTH_TABS = [
+  { value: "login" as const, label: "Sign In" },
+  { value: "register" as const, label: "Create Account" },
+];
 
 export function AuthPage() {
   const auth = useAuth();
@@ -13,56 +19,48 @@ export function AuthPage() {
   const [pending, setPending] = createSignal(false);
   const [errorMsg, setErrorMsg] = createSignal<string | null>(null);
 
-  const submitForm = async (e: SubmitEvent) => {
-    e.preventDefault();
+  const runAuth = async (fn: () => Promise<void>, fallbackErr: string) => {
     setPending(true);
     setErrorMsg(null);
     try {
-      if (mode() === "login") await auth.login(email().trim(), password());
-      else await auth.register(email().trim(), password(), fullName().trim());
+      await fn();
     } catch (err) {
-      setErrorMsg(errorMessage(err, "Authentication failed."));
+      setErrorMsg(errorMessage(err, fallbackErr));
     } finally {
       setPending(false);
     }
   };
 
-  const runDemo = async (role: "student" | "admin") => {
-    setPending(true);
-    setErrorMsg(null);
-    try {
-      await auth.loginDemo(role);
-    } catch (err) {
-      setErrorMsg(errorMessage(err, "Demo login failed."));
-    } finally {
-      setPending(false);
-    }
+  const submitForm = (e: SubmitEvent) => {
+    e.preventDefault();
+    void runAuth(
+      () =>
+        mode() === "login"
+          ? auth.login(email().trim(), password())
+          : auth.register(email().trim(), password(), fullName().trim()),
+      "Authentication failed.",
+    );
   };
 
   return (
     <div class="mx-auto grid max-w-4xl gap-8 py-6 lg:grid-cols-[1.15fr_1fr] lg:items-center">
-      <AuthHero pending={pending()} onDemo={runDemo} />
+      <AuthHero
+        pending={pending()}
+        onDemo={(role) => void runAuth(() => auth.loginDemo(role), "Demo login failed.")}
+      />
 
       <section class="glass-surface rounded-3xl p-6 sm:p-7">
-        <div class="mb-5 grid grid-cols-2 rounded-xl border border-edge bg-canvas p-1" role="tablist">
-          {(["login", "register"] as const).map((tab) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode() === tab ? "true" : "false"}
-              class={[
-                "rounded-lg py-2 text-sm font-medium transition-colors",
-                mode() === tab ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink",
-              ]}
-              onClick={() => {
-                setMode(tab);
-                setErrorMsg(null);
-              }}
-            >
-              {tab === "login" ? "Sign In" : "Create Account"}
-            </button>
-          ))}
-        </div>
+        <TabList
+          options={AUTH_TABS}
+          value={mode()}
+          onChange={(tab) => {
+            setMode(tab);
+            setErrorMsg(null);
+          }}
+          variant="grid"
+          activeTone="surface"
+          ariaLabel="Authentication mode"
+        />
 
         <Show when={errorMsg()}>
           {(msg) => (

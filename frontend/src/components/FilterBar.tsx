@@ -1,14 +1,12 @@
 import { Search, X } from "@lucide/solid";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
-import { SUBJECT_SUGGESTIONS } from "@/lib/format";
+import { createSignal, onCleanup, Show } from "solid-js";
+import { DIFFICULTIES, SUBJECT_SUGGESTIONS } from "@/lib/format";
 
 export interface FilterState {
   search: string;
   subject: string;
   difficulty: string;
 }
-
-const DIFFICULTIES = ["easy", "medium", "hard"];
 
 export function FilterBar(props: {
   value: FilterState;
@@ -18,12 +16,6 @@ export function FilterBar(props: {
   const [searchDraft, setSearchDraft] = createSignal(() => props.value.search);
   let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-  createEffect(
-    () => props.value.search,
-    (ext) => {
-      setSearchDraft(ext);
-    },
-  );
   onCleanup(() => clearTimeout(debounceTimer));
 
   const queueSearch = (val: string) => {

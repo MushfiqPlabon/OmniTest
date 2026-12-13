@@ -1,10 +1,5 @@
 import type { ChartConfiguration } from "chart.js";
 import type { Schemas } from "@/api/client";
-import { meanOrNull } from "@/lib/format";
-import { computeRegressionForecast, essayPercent } from "@/lib/stats";
-
-type Attempt = Schemas["UserAttemptSummaryResponse"];
-type Essay = Schemas["EssayResponse"];
 
 export function chartPalette(isDark: boolean) {
   return {
@@ -28,45 +23,28 @@ function cartesianOptions(c: ReturnType<typeof chartPalette>, showXGrid: boolean
   };
 }
 
-function subjectBuckets(attempts: Attempt[], essays: Essay[]) {
-  const buckets = new Map<string, { q: number[]; e: number[] }>();
-  const ensure = (raw?: string | null) => {
-    const key = (raw ?? "general").trim() || "general";
-    const bucket = buckets.get(key) ?? { q: [], e: [] };
-    buckets.set(key, bucket);
-    return bucket;
-  };
-  for (const a of attempts) ensure(a.quiz_subject).q.push(a.percentage);
-  for (const e of essays) ensure(e.subject).e.push(essayPercent(e));
-  return buckets;
-}
-
-export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: boolean): ChartConfiguration {
+export function buildTrendConfig(
+  quizScores: number[],
+  essayScores: number[],
+  forecast: Schemas["PaceForecast"] | null,
+  isDark: boolean,
+): ChartConfiguration {
   const c = chartPalette(isDark);
-  const qSorted = attempts.toSorted((a, b) => a.completed_at.localeCompare(b.completed_at)).slice(-12);
-  const eSorted = essays.toSorted((a, b) => a.created_at.localeCompare(b.created_at)).slice(-12);
-  const qScores = qSorted.map((a) => Math.round(a.percentage));
-  const reg = computeRegressionForecast(qScores, 2);
-  const forecastHorizon = reg ? qScores.length + 2 : 0;
-  const labelCount = Math.max(qScores.length, eSorted.length, forecastHorizon, 1);
+  const forecastHorizon = forecast ? forecast.forecast_line.length : 0;
+  const labelCount = Math.max(quizScores.length, essayScores.length, forecastHorizon, 1);
   const labels = Array.from({ length: labelCount }, (_, i) =>
-    reg && i >= qScores.length && eSorted.length <= qScores.length ? `Proj +${i - qScores.length + 1}` : `#${i + 1}`,
+    forecast && i >= quizScores.length && essayScores.length <= quizScores.length
+      ? `Proj +${i - quizScores.length + 1}`
+      : `#${i + 1}`,
   );
   const datasets: ChartConfiguration["data"]["datasets"] = [
-    { label: "Quiz %", data: qScores, borderColor: c.quiz, backgroundColor: c.quiz, tension: 0.3, spanGaps: true },
-    {
-      label: "Essay %",
-      data: eSorted.map(essayPercent),
-      borderColor: c.essay,
-      backgroundColor: c.essay,
-      tension: 0.3,
-      spanGaps: true,
-    },
+    { label: "Quiz %", data: quizScores, borderColor: c.quiz, backgroundColor: c.quiz, tension: 0.3, spanGaps: true },
+    { label: "Essay %", data: essayScores, borderColor: c.essay, backgroundColor: c.essay, tension: 0.3, spanGaps: true },
   ];
-  if (reg) {
+  if (forecast) {
     datasets.push({
-      label: `Pace Forecast (${reg.slope >= 0 ? "+" : ""}${reg.slope}%/turn)`,
-      data: reg.forecastLine,
+      label: `Pace Forecast (${forecast.slope >= 0 ? "+" : ""}${forecast.slope}%/turn)`,
+      data: forecast.forecast_line,
       borderColor: c.trend,
       borderDash: [5, 5],
       pointRadius: 2,
@@ -76,50 +54,32 @@ export function buildTrendConfig(attempts: Attempt[], essays: Essay[], isDark: b
   return { type: "line", data: { labels, datasets }, options: cartesianOptions(c, true) };
 }
 
-export function buildSubjectConfig(attempts: Attempt[], essays: Essay[], isDark: boolean): ChartConfiguration {
+export function buildSubjectConfig(subjects: Schemas["SubjectMasteryRow"][], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
-  const buckets = subjectBuckets(attempts, essays);
-  const labels = [...buckets.keys()];
   return {
     type: "bar",
     data: {
-      labels,
+      labels: subjects.map((s) => s.subject),
       datasets: [
-        {
-          label: "Quiz Avg %",
-          data: labels.map((l) => meanOrNull(buckets.get(l)?.q ?? [])),
-          backgroundColor: c.quiz,
-          borderRadius: 6,
-        },
-        {
-          label: "Essay Avg %",
-          data: labels.map((l) => meanOrNull(buckets.get(l)?.e ?? [])),
-          backgroundColor: c.essay,
-          borderRadius: 6,
-        },
+        { label: "Quiz Avg %", data: subjects.map((s) => s.quiz_avg), backgroundColor: c.quiz, borderRadius: 6 },
+        { label: "Essay Avg %", data: subjects.map((s) => s.essay_avg), backgroundColor: c.essay, borderRadius: 6 },
       ],
     },
     options: cartesianOptions(c, false),
   };
 }
 
-export function buildSubjectRadarConfig(attempts: Attempt[], essays: Essay[], isDark: boolean): ChartConfiguration {
+export function buildSubjectRadarConfig(subjects: Schemas["SubjectMasteryRow"][], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
-  const buckets = subjectBuckets(attempts, essays);
-  const labels = [...buckets.keys()];
-  const active = labels.length ? labels : ["general"];
-  const avgAll = (k: string) => {
-    const b = buckets.get(k);
-    return meanOrNull([...(b?.q ?? []), ...(b?.e ?? [])]) ?? 0;
-  };
+  const active = subjects.length ? subjects : [{ subject: "general", quiz_avg: null, essay_avg: null, combined_avg: 0 }];
   return {
     type: "radar",
     data: {
-      labels: active,
+      labels: active.map((s) => s.subject),
       datasets: [
         {
           label: "Combined Subject Mastery %",
-          data: active.map(avgAll),
+          data: active.map((s) => s.combined_avg),
           borderColor: c.quiz,
           backgroundColor: isDark ? "rgba(94, 234, 212, 0.2)" : "rgba(15, 118, 110, 0.18)",
         },

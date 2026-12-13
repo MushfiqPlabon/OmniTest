@@ -1,5 +1,5 @@
 import { Flag, Strikethrough } from "@lucide/solid";
-import { For, Show } from "solid-js";
+import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 
 export function QuizQuestionCard(props: {
@@ -13,6 +13,7 @@ export function QuizQuestionCard(props: {
   onToggleFlag: () => void;
   onToggleEliminate: (opt: string) => void;
 }) {
+  const eliminatedSet = createMemo(() => new Set(props.eliminated));
   return (
     <fieldset class="space-y-2.5 border-b border-edge pb-4 last:border-b-0">
       <div class="flex items-start justify-between gap-2">
@@ -47,7 +48,7 @@ export function QuizQuestionCard(props: {
         <div class="grid gap-2">
           <For each={props.question.options ?? []}>
             {(opt) => {
-              const crossed = () => props.eliminated.includes(opt);
+              const crossed = () => eliminatedSet().has(opt);
               return (
                 <div class="flex items-center gap-1.5">
                   <label

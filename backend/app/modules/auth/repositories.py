@@ -1,62 +1,86 @@
-"""Async database queries for users and roles (`AuthRepository`).
+"""Async database queries for users and roles (`AuthRepository`)."""
 
-Why SQL lives here instead of `services.py`:
-Keeping SQLAlchemy `select()` statements isolated in repositories makes business
-logic easier to read and keeps DB access consistent across all modules.
-"""
-
-from sqlalchemy import select
+from sqlalchemy import exists, select
+from sqlalchemy import update as sa_update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import defer
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
+from app.core.exceptions import ConflictError
 from app.core.repository import BaseRepository
 from app.core.schemas import normalize_optional_slug
 from app.modules.auth.models import Role, User
+from app.modules.auth.schemas import UserResponse
 
 
 class AuthRepository(BaseRepository[User]):
-    """Inherits `get_by_id` and `save` from `BaseRepository` and adds email/role lookups."""
+    """Inherits `get_by_id` and `save` from `BaseRepository` and adds auth queries."""
 
     model = User
 
-    async def email_exists(self, email: str) -> bool:
-        """Return `True` if any account already uses `email` (case-insensitive)."""
-        stmt = select(User.id).where(User.email == email.strip().lower())
-        return (await self.session.execute(stmt)).scalar_one_or_none() is not None
+    async def is_active_user(self, user_id: int) -> bool:
+        """Return whether a user row exists and is active without loading columns or role."""
+        stmt = select(User.is_active).where(User.id == user_id)
+        return bool((await self.session.execute(stmt)).scalar_one_or_none())
+
+    async def get_active_auth_user(self, user_id: int) -> User | None:
+        """Load one user + role for bearer verification without transferring `password_hash`."""
+        return await self.get_by_id(user_id, options=(defer(User.password_hash),))
 
     async def get_user_by_email(self, email: str) -> User | None:
         """Look up a user case-insensitively by email, returning `None` if absent."""
-        # Normalize email at query time so `"User@Test.com"` matches `"user@test.com"`.
         stmt = select(User).where(User.email == email.strip().lower())
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
+        return (await self.session.execute(stmt)).scalars().first()
 
-    async def get_role_by_name(self, name: str) -> Role | None:
-        """Fetch a `Role` record by name (for example `"student"` or `"admin"`)."""
-        stmt = select(Role).where(Role.name == name)
-        result = await self.session.execute(stmt)
-        return result.scalars().first()
+    async def get_signup_prereqs(self, email: str) -> tuple[int | None, bool]:
+        """Return `(student_role_id, email_already_exists)` in one SQL round-trip."""
+        clean_email = email.strip().lower()
+        stmt = select(Role.id, exists(select(1).where(User.email == clean_email))).where(Role.name == "student")
+        row = (await self.session.execute(stmt)).first()
+        if row is None:
+            return None, False
+        return int(row[0]), bool(row[1])
 
     async def create_user(self, email: str, password_hash: str, full_name: str, role_id: int) -> User:
-        """Insert a new user row, commit immediately, and refresh DB-generated fields (`id`, timestamps)."""
-        user = User(
-            email=email,
-            password_hash=password_hash,
-            full_name=full_name,
-            role_id=role_id,
-        )
-        return await self.save(user)
+        """Insert a new user row and commit, translating unique email violations to 409 Conflict."""
+        user = User(email=email, password_hash=password_hash, full_name=full_name, role_id=role_id)
+        try:
+            return await self.save(user)
+        except IntegrityError:
+            await self.session.rollback()
+            raise ConflictError("User with this email already exists") from None
 
     async def list_users(
         self,
         role: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         offset: int = 0,
-    ) -> list[User]:
-        """List registered accounts (optionally filtered by role name), newest first."""
-        stmt = select(User)
+    ) -> list[UserResponse]:
+        """List registered accounts via single `JOIN roles` projection (no `password_hash`)."""
+        stmt = select(
+            User.id, User.email, User.full_name, Role.name.label("role"), User.is_active, User.created_at
+        ).join(User.role)
         clean_role = normalize_optional_slug(role)
         if clean_role is not None:
-            stmt = stmt.join(User.role).where(Role.name == clean_role)
-        stmt = stmt.order_by(User.created_at.desc()).limit(limit).offset(offset)
-        res = await self.session.execute(stmt)
-        return list(res.scalars().all())
+            stmt = stmt.where(Role.name == clean_role)
+        stmt = stmt.order_by(User.id.desc()).limit(limit).offset(offset)
+        rows = (await self.session.execute(stmt)).all()
+        return [
+            UserResponse(id=uid, email=em, full_name=fn, role=rn, is_active=act, created_at=ts)
+            for uid, em, fn, rn, act, ts in rows
+        ]
+
+    async def set_active_by_id(self, user_id: int, is_active: bool) -> UserResponse | None:
+        """Toggle `is_active` and return public user fields in one `UPDATE ... FROM roles ... RETURNING` query."""
+        stmt = (
+            sa_update(User)
+            .where(User.id == user_id, User.role_id == Role.id)
+            .values(is_active=is_active)
+            .returning(User.id, User.email, User.full_name, Role.name, User.is_active, User.created_at)
+        )
+        row = (await self.session.execute(stmt)).first()
+        await self.session.commit()
+        if row is None:
+            return None
+        uid, em, fn, rn, act, ts = row
+        return UserResponse(id=uid, email=em, full_name=fn, role=rn, is_active=act, created_at=ts)

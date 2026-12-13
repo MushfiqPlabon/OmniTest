@@ -1,5 +1,5 @@
 import { useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
@@ -7,12 +7,12 @@ import { MaterialAdminActions } from "@/components/materials/MaterialAdminAction
 import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog";
 import { MaterialListGrid, MaterialsHeader } from "@/components/materials/MaterialListGrid";
 import { MaterialReader } from "@/components/materials/MaterialReader";
-import { deleteMaterialById, reingestMaterialById } from "@/components/materials/materialSave";
+import { deleteMaterialById, useMaterialReingest } from "@/components/materials/materialSave";
 import { AsyncBoundary } from "@/components/States";
-import { errorMessage } from "@/lib/format";
-import { fetchMaterialById, fetchMaterialsPage, syncMaterialPalette } from "@/lib/offlineGuides";
+import { fetchMaterialById, fetchMaterialsPage } from "@/lib/offlineGuides";
 import { useAuth } from "@/state/auth";
-import { usePagedFilters } from "@/state/filters";
+import { syncMaterialPalette, usePaletteSync } from "@/state/commandRegistry";
+import { parsePositiveIntParam, usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 import { useConfirmDelete } from "@/state/useConfirmDelete";
 
@@ -21,63 +21,37 @@ export function MaterialsPage() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const { filters, updateFilters, clearFilters, setPage, apiQuery } = usePagedFilters();
-  const [selected, setSelected] = createSignal<Schemas["MaterialResponse"] | null>(null);
+  const [selectedId, setSelectedId] = createSignal<number | null>(null);
   const [dialogOpen, setDialogOpen] = createSignal(false);
-  const [editing, setEditing] = createSignal<Schemas["MaterialResponse"] | null>(null);
-  const [ingestingId, setIngestingId] = createSignal<number | null>(null);
+  const [editingId, setEditingId] = createSignal<number | null>(null);
+  const { ingestingId, reingest } = useMaterialReingest();
 
-  const deepLinkId = () => {
-    const raw = typeof searchParams.materialId === "string" ? Number(searchParams.materialId) : 0;
-    return Number.isInteger(raw) && raw > 0 ? raw : null;
-  };
-  const deepLinkedMaterial = createMemo(async () => {
-    const id = deepLinkId();
+  const activeId = createMemo(() => parsePositiveIntParam(searchParams.materialId) ?? selectedId());
+  const activeMaterial = createMemo(async () => {
+    const id = activeId();
     return id ? fetchMaterialById(id) : null;
   });
   const materials = createMemo(async () => fetchMaterialsPage(apiQuery(9)));
   const refreshList = () => void refresh(materials);
-
-  createEffect(
-    () => {
-      if (isPending(() => materials())) return null;
-      try {
-        return materials().items;
-      } catch {
-        return null;
-      }
-    },
-    (items) => {
-      if (items) syncMaterialPalette(items);
-    },
-  );
+  usePaletteSync(() => materials().items, syncMaterialPalette);
 
   const closeReader = () => {
-    setSelected(null);
+    setSelectedId(null);
     if (searchParams.materialId) setSearchParams({ materialId: undefined });
-  };
-  const reingest = async (id: number) => {
-    setIngestingId(id);
-    try {
-      toast.push(`Re-ingested (${await reingestMaterialById(id)} chunks indexed)`, "success");
-    } catch (err) {
-      toast.push(errorMessage(err, "Re-ingest failed"), "error");
-    } finally {
-      setIngestingId(null);
-    }
   };
   const del = useConfirmDelete(async (id) => {
     await deleteMaterialById(id);
-    if (selected()?.id === id || deepLinkId() === id) closeReader();
+    if (activeId() === id) closeReader();
     refreshList();
     toast.push("Study material deleted", "info");
   });
 
-  const actionsFor = (item: Schemas["MaterialResponse"]) => (
+  const actionsFor = (item: Schemas["MaterialSummaryResponse"]) => (
     <Show when={isAdmin()}>
       <MaterialAdminActions
         busy={ingestingId() === item.id}
         onEdit={() => {
-          setEditing(item);
+          setEditingId(item.id);
           setDialogOpen(true);
         }}
         onReingest={() => void reingest(item.id)}
@@ -91,44 +65,36 @@ export function MaterialsPage() {
       <MaterialsHeader
         isAdmin={isAdmin()}
         onAdd={() => {
-          setEditing(null);
+          setEditingId(null);
           setDialogOpen(true);
         }}
       />
       <Show
-        when={deepLinkId()}
+        when={activeId() !== null}
         fallback={
-          <Show
-            when={selected()}
-            keyed
-            fallback={
-              <>
-                <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
-                <AsyncBoundary label="Loading study guides…" rows={6} onRetry={refreshList}>
-                  <MaterialListGrid
-                    data={materials()}
-                    pending={isPending(() => materials())}
-                    onRead={setSelected}
-                    actionsFor={actionsFor}
-                    onPageChange={setPage}
-                  />
-                </AsyncBoundary>
-              </>
-            }
-          >
-            {(m) => <MaterialReader material={m} onBack={closeReader} actions={actionsFor(m)} />}
-          </Show>
+          <>
+            <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
+            <AsyncBoundary label="Loading study guides…" rows={6} onRetry={refreshList}>
+              <MaterialListGrid
+                data={materials()}
+                pending={isPending(() => materials())}
+                onRead={(m) => setSelectedId(m.id)}
+                actionsFor={actionsFor}
+                onPageChange={setPage}
+              />
+            </AsyncBoundary>
+          </>
         }
       >
-        <AsyncBoundary label="Loading study guide…" rows={4} onRetry={() => void refresh(deepLinkedMaterial)}>
-          <Show when={deepLinkedMaterial()} keyed>
+        <AsyncBoundary label="Loading study guide…" rows={4} onRetry={() => void refresh(activeMaterial)}>
+          <Show when={activeMaterial()} keyed>
             {(m) => <MaterialReader material={m} onBack={closeReader} actions={actionsFor(m)} />}
           </Show>
         </AsyncBoundary>
       </Show>
       <MaterialAdminDialog
         open={dialogOpen()}
-        editing={editing()}
+        editingId={editingId()}
         onClose={() => setDialogOpen(false)}
         onSaved={() => {
           closeReader();

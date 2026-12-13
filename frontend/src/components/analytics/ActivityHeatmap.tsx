@@ -1,29 +1,22 @@
 import { Calendar } from "@lucide/solid";
-import { For } from "solid-js";
+import { createMemo, For, Repeat } from "solid-js";
+import type { Schemas } from "@/api/client";
 
-function dayKey(d: Date): string {
-  return d.toISOString().slice(0, 10);
-}
+const DAY_MS = 86_400_000;
 
-export function ActivityHeatmap(props: { dates: string[]; title?: string }) {
-  const cells = () => {
-    const counts = new Map<string, number>();
-    for (const iso of props.dates) {
-      const k = iso.slice(0, 10);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    const today = new Date();
+export function ActivityHeatmap(props: { days: Schemas["HeatmapDay"][]; title?: string }) {
+  const cells = createMemo(() => {
+    const counts = new Map(props.days.map((d) => [d.date, d.count]));
+    const todayUtc = Math.floor(Date.now() / DAY_MS) * DAY_MS;
     const out: { date: string; count: number; level: number }[] = [];
     for (let i = 83; i >= 0; i -= 1) {
-      const d = new Date(today);
-      d.setUTCDate(d.getUTCDate() - i);
-      const key = dayKey(d);
+      const key = new Date(todayUtc - i * DAY_MS).toISOString().slice(0, 10);
       const count = counts.get(key) ?? 0;
       const level = count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 3 : 4;
       out.push({ date: key, count, level });
     }
     return out;
-  };
+  });
 
   return (
     <section class="reading-surface rounded-2xl p-5" aria-label={props.title ?? "12-Week Study Activity Heatmap"}>
@@ -33,9 +26,7 @@ export function ActivityHeatmap(props: { dates: string[]; title?: string }) {
         </h3>
         <div class="flex items-center gap-1 text-[11px] text-muted">
           <span>Less</span>
-          <For each={[0, 1, 2, 3, 4]}>
-            {(lvl) => <span class="heatmap-cell h-2.5 w-2.5 rounded-xs" data-level={lvl} />}
-          </For>
+          <Repeat count={5}>{(lvl) => <span class="heatmap-cell h-2.5 w-2.5 rounded-xs" data-level={lvl} />}</Repeat>
           <span>More</span>
         </div>
       </div>

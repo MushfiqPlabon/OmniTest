@@ -1,22 +1,18 @@
-"""Shared Pydantic schemas, normalized field types, and reusable query helpers."""
+"""Shared Pydantic schemas, normalized field types, and reusable response bases."""
 
+from datetime import datetime
 from typing import Annotated, Any, ClassVar, Literal
 
-from fastapi import Query
-from pydantic import BaseModel, BeforeValidator, Field, StringConstraints, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationInfo, field_validator
 
-from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
-
-# Restrict values at validation time and generate exact OpenAPI enum schemas.
 DifficultyLevel = Literal["easy", "medium", "hard"]
 QuestionType = Literal["mcq", "fill_blank", "short_answer"]
 
-
-def normalize_slug(value: Any) -> Any:
-    """Trim whitespace and lowercase string slugs before validation."""
-    if isinstance(value, str):
-        return value.strip().lower()
-    return value
+# Pydantic 2.14 Rust-accelerated strip + lowercase slug validation.
+SlugField = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, to_lower=True, min_length=2, max_length=100),
+]
 
 
 def normalize_optional_slug(value: Any) -> str | None:
@@ -25,13 +21,6 @@ def normalize_optional_slug(value: Any) -> str | None:
         return None
     clean = str(value).strip().lower()
     return clean or None
-
-
-SlugField = Annotated[
-    str,
-    BeforeValidator(normalize_slug),
-    StringConstraints(min_length=2, max_length=100),
-]
 
 
 class PatchModel(BaseModel):
@@ -47,16 +36,41 @@ class PatchModel(BaseModel):
         return value
 
 
-class HistoryParams:
-    """Shared pagination query parameters (`?limit=...&offset=...`) for user history routes."""
+class CurriculumCreateBase(BaseModel):
+    """Shared creation fields for curriculum items (materials, quizzes, prompts)."""
 
-    def __init__(
-        self,
-        limit: Annotated[int, Query(ge=1, le=MAX_HISTORY_LIMIT)] = DEFAULT_HISTORY_LIMIT,
-        offset: Annotated[int, Query(ge=0)] = 0,
-    ):
-        self.limit = limit
-        self.offset = offset
+    subject: SlugField
+    topic: SlugField
+    difficulty: DifficultyLevel = "medium"
+
+
+class CurriculumUpdateBase(PatchModel):
+    """Shared PATCH fields for curriculum items."""
+
+    subject: SlugField | None = None
+    topic: SlugField | None = None
+    difficulty: DifficultyLevel | None = None
+
+
+class CurriculumResponseBase(BaseModel):
+    """Shared response fields for curriculum items."""
+
+    id: int
+    subject: str
+    topic: str
+    difficulty: str
+    created_by: int | None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class KeysetPage[T](BaseModel):
+    """Cursor-paginated response envelope backed by keyset `id < before_id` queries."""
+
+    items: list[T]
+    next_before_id: int | None = None
 
 
 class HealthResponse(BaseModel):

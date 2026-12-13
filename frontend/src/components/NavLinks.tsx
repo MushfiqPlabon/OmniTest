@@ -32,20 +32,21 @@ export function NavLinks(props: {
   onNavigate: (href: string) => void;
 }) {
   const items = createMemo(() => (props.isAdmin ? ADMIN_ROUTE_META : STUDENT_ROUTE_META));
-  const home = () => (props.isAdmin ? "/admin" : "/chat");
-  const isActive = (path: string) => props.pathname === path || (props.pathname === "/" && path === home());
+  const home = createMemo(() => (props.isAdmin ? "/admin" : "/chat"));
+  const activePath = createMemo(() => (props.pathname === "/" ? home() : props.pathname));
 
   return (
     <For each={items()}>
       {(item) => {
         const Icon = ROUTE_ICONS[item.id as keyof typeof ROUTE_ICONS] ?? BookOpen;
+        const active = () => activePath() === item.path;
         const activeCls = item.path.startsWith("/admin")
           ? "bg-accent text-brand-ink shadow-sm underline decoration-2 underline-offset-4"
           : "bg-brand text-brand-ink shadow-sm underline decoration-2 underline-offset-4";
         return (
           <a
             href={item.path}
-            aria-current={isActive(item.path) ? "page" : undefined}
+            aria-current={active() ? "page" : undefined}
             onClick={(e) => {
               e.preventDefault();
               props.onNavigate(item.path);
@@ -53,7 +54,7 @@ export function NavLinks(props: {
             class={[
               "glass-btn inline-flex items-center gap-2 rounded-xl text-sm font-medium",
               props.mobile ? "px-3.5 py-2.5" : "px-3 py-1.5",
-              isActive(item.path) ? activeCls : "text-muted hover:bg-surface/80 hover:text-ink",
+              active() ? activeCls : "text-muted hover:bg-surface/80 hover:text-ink",
             ]}
           >
             <Icon class="h-4 w-4" />

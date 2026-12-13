@@ -1,10 +1,4 @@
-"""HTTP endpoints for study guides and file uploads (`/api/v1/materials`).
-
-When it runs: Handles incoming HTTP requests for reading, creating, uploading,
-updating, deleting, or re-indexing curriculum materials.
-How & why: Stays strictly at the HTTP layer (`Depends`, status codes, filtering,
-pagination), restricting all writes to `require_admin` while signed-in users can read.
-"""
+"""HTTP endpoints for study guides and file uploads (`/api/v1/materials`)."""
 
 from typing import Annotated
 
@@ -12,12 +6,20 @@ from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
 
+from app.core.dependencies import PageParams
 from app.core.schemas import DifficultyLevel
-from app.filters import StudyMaterialFilter
-from app.modules.auth.dependencies import AdminUser, PageParams, get_current_user, require_admin
+from app.modules.auth.dependencies import AdminUser, get_current_user, require_admin
 from app.modules.materials.dependencies import get_material_service
-from app.modules.materials.schemas import IngestResponse, MaterialCreate, MaterialResponse, MaterialUpdate
+from app.modules.materials.schemas import (
+    IngestResponse,
+    MaterialCreate,
+    MaterialResponse,
+    MaterialSummaryResponse,
+    MaterialUpdate,
+    StudyMaterialFilter,
+)
 from app.modules.materials.services import MaterialService
+from app.modules.materials.uploads import parse_uploaded_material
 
 router = APIRouter(prefix="/materials", tags=["Study Materials"])
 MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]
@@ -25,7 +27,7 @@ MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]
 
 @router.get(
     "",
-    response_model=Page[MaterialResponse],
+    response_model=Page[MaterialSummaryResponse],
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(get_current_user)],
 )
@@ -33,8 +35,8 @@ async def list_materials(
     service: MaterialServiceDep,
     filters: Annotated[StudyMaterialFilter, FilterDepends(StudyMaterialFilter)],
     params: PageParams,
-) -> Page[MaterialResponse]:
-    """List study materials with optional subject, topic, difficulty, keyword search, and paging."""
+) -> Page[MaterialSummaryResponse]:
+    """List study material metadata with optional filters, search, and paging."""
     return await service.list_materials(filters=filters, params=params)
 
 
@@ -59,14 +61,8 @@ async def upload_material_file(
     difficulty: Annotated[DifficultyLevel, Form()] = "medium",
 ) -> MaterialResponse:
     """Upload a `.md` or `.txt` study file (max 2 MB) as a new study material (admin only)."""
-    return await service.upload_material(
-        file=file,
-        title=title,
-        subject=subject,
-        topic=topic,
-        difficulty=difficulty,
-        user_id=current_user.id,
-    )
+    create_dto = await parse_uploaded_material(file, title, subject, topic, difficulty)
+    return await service.create_material(create_dto, user_id=current_user.id)
 
 
 @router.get(
@@ -76,7 +72,7 @@ async def upload_material_file(
     dependencies=[Depends(get_current_user)],
 )
 async def get_material(material_id: int, service: MaterialServiceDep) -> MaterialResponse:
-    """Fetch a single study material by ID (raises HTTP 404 if missing)."""
+    """Fetch a single study material (including full markdown body) by ID."""
     return await service.get_by_id(material_id)
 
 
@@ -91,7 +87,7 @@ async def update_material(
     payload: MaterialUpdate,
     service: MaterialServiceDep,
 ) -> MaterialResponse:
-    """Partially update a study material and re-embed chunks if text changed (admin only)."""
+    """Partially update a study material and re-embed chunks only when content changed (admin only)."""
     return await service.update_material(material_id, payload)
 
 

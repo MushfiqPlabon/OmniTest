@@ -1,9 +1,12 @@
 import { CheckCircle2, PenTool } from "@lucide/solid";
 import { For, Show } from "solid-js";
-import type { ActivityItem } from "@/components/admin/adminStats";
+import type { Schemas } from "@/api/client";
 import { formatShortDate } from "@/lib/format";
 
-export function AdminRecentActivity(props: { items: ActivityItem[]; onSelectStudent: (userId: number) => void }) {
+export function AdminRecentActivity(props: {
+  items: Schemas["CohortActivityItem"][];
+  onSelectStudent: (userId: number) => void;
+}) {
   return (
     <div class="reading-surface rounded-2xl p-5">
       <div class="mb-3 flex items-center justify-between">
@@ -28,9 +31,9 @@ export function AdminRecentActivity(props: { items: ActivityItem[]; onSelectStud
                     <button
                       type="button"
                       class="truncate text-left font-semibold text-ink hover:text-brand hover:underline"
-                      onClick={() => props.onSelectStudent(item.userId)}
+                      onClick={() => props.onSelectStudent(item.user_id)}
                     >
-                      {item.studentName}
+                      {item.student_name}
                     </button>
                     <p class="truncate text-xs text-muted">
                       {item.title} · {item.subject}

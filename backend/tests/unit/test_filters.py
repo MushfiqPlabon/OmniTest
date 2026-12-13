@@ -3,10 +3,12 @@
 from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
-from app.filters import EssayPromptFilter, QuizFilter, StudyMaterialFilter
 from app.modules.essays.models import EssayPrompt
+from app.modules.essays.schemas import EssayPromptFilter
 from app.modules.materials.models import StudyMaterial
+from app.modules.materials.schemas import StudyMaterialFilter
 from app.modules.quizzes.models import Quiz
+from app.modules.quizzes.schemas import QuizFilter
 
 
 def _compile_sql(stmt) -> str:

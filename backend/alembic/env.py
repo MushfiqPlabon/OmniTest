@@ -7,7 +7,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from alembic import context
-from app.core.base import Base, normalize_async_database_url
+from app.core.base import DEFAULT_DATABASE_URL, Base, normalize_async_database_url
 
 # Import all models to populate Base.metadata
 from app.modules.auth.models import Role, User
@@ -25,7 +25,7 @@ target_metadata = Base.metadata
 
 class _AlembicSettings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-    DATABASE_URL: str = "postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest"
+    DATABASE_URL: str = DEFAULT_DATABASE_URL
 
 
 # Escape `%` so configparser does not fail on URL-encoded DB passwords.

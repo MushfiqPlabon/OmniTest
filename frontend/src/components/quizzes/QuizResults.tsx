@@ -2,13 +2,14 @@ import { CheckCircle2, MessageSquare, XCircle } from "@lucide/solid";
 import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
+import { chatPromptUrl } from "@/lib/format";
 
 export function QuizResults(props: { result: Schemas["AttemptResponse"] }) {
   const navigate = useNavigate();
 
   const askWhy = (item: Schemas["AttemptDetailItem"]) => {
     const q = `Why is the answer "${item.correct_answer}" instead of "${item.student_answer || "blank"}" for: ${item.prompt}`;
-    navigate(`/chat?prompt=${encodeURIComponent(q)}`);
+    navigate(chatPromptUrl(q));
   };
 
   return (

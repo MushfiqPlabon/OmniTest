@@ -1,10 +1,17 @@
 import { createSignal, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
+import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { MaterialContentFields } from "@/components/materials/MaterialContentFields";
 import { saveMaterialSubmission } from "@/components/materials/materialSave";
+import { TabList } from "@/components/TabList";
 import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
+
+const MATERIAL_MODES = [
+  { value: "text" as const, label: "Markdown Text" },
+  { value: "file" as const, label: "Upload File" },
+];
 
 export function MaterialForm(props: {
   editing: Schemas["MaterialResponse"] | null;
@@ -52,20 +59,7 @@ export function MaterialForm(props: {
   return (
     <form class="space-y-3 text-sm" onSubmit={submit}>
       <Show when={!props.editing}>
-        <div class="inline-flex rounded-xl border border-edge bg-canvas p-1 text-xs">
-          {(["text", "file"] as const).map((tab) => (
-            <button
-              type="button"
-              class={[
-                "rounded-lg px-3 py-1 transition-colors",
-                mode() === tab ? "bg-brand text-brand-ink font-medium" : "text-muted hover:text-ink",
-              ]}
-              onClick={() => setMode(tab)}
-            >
-              {tab === "text" ? "Markdown Text" : "Upload File"}
-            </button>
-          ))}
-        </div>
+        <TabList options={MATERIAL_MODES} value={mode()} onChange={setMode} ariaLabel="Material input mode" />
       </Show>
 
       <label class="block space-y-1 text-xs font-medium text-ink">
@@ -92,7 +86,6 @@ export function MaterialForm(props: {
 
       <MaterialContentFields
         isFileMode={!props.editing && mode() === "file"}
-        inputClass={INPUT_CLS}
         source={source()}
         content={content()}
         file={file()}
@@ -101,22 +94,7 @@ export function MaterialForm(props: {
         onFile={setFile}
       />
 
-      <div class="flex justify-end gap-2 pt-1">
-        <button
-          type="button"
-          class="rounded-xl border border-edge px-4 py-2 text-xs font-medium text-muted"
-          onClick={() => props.onClose()}
-        >
-          Cancel
-        </button>
-        <button
-          type="submit"
-          class="glass-btn rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-ink disabled:opacity-50"
-          disabled={saving()}
-        >
-          {saving() ? "Saving..." : "Save material"}
-        </button>
-      </div>
+      <DialogFormFooter saving={saving()} submitLabel="Save material" onCancel={props.onClose} />
     </form>
   );
 }

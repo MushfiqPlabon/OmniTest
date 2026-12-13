@@ -1,22 +1,13 @@
-"""FastAPI authentication and role guards injected via `Depends()`.
+"""FastAPI authentication and role guards injected via `Depends()`."""
 
-When it runs: On every protected route handler before endpoint logic runs.
-How & why: Decodes the Bearer JWT, reloads the active user and DB role per
-request so deactivated accounts lose access immediately, and lets
-`require_role` build reusable role dependencies like `require_admin`.
-"""
-
-from collections.abc import Callable
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi_pagination import Params
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.core.exceptions import ForbiddenError, UnauthorizedError
-from app.core.schemas import HistoryParams
 from app.core.security import extract_user_id_from_token
 from app.modules.auth.models import User
 from app.modules.auth.repositories import AuthRepository
@@ -36,15 +27,15 @@ def get_auth_service(repo: AuthRepository = Depends(get_auth_repo)) -> AuthServi
     return AuthService(repo)
 
 
-def _extract_user_id(credentials: HTTPAuthorizationCredentials | None) -> int:
-    """Decode Bearer JWT and parse its numeric `sub` user ID."""
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_bearer)],
+    repo: Annotated[AuthRepository, Depends(get_auth_repo)],
+) -> User:
+    """Validate the Bearer JWT and return the active database `User` row."""
     if not credentials:
         raise UnauthorizedError("Authentication token is required")
-    return extract_user_id_from_token(credentials.credentials)
-
-
-def _require_active_user(user: User | None) -> User:
-    """Ensure the looked-up user exists and is active."""
+    user_id = extract_user_id_from_token(credentials.credentials)
+    user = await repo.get_active_auth_user(user_id)
     if not user:
         raise UnauthorizedError("User no longer exists")
     if not user.is_active:
@@ -52,32 +43,12 @@ def _require_active_user(user: User | None) -> User:
     return user
 
 
-async def get_current_user(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(security_bearer)],
-    repo: Annotated[AuthRepository, Depends(get_auth_repo)],
-) -> User:
-    """Validate the Bearer JWT and return the active database `User` row."""
-    user_id = _extract_user_id(credentials)
-    user = await repo.get_by_id(user_id)
-    return _require_active_user(user)
+async def require_admin(current_user: Annotated[User, Depends(get_current_user)]) -> User:
+    """Reject non-admin accounts with HTTP 403 Forbidden."""
+    if not current_user.is_admin:
+        raise ForbiddenError("Access forbidden: requires 'admin' role")
+    return current_user
 
-
-def require_role(allowed_role: str) -> Callable[..., Any]:
-    """Build a FastAPI dependency that enforces a specific database role."""
-
-    async def role_checker(current_user: Annotated[User, Depends(get_current_user)]) -> User:
-        """Reject users whose database role does not match `allowed_role` with HTTP 403."""
-        role_name = current_user.role.name if current_user.role else ""
-        if role_name != allowed_role:
-            raise ForbiddenError(f"Access forbidden: requires '{allowed_role}' role")
-        return current_user
-
-    return role_checker
-
-
-require_admin = require_role("admin")
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
 AdminUser = Annotated[User, Depends(require_admin)]
-HistoryPaging = Annotated[HistoryParams, Depends()]
-PageParams = Annotated[Params, Depends()]

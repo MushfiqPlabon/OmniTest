@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import settings
 from app.integrations.embedding import embed_texts
 from app.integrations.llm import ToolSpec, chat_with_tools
-from app.integrations.llm.tools import GenerateQuizArgs
+from app.modules.chat.schemas import GenerateQuizArgs
 from tests.integration.helpers import api
 
 pytestmark = pytest.mark.integration
@@ -39,9 +39,9 @@ async def test_02_health_endpoint():
 async def test_03_gemini_generates_text():
     """Gemini API key is valid and model responds."""
     reply, tool_calls = await chat_with_tools(
-        message="What is the standard slope-intercept form of a line?",
+        system_instruction="You are a concise GED Math tutor.",
+        user_prompt="Context: slope-intercept form is y = mx + b.\n\nQuestion: What is the standard slope-intercept form of a line?",
         history=[],
-        rag_context="Linear equations: the slope-intercept form is y = mx + b, where m is slope and b is the y-intercept.",
         tools=[],
     )
     assert any(w in reply.lower() for w in ["y = mx + b", "slope", "intercept"]), f"Unexpected reply: {reply}"
@@ -56,9 +56,9 @@ async def test_04_gemini_multiturn_history():
         {"role": "assistant", "content": "GED Math covers algebra, geometry, and arithmetic. How can I help?"},
     ]
     reply, _ = await chat_with_tools(
-        message="Which exam did I say I am preparing for?",
+        system_instruction="You are a concise GED Math tutor.",
+        user_prompt="Context: GED Math covers algebraic and quantitative reasoning.\n\nQuestion: Which exam did I say I am preparing for?",
         history=history,
-        rag_context="GED Math covers algebraic and quantitative reasoning.",
         tools=[],
     )
     assert "ged" in reply.lower(), f"Model should recall GED from history, got: {reply}"
@@ -81,13 +81,13 @@ async def test_05_gemini_tool_calling_fires():
         handler=_run_quiz,
     )
     reply, tool_calls = await chat_with_tools(
-        message="Please generate and save a practice quiz on algebra for GED math with 3 questions.",
+        system_instruction="Call generate_practice_quiz when asked to generate a quiz.",
+        user_prompt="Please generate and save a practice quiz on algebra for GED math with 3 questions.",
         history=[],
-        rag_context=None,
         tools=[spec],
     )
     assert fired.get("subject"), f"Tool was not called. Reply: {reply}"
-    assert any(tc["tool"] == "generate_practice_quiz" for tc in tool_calls)
+    assert any(tc.tool == "generate_practice_quiz" for tc in tool_calls)
 
 
 @pytest.mark.asyncio

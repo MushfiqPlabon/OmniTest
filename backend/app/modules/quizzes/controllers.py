@@ -6,14 +6,16 @@ from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
 
-from app.filters import QuizFilter
-from app.modules.auth.dependencies import AdminUser, CurrentUser, HistoryPaging, PageParams, get_current_user, require_admin
+from app.core.dependencies import KeysetPaging, PageParams
+from app.core.schemas import KeysetPage
+from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
 from app.modules.quizzes.dependencies import get_quiz_service
 from app.modules.quizzes.schemas import (
     AttemptCreate,
     AttemptResponse,
     AttemptSummaryResponse,
     QuizCreate,
+    QuizFilter,
     QuizResponse,
     QuizUpdate,
     QuizWithQuestionsResponse,
@@ -50,31 +52,34 @@ async def list_quizzes(
     return await service.list_quizzes(filters=filters, params=params)
 
 
-# `/attempts` and `/attempts/my` stay above `/{quiz_id}` so `"attempts"` never parses as an ID.
 @router.get(
     "/attempts",
-    response_model=list[UserAttemptSummaryResponse],
+    response_model=KeysetPage[UserAttemptSummaryResponse],
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_admin)],
 )
 async def list_all_quiz_attempts(
     service: QuizServiceDep,
-    paging: HistoryPaging,
+    paging: KeysetPaging,
     user_id: int | None = None,
     subject: str | None = None,
-) -> list[UserAttemptSummaryResponse]:
-    """Return quiz attempts across all students, optionally filtered by user or subject (admin only)."""
-    return await service.get_attempts(user_id=user_id, subject=subject, limit=paging.limit, offset=paging.offset)
+) -> KeysetPage[UserAttemptSummaryResponse]:
+    """Return keyset-paginated quiz attempts across all students (admin only)."""
+    return await service.get_attempts(
+        user_id=user_id, subject=subject, limit=paging.limit, before_id=paging.before_id
+    )
 
 
-@router.get("/attempts/my", response_model=list[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
+@router.get("/attempts/my", response_model=KeysetPage[UserAttemptSummaryResponse], status_code=status.HTTP_200_OK)
 async def list_my_quiz_attempts(
     current_user: CurrentUser,
     service: QuizServiceDep,
-    paging: HistoryPaging,
-) -> list[UserAttemptSummaryResponse]:
-    """Return past quiz attempts for the currently logged-in student."""
-    return await service.get_attempts(user_id=current_user.id, limit=paging.limit, offset=paging.offset)
+    paging: KeysetPaging,
+) -> KeysetPage[UserAttemptSummaryResponse]:
+    """Return keyset-paginated quiz attempts for the currently logged-in student."""
+    return await service.get_attempts(
+        user_id=current_user.id, limit=paging.limit, before_id=paging.before_id
+    )
 
 
 @router.get(
@@ -120,12 +125,14 @@ async def submit_quiz_attempt(
     return await service.submit_attempt(quiz_id, current_user.id, payload)
 
 
-@router.get("/{quiz_id}/attempts", response_model=list[AttemptSummaryResponse], status_code=status.HTTP_200_OK)
+@router.get("/{quiz_id}/attempts", response_model=KeysetPage[AttemptSummaryResponse], status_code=status.HTTP_200_OK)
 async def get_quiz_attempts(
     quiz_id: int,
     current_user: CurrentUser,
     service: QuizServiceDep,
-    paging: HistoryPaging,
-) -> list[AttemptSummaryResponse]:
-    """List attempts for one quiz: admins see all students; students see only their own."""
-    return await service.get_attempts_for_quiz(quiz_id, current_user, limit=paging.limit, offset=paging.offset)
+    paging: KeysetPaging,
+) -> KeysetPage[AttemptSummaryResponse]:
+    """List keyset-paginated attempts for one quiz: admins see all students; students see theirs."""
+    return await service.get_attempts_for_quiz(
+        quiz_id, current_user, limit=paging.limit, before_id=paging.before_id
+    )

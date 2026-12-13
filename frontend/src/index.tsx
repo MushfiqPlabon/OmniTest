@@ -5,7 +5,7 @@ import "@/styles/print.css";
 import { GraduationCap } from "@lucide/solid";
 import { createRouter, defineRoutes } from "@solidjs/router";
 import { render } from "@solidjs/web";
-import { Errored, isPending, Loading, lazy, onSettled, Show } from "solid-js";
+import { Errored, isPending, Loading, lazy, createMemo, onSettled, Show } from "solid-js";
 import { AppShell } from "@/components/AppShell";
 import { ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -54,7 +54,7 @@ const AppRouter = createRouter({
 
 function SignedOutView() {
   const auth = useAuth();
-  const signingIn = () => isPending(() => auth.user());
+  const signingIn = createMemo(() => isPending(() => auth.user()));
   return (
     <div
       aria-busy={signingIn() ? "true" : "false"}

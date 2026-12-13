@@ -1,12 +1,15 @@
 import { Monitor, Moon, Sun } from "@lucide/solid";
+import { createMemo } from "solid-js";
 import { cycleColorScheme, schemePref } from "@/state/theme";
 
+const LABELS = {
+  "light dark": "Theme: System (click to switch to Light)",
+  light: "Theme: Light (click to switch to Dark)",
+  dark: "Theme: Dark (click to follow System)",
+} as const;
+
 export function ThemeToggle() {
-  const nextLabel = () => {
-    const p = schemePref();
-    if (p === "light dark") return "Theme: System (click to switch to Light)";
-    return p === "light" ? "Theme: Light (click to switch to Dark)" : "Theme: Dark (click to follow System)";
-  };
+  const nextLabel = createMemo(() => LABELS[schemePref()]);
 
   return (
     <button

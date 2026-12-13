@@ -6,10 +6,18 @@ from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
 
-from app.filters import EssayPromptFilter
-from app.modules.auth.dependencies import AdminUser, CurrentUser, HistoryPaging, PageParams, get_current_user, require_admin
+from app.core.dependencies import KeysetPaging, PageParams
+from app.core.schemas import KeysetPage
+from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
 from app.modules.essays.dependencies import get_essay_service
-from app.modules.essays.schemas import EssayResponse, EssaySubmit, PromptCreate, PromptResponse, PromptUpdate
+from app.modules.essays.schemas import (
+    EssayPromptFilter,
+    EssayResponse,
+    EssaySubmit,
+    PromptCreate,
+    PromptResponse,
+    PromptUpdate,
+)
 from app.modules.essays.services import EssayService
 
 router = APIRouter(prefix="/essays", tags=["Essay Practice & Evaluation"])
@@ -37,7 +45,7 @@ async def list_prompts(
     filters: Annotated[EssayPromptFilter, FilterDepends(EssayPromptFilter)],
     params: PageParams,
 ) -> Page[PromptResponse]:
-    """List available essay prompts with pagination and subject/topic/difficulty/keyword filters."""
+    """List available essay prompts with pagination and filters."""
     return await service.list_prompts(filters=filters, params=params)
 
 
@@ -86,27 +94,29 @@ async def submit_essay(
 
 @router.get(
     "",
-    response_model=list[EssayResponse],
+    response_model=KeysetPage[EssayResponse],
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_admin)],
 )
 async def list_all_essays(
     service: EssayServiceDep,
-    paging: HistoryPaging,
+    paging: KeysetPaging,
     user_id: int | None = None,
     subject: str | None = None,
-) -> list[EssayResponse]:
-    """List all graded essays for institutional oversight (admin only)."""
+) -> KeysetPage[EssayResponse]:
+    """List keyset-paginated graded essays for institutional oversight (admin only)."""
     return await service.get_student_essays(
-        user_id=user_id, subject=subject, limit=paging.limit, offset=paging.offset
+        user_id=user_id, subject=subject, limit=paging.limit, before_id=paging.before_id
     )
 
 
-@router.get("/my", response_model=list[EssayResponse], status_code=status.HTTP_200_OK)
+@router.get("/my", response_model=KeysetPage[EssayResponse], status_code=status.HTTP_200_OK)
 async def get_my_essays(
     current_user: CurrentUser,
     service: EssayServiceDep,
-    paging: HistoryPaging,
-) -> list[EssayResponse]:
-    """Return graded essay submissions written by the logged-in user."""
-    return await service.get_student_essays(current_user.id, limit=paging.limit, offset=paging.offset)
+    paging: KeysetPaging,
+) -> KeysetPage[EssayResponse]:
+    """Return keyset-paginated graded essay submissions written by the logged-in user."""
+    return await service.get_student_essays(
+        current_user.id, limit=paging.limit, before_id=paging.before_id
+    )

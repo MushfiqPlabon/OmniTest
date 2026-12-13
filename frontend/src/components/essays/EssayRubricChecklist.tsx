@@ -1,7 +1,7 @@
 import { CheckSquare, Pause, Play, Timer } from "@lucide/solid";
 import { createSignal, For, onCleanup } from "solid-js";
 import type { Schemas } from "@/api/client";
-import { formatClock } from "@/lib/format";
+import { formatClock, toPercent } from "@/lib/format";
 
 const TARGET_WORDS = 250;
 const GED_RLA_SECONDS = 45 * 60;
@@ -55,7 +55,7 @@ export function EssayRubricChecklist(props: { rubric: Schemas["EssayRubric"]; wo
         <div class="h-1.5 overflow-hidden rounded-full bg-canvas">
           <div
             class="h-full rounded-full bg-brand transition-all duration-200"
-            style={{ width: `${Math.min(100, Math.round((props.wordCount / TARGET_WORDS) * 100))}%` }}
+            style={{ width: `${toPercent(props.wordCount, TARGET_WORDS)}%` }}
           />
         </div>
       </div>

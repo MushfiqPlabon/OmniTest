@@ -6,13 +6,13 @@ from typing import Any
 from fastapi_pagination import Page, Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
-from app.core.database import release_transaction
-from app.filters import EssayPromptFilter
+from app.core.schemas import KeysetPage
 from app.integrations.llm.structured import generate_structured
 from app.modules.essays.models import Essay, EssayPrompt
 from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.schemas import (
     EssayEvaluationResult,
+    EssayPromptFilter,
     EssayResponse,
     EssaySubmit,
     PromptCreate,
@@ -36,7 +36,11 @@ def _build_grading_prompt(prompt_text: str, rubric_json: str, response_text: str
     )
 
 
-def _clamp_criteria_scores(evaluation: EssayEvaluationResult, rubric: dict[str, Any], max_possible: int) -> dict[str, float]:
+def _clamp_criteria_scores(
+    evaluation: EssayEvaluationResult,
+    rubric: dict[str, Any],
+    max_possible: int,
+) -> dict[str, float]:
     """Clamp scores strictly against defined rubric criteria, ignoring unknown keys."""
     returned = {c.name: float(c.score) for c in evaluation.criteria_scores}
     clamped: dict[str, float] = {}
@@ -47,12 +51,6 @@ def _clamp_criteria_scores(evaluation: EssayEvaluationResult, rubric: dict[str, 
             raw = returned.get(name, 0.0)
             clamped[name] = round(max(0.0, min(raw, crit_max)), 2)
     return clamped
-
-
-def _to_essay_response(essay: Essay, subject: str | None = None) -> EssayResponse:
-    """Convert an `Essay` ORM instance into an API `EssayResponse`."""
-    resolved_subject = subject if subject is not None else (essay.prompt.subject if essay.prompt else None)
-    return EssayResponse.model_validate(essay).model_copy(update={"subject": resolved_subject})
 
 
 class EssayService:
@@ -72,18 +70,13 @@ class EssayService:
         prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
         return PromptResponse.model_validate(prompt)
 
-    async def list_prompts(
-        self,
-        filters: EssayPromptFilter | None = None,
-        params: Params | None = None,
-    ) -> Page[PromptResponse]:
+    async def list_prompts(self, filters: EssayPromptFilter, params: Params) -> Page[PromptResponse]:
         """Return paginated essay prompts matching optional filters."""
         return await self.repo.list_filtered(filters=filters, params=params, schema=PromptResponse)
 
     async def update_prompt(self, prompt_id: int, data: PromptUpdate) -> PromptResponse:
-        """Partially update fields sent on a `PATCH` request."""
-        prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
-        updated = await self.repo.update(prompt, data.model_dump(exclude_unset=True))
+        """Partially update fields sent on a `PATCH` request in a single SQL query."""
+        updated = await self.repo.update_by_id(prompt_id, data.model_dump(exclude_unset=True), "Essay prompt")
         return PromptResponse.model_validate(updated)
 
     async def delete_prompt(self, prompt_id: int) -> None:
@@ -95,7 +88,7 @@ class EssayService:
         prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
         prompt_pk, prompt_subject = prompt.id, prompt.subject
         prompt_text, prompt_rubric = prompt.prompt_text, dict(prompt.rubric)
-        await release_transaction(self.repo.session)
+        await self.repo.release_transaction()
 
         max_possible = max(int(prompt_rubric.get("max_score", 12)), 1)
         llm_prompt = _build_grading_prompt(prompt_text, json.dumps(prompt_rubric), data.response_text, max_possible)
@@ -112,16 +105,30 @@ class EssayService:
             criteria_scores=criteria,
             feedback=evaluation.feedback,
         )
-        saved = await self.repo.save(essay)
-        return _to_essay_response(saved, prompt_subject)
+        self.repo.session.add(essay)
+        await self.repo.session.commit()
+        return EssayResponse(
+            id=essay.id,
+            user_id=essay.user_id,
+            prompt_id=essay.prompt_id,
+            subject=prompt_subject,
+            response_text=essay.response_text,
+            score=essay.score,
+            max_score=essay.max_score,
+            feedback=essay.feedback,
+            criteria_scores=essay.criteria_scores,
+            created_at=essay.created_at,
+        )
 
     async def get_student_essays(
         self,
         user_id: int | None = None,
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
-        offset: int = 0,
-    ) -> list[EssayResponse]:
-        """Return essay evaluations filtered optionally by student or subject."""
-        essays = await self.repo.get_user_essays(user_id=user_id, subject=subject, limit=limit, offset=offset)
-        return [_to_essay_response(essay) for essay in essays]
+        before_id: int | None = None,
+    ) -> KeysetPage[EssayResponse]:
+        """Return keyset-paginated essay evaluations filtered by student and/or subject."""
+        items, next_cursor = await self.repo.get_essays(
+            user_id=user_id, subject=subject, limit=limit, before_id=before_id
+        )
+        return KeysetPage(items=items, next_before_id=next_cursor)

@@ -34,36 +34,36 @@ export function EssayRubricFields(props: {
           <Plus class="h-3.5 w-3.5" /> Add criterion
         </button>
       </div>
-      <For each={props.criteria}>
+      <For each={props.criteria} keyed={false}>
         {(c, idx) => (
           <div class="grid grid-cols-[1fr_4rem_1fr_auto] items-center gap-2">
             <input
-              aria-label={`Criterion ${idx() + 1} name`}
+              aria-label={`Criterion ${idx + 1} name`}
               class={INPUT_CLS}
               placeholder="Criterion"
-              value={c.name}
-              onInput={(e) => updateAt(idx(), { name: e.currentTarget.value })}
+              value={c().name}
+              onInput={(e) => updateAt(idx, { name: e.currentTarget.value })}
             />
             <input
               type="number"
-              aria-label={`Criterion ${idx() + 1} max points`}
+              aria-label={`Criterion ${idx + 1} max points`}
               min={1}
               class={`${INPUT_CLS} text-center tabular-nums`}
-              value={c.max}
-              onInput={(e) => updateAt(idx(), { max: Number(e.currentTarget.value) || 1 })}
+              value={c().max}
+              onInput={(e) => updateAt(idx, { max: Number(e.currentTarget.value) || 1 })}
             />
             <input
-              aria-label={`Criterion ${idx() + 1} description`}
+              aria-label={`Criterion ${idx + 1} description`}
               class={INPUT_CLS}
               placeholder="Description"
-              value={c.desc}
-              onInput={(e) => updateAt(idx(), { desc: e.currentTarget.value })}
+              value={c().desc}
+              onInput={(e) => updateAt(idx, { desc: e.currentTarget.value })}
             />
             <button
               type="button"
               class="rounded-lg p-1.5 text-muted hover:text-danger"
               aria-label="Remove criterion"
-              onClick={() => props.onChangeCriteria((p) => p.filter((_, i) => i !== idx()))}
+              onClick={() => props.onChangeCriteria((p) => p.filter((_, i) => i !== idx))}
             >
               <Trash2 class="h-3.5 w-3.5" />
             </button>

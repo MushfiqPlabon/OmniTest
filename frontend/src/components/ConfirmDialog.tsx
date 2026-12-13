@@ -5,7 +5,6 @@ export function ConfirmDialog(props: {
   open: boolean;
   title: string;
   message: string;
-  confirmLabel?: string;
   busy?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -32,7 +31,7 @@ export function ConfirmDialog(props: {
             class="glass-btn rounded-xl bg-danger px-4 py-2 text-xs font-semibold text-white disabled:opacity-50"
             onClick={() => props.onConfirm()}
           >
-            {props.busy ? "Deleting..." : (props.confirmLabel ?? "Delete")}
+            {props.busy ? "Deleting..." : "Delete"}
           </button>
         </div>
       </div>

@@ -45,7 +45,6 @@ class MaterialRepository(BaseRepository[StudyMaterial]):
                 similarity_col,
             )
             .join(StudyMaterial, KnowledgeChunk.material_id == StudyMaterial.id)
-            .where(KnowledgeChunk.embedding.is_not(None))
             .order_by(distance_col.asc())
             .limit(limit)
         )

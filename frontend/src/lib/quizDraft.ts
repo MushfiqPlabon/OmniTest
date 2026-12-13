@@ -1,7 +1,7 @@
 import { api, type Schemas, unwrap } from "@/api/client";
-import { scopedStorageKey } from "@/lib/format";
+import { INPUT_TAGS } from "@/lib/format";
 import { recordMissedQuestions } from "@/lib/srsDeck";
-import { registerEntityGroup } from "@/state/commandRegistry";
+import { scopedStorageKey } from "@/state/storageScope";
 
 export interface QuizDraftState {
   answers: Record<string, string>;
@@ -10,13 +10,14 @@ export interface QuizDraftState {
   elapsed: number;
 }
 
-const EMPTY_DRAFT: QuizDraftState = { answers: {}, flagged: {}, eliminated: {}, elapsed: 0 };
+const emptyDraft = (): QuizDraftState => ({ answers: {}, flagged: {}, eliminated: {}, elapsed: 0 });
 const keyOf = (quizId: number) => scopedStorageKey(`omnitest_quiz_draft_${quizId}`);
+const MCQ_PREFIX_RE = /^([A-Za-z])[.):]/;
 
 export function loadQuizDraft(quizId: number): QuizDraftState {
   try {
     const raw = localStorage.getItem(keyOf(quizId));
-    if (!raw) return { ...EMPTY_DRAFT };
+    if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw) as Partial<QuizDraftState>;
     return {
       answers: parsed.answers ?? {},
@@ -25,7 +26,7 @@ export function loadQuizDraft(quizId: number): QuizDraftState {
       elapsed: typeof parsed.elapsed === "number" ? parsed.elapsed : 0,
     };
   } catch {
-    return { ...EMPTY_DRAFT };
+    return emptyDraft();
   }
 }
 
@@ -43,33 +44,13 @@ export function saveQuizDraft(quizId: number, state: QuizDraftState): void {
   }
 }
 
-function clearQuizDraft(quizId: number): void {
-  try {
-    localStorage.removeItem(keyOf(quizId));
-  } catch {
-    // Ignore storage restrictions.
-  }
-}
-
-export function withDraftAnswer(d: QuizDraftState, qid: number, val: string): QuizDraftState {
-  return { ...d, answers: { ...d.answers, [String(qid)]: val } };
-}
-
-export function withDraftFlag(d: QuizDraftState, qid: number): QuizDraftState {
-  return { ...d, flagged: { ...d.flagged, [String(qid)]: !d.flagged[String(qid)] } };
-}
-
-export function withDraftEliminated(d: QuizDraftState, qid: number, opt: string): QuizDraftState {
-  const cur = d.eliminated[String(qid)] ?? [];
-  const next = cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt];
-  return { ...d, eliminated: { ...d.eliminated, [String(qid)]: next } };
-}
-
 function normalizeAnswer(raw: string, qType: string): string {
   const clean = raw.trim();
-  return qType === "mcq" && clean.length >= 2 && /[A-Za-z]/.test(clean[0]) && [".", ")", ":"].includes(clean[1])
-    ? clean[0].toUpperCase()
-    : clean;
+  if (qType === "mcq") {
+    const m = MCQ_PREFIX_RE.exec(clean);
+    if (m) return m[1].toUpperCase();
+  }
+  return clean;
 }
 
 export async function submitQuizAttempt(
@@ -85,22 +66,13 @@ export async function submitQuizAttempt(
       body: { answers: normalized },
     }),
   );
-  clearQuizDraft(quiz.id);
+  try {
+    localStorage.removeItem(keyOf(quiz.id));
+  } catch {
+    // Ignore storage restrictions.
+  }
   const added = await recordMissedQuestions(quiz, res.details);
   return { res, added };
-}
-
-export function syncQuizPalette(items: Schemas["QuizResponse"][]) {
-  registerEntityGroup(
-    "quiz",
-    items.map((item) => ({
-      id: `quiz:${item.id}`,
-      group: "Jump to Item",
-      label: item.title,
-      hint: `Quiz · ${item.subject} · ${item.difficulty}`,
-      path: `/quizzes?quizId=${item.id}`,
-    })),
-  );
 }
 
 export async function fetchQuizzesPage(q: Record<string, string | number | undefined>) {
@@ -117,7 +89,7 @@ export function bindQuizShortcuts(opts: {
 }): () => void {
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement | null)?.tagName;
-    if (!opts.enabled() || (tag && ["INPUT", "TEXTAREA", "SELECT"].includes(tag))) return;
+    if (!opts.enabled() || (tag && INPUT_TAGS.has(tag))) return;
     const all = opts.questions();
     const q = all[Math.min(opts.currentIdx(), Math.max(all.length - 1, 0))];
     if (!q) return;

@@ -1,15 +1,17 @@
-"""SQLAlchemy declarative base, shared timestamps, and async database URL helper.
+"""SQLAlchemy declarative base, shared mixins, and async database URL helper.
 
 Why this stays separate from `database.py`:
-`alembic/env.py` and ORM models import `Base`, `TimestampMixin`, and
-`normalize_async_database_url` here without instantiating `Settings()`.
+`alembic/env.py` and ORM models import `Base`, `TimestampMixin`, `CurriculumMixin`,
+and `normalize_async_database_url` here without instantiating `Settings()`.
 """
 
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime
+from sqlalchemy import DateTime, ForeignKey, Integer, String
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+DEFAULT_DATABASE_URL = "postgresql+asyncpg://omnitest:devpassword@localhost:5432/omnitest"
 
 
 def utc_now() -> datetime:
@@ -29,7 +31,6 @@ def normalize_async_database_url(url: str) -> str:
             if k != "channel_binding"
         }
         parsed = parsed.set(query=clean_query)
-    # `hide_password=False` avoids SQLAlchemy masking the password as `***`.
     return parsed.render_as_string(hide_password=False)
 
 
@@ -46,4 +47,15 @@ class TimestampMixin:
         default=utc_now,
         onupdate=utc_now,
         nullable=False,
+    )
+
+
+class CurriculumMixin:
+    """Shared `subject`, `topic`, `difficulty`, and author FK columns."""
+
+    subject: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    topic: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    difficulty: Mapped[str] = mapped_column(String(50), nullable=False, default="medium")
+    created_by: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

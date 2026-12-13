@@ -1,17 +1,23 @@
-import { createSignal, onSettled, untrack } from "solid-js";
+import { createMemo, createSignal, onSettled, untrack } from "solid-js";
 
 type ColorSchemePref = "light dark" | "light" | "dark";
 
 const STORAGE_KEY = "color-scheme";
+const NEXT_SCHEME: Record<ColorSchemePref, ColorSchemePref> = {
+  "light dark": "light",
+  light: "dark",
+  dark: "light dark",
+};
+
+const parseScheme = (raw: string | null): ColorSchemePref =>
+  raw === "light" || raw === "dark" ? raw : "light dark";
 
 function readStoredScheme(): ColorSchemePref {
   try {
-    const val = localStorage.getItem(STORAGE_KEY);
-    if (val === "light" || val === "dark") return val;
+    return parseScheme(localStorage.getItem(STORAGE_KEY));
   } catch {
-    // Ignore restricted storage access.
+    return "light dark";
   }
-  return "light dark";
 }
 
 function writeMetaScheme(pref: ColorSchemePref): void {
@@ -25,42 +31,35 @@ const initialSystemDark =
 const [schemePref, setSchemePref] = createSignal<ColorSchemePref>(readStoredScheme());
 const [systemIsDark, setSystemIsDark] = createSignal<boolean>(initialSystemDark);
 
-export function resolvedScheme(): "light" | "dark" {
+export const resolvedScheme = createMemo<"light" | "dark">(() => {
   const current = schemePref();
   if (current === "light" || current === "dark") return current;
   return systemIsDark() ? "dark" : "light";
-}
+});
 
 function setColorScheme(next: ColorSchemePref): void {
   setSchemePref(next);
   writeMetaScheme(next);
   try {
-    if (next === "light dark") {
-      localStorage.removeItem(STORAGE_KEY);
-    } else {
-      localStorage.setItem(STORAGE_KEY, next);
-    }
+    if (next === "light dark") localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, next);
   } catch {
     // Ignore storage failures.
   }
 }
 
 export function cycleColorScheme(): void {
-  const order: ColorSchemePref[] = ["light dark", "light", "dark"];
-  const idx = order.indexOf(untrack(schemePref));
-  setColorScheme(order[(idx + 1) % order.length]);
+  setColorScheme(NEXT_SCHEME[untrack(schemePref)]);
 }
 
 export function initThemeSync(): void {
   onSettled(() => {
     const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    if (mql.matches !== untrack(systemIsDark)) {
-      setSystemIsDark(mql.matches);
-    }
+    if (mql.matches !== untrack(systemIsDark)) setSystemIsDark(mql.matches);
     const onMediaChange = (e: MediaQueryListEvent) => setSystemIsDark(e.matches);
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY && e.key !== null) return;
-      const synced = e.newValue === "light" || e.newValue === "dark" ? e.newValue : "light dark";
+      const synced = parseScheme(e.newValue);
       setSchemePref(synced);
       writeMetaScheme(synced);
     };

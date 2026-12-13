@@ -8,14 +8,10 @@ const RETRY_STATUSES = new Set([502, 503, 504]);
 
 export class ApiError extends Error {
   status: number;
-  code: string;
-  details: Record<string, unknown>;
 
-  constructor(status: number, message: string, code = "api_error", details: Record<string, unknown> = {}) {
+  constructor(status: number, message: string) {
     super(message);
     this.status = status;
-    this.code = code;
-    this.details = details;
   }
 }
 
@@ -80,9 +76,7 @@ api.use({
 });
 
 function formatApiFailure(status: number, rawError: unknown, fallbackPrefix: string): ApiError {
-  const errObj = rawError as
-    | { message?: string; detail?: string; error?: string; details?: Record<string, unknown> }
-    | undefined;
+  const errObj = rawError as { message?: string; detail?: string; details?: Record<string, unknown> } | undefined;
   let message = errObj?.message || errObj?.detail || `${fallbackPrefix} (${status})`;
   const fieldErrors = Array.isArray(errObj?.details?.errors) ? errObj.details.errors : [];
   if (status === 422 && fieldErrors.length > 0) {
@@ -90,7 +84,7 @@ function formatApiFailure(status: number, rawError: unknown, fallbackPrefix: str
     const field = Array.isArray(first?.loc) ? first.loc.filter((s) => s !== "body").join(".") : "";
     if (first?.msg) message = field ? `${field}: ${first.msg}` : first.msg;
   }
-  return new ApiError(status, message, errObj?.error ?? "http_error", errObj?.details ?? {});
+  return new ApiError(status, message);
 }
 
 export async function unwrap<T>(
@@ -103,19 +97,13 @@ export async function unwrap<T>(
   throw formatApiFailure(response.status, error, "Request failed");
 }
 
-export async function uploadMaterialFile(formData: FormData): Promise<components["schemas"]["MaterialResponse"]> {
-  const headers = new Headers();
-  const token = authTokenGetter();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await resilientFetch(`${API_ORIGIN}/api/v1/materials/upload`, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
-  const body = await response.json().catch(() => ({}));
-  if (response.ok) return body as components["schemas"]["MaterialResponse"];
-  if (response.status === 401) unauthorizedHandler();
-  throw formatApiFailure(response.status, body, "Upload failed");
+export function uploadMaterialFile(formData: FormData): Promise<components["schemas"]["MaterialResponse"]> {
+  return unwrap(
+    api.POST("/api/v1/materials/upload", {
+      body: formData as never,
+      bodySerializer: () => formData,
+    }),
+  );
 }
 
 export type Schemas = components["schemas"];

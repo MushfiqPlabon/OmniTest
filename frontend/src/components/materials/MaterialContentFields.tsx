@@ -1,10 +1,10 @@
 import { Upload } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 import { MarkdownView } from "@/components/MarkdownView";
+import { INPUT_CLS } from "@/lib/format";
 
 export function MaterialContentFields(props: {
   isFileMode: boolean;
-  inputClass: string;
   source: string;
   content: string;
   file: File | null;
@@ -22,7 +22,7 @@ export function MaterialContentFields(props: {
           <label class="block space-y-1 text-xs font-medium text-ink">
             <span>Source (optional URL or citation)</span>
             <input
-              class={props.inputClass}
+              class={INPUT_CLS}
               value={props.source}
               onInput={(e) => props.onSource(e.currentTarget.value)}
             />
@@ -42,7 +42,7 @@ export function MaterialContentFields(props: {
               when={preview()}
               fallback={
                 <textarea
-                  class={`${props.inputClass} min-h-36 font-mono text-xs`}
+                  class={`${INPUT_CLS} min-h-36 font-mono text-xs`}
                   required
                   minlength={10}
                   maxlength={200000}

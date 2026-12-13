@@ -1,52 +1,52 @@
-"""Pydantic request and response schemas for study materials and RAG search chunks."""
+"""Pydantic schemas and filter definitions for study materials and RAG chunks."""
 
-from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from fastapi_filter.contrib.sqlalchemy import Filter
+from pydantic import BaseModel, Field
 
-from app.core.schemas import DifficultyLevel, PatchModel, SlugField
+from app.core.filters import SearchFilterFields
+from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase
+from app.modules.materials.models import StudyMaterial
 
 
-class MaterialCreate(BaseModel):
+class StudyMaterialFilter(SearchFilterFields):
+    """Filters for StudyMaterial list queries."""
+
+    class Constants(Filter.Constants):
+        model = StudyMaterial
+        search_model_fields = ["title", "content"]
+
+
+class MaterialCreate(CurriculumCreateBase):
     """Request body for creating a new study material document."""
 
     title: str = Field(..., min_length=2, max_length=255)
-    subject: SlugField
-    topic: SlugField
-    difficulty: DifficultyLevel = "medium"
     content: str = Field(..., min_length=10, max_length=200_000)
     source: str | None = Field(default=None, max_length=255)
 
 
-class MaterialUpdate(PatchModel):
+class MaterialUpdate(CurriculumUpdateBase):
     """Partial update payload (`PATCH`); omitted fields stay unchanged, `source: null` clears source."""
 
     nullable_fields = frozenset({"source"})
 
     title: str | None = Field(default=None, min_length=2, max_length=255)
-    subject: SlugField | None = None
-    topic: SlugField | None = None
-    difficulty: DifficultyLevel | None = None
     content: str | None = Field(default=None, min_length=10, max_length=200_000)
     source: str | None = Field(default=None, max_length=255)
 
 
-class MaterialResponse(BaseModel):
-    """Public representation of a stored study material record."""
+class MaterialSummaryResponse(CurriculumResponseBase):
+    """Lightweight study material metadata returned by paginated list queries (omits `content` blob)."""
 
-    id: int
     title: str
-    subject: str
-    topic: str
-    difficulty: str
-    content: str
     source: str | None
-    created_by: int | None
-    created_at: datetime
-    updated_at: datetime
 
-    model_config = ConfigDict(from_attributes=True)
+
+class MaterialResponse(MaterialSummaryResponse):
+    """Full representation of a single stored study material record including `content`."""
+
+    content: str
 
 
 class KnowledgeChunkResponse(BaseModel):

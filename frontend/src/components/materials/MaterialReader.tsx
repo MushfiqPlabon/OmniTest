@@ -3,11 +3,12 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
-import { MarkdownView } from "@/components/MarkdownView";
+import { MarkdownView, type RenderedOutline } from "@/components/MarkdownView";
 import { MaterialToc } from "@/components/materials/MaterialToc";
 import { SelectionAskPopover } from "@/components/materials/SelectionAskPopover";
 import { ExamToolsDrawer } from "@/components/quizzes/ExamToolsDrawer";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
+import { chatPromptUrl } from "@/lib/format";
 import { saveOfflineGuide } from "@/lib/offlineGuides";
 
 interface MaterialReaderProps {
@@ -18,7 +19,7 @@ interface MaterialReaderProps {
 
 export function MaterialReader(props: MaterialReaderProps) {
   const navigate = useNavigate();
-  const [renderTick, setRenderTick] = createSignal(0);
+  const [outline, setOutline] = createSignal<RenderedOutline>({ headings: [], wordCount: 0 });
   const [toolsOpen, setToolsOpen] = createSignal(false);
   let bodyEl: HTMLDivElement | undefined;
   let progressEl: HTMLDivElement | undefined;
@@ -64,11 +65,7 @@ export function MaterialReader(props: MaterialReaderProps) {
           </button>
           <button
             type="button"
-            onClick={() =>
-              navigate(
-                `/chat?prompt=${encodeURIComponent(`Quiz me on "${props.material.title}" (${props.material.subject}).`)}`,
-              )
-            }
+            onClick={() => navigate(chatPromptUrl(`Quiz me on "${props.material.title}" (${props.material.subject}).`))}
             class="glass-btn inline-flex items-center gap-1 rounded-xl bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink"
           >
             <MessageSquare class="h-3.5 w-3.5" /> Quiz Me on This Guide
@@ -92,7 +89,7 @@ export function MaterialReader(props: MaterialReaderProps) {
       </div>
 
       <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
-        <MaterialToc content={props.material.content} renderTick={renderTick()} />
+        <MaterialToc outline={outline()} />
         <div ref={bodyEl} class="reading-surface space-y-5 rounded-2xl p-6 sm:p-8">
           <header class="space-y-2 border-b border-edge pb-4">
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
@@ -107,7 +104,7 @@ export function MaterialReader(props: MaterialReaderProps) {
             </div>
             <h2 class="text-xl font-bold tracking-tight text-ink sm:text-2xl">{props.material.title}</h2>
           </header>
-          <MarkdownView content={props.material.content} onRendered={() => setRenderTick((t) => t + 1)} />
+          <MarkdownView content={props.material.content} onRendered={setOutline} />
         </div>
       </div>
 

@@ -38,7 +38,17 @@ export function ToastProvider(props: { children: JSX.Element }) {
 
   const push = (message: string, tone: ToastTone = "info") => {
     const id = nextId++;
-    setItems((prev) => [...prev.slice(-3), { id, message, tone }]);
+    setItems((prev) => {
+      const evicted = prev.length >= 4 ? prev.slice(0, prev.length - 3) : [];
+      for (const old of evicted) {
+        const t = timers.get(old.id);
+        if (t !== undefined) {
+          window.clearTimeout(t);
+          timers.delete(old.id);
+        }
+      }
+      return [...prev.slice(-3), { id, message, tone }];
+    });
     timers.set(
       id,
       window.setTimeout(() => dismiss(id), 4200),

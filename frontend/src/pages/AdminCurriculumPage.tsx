@@ -1,5 +1,5 @@
 import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
-import { api, type Schemas, unwrap } from "@/api/client";
+import { api, unwrap } from "@/api/client";
 import { AdminHeader, AdminKpiStrip } from "@/components/admin/AdminBanner";
 import { AdminGuard } from "@/components/admin/AdminGuard";
 import { AdminTabs } from "@/components/admin/AdminTabs";
@@ -15,16 +15,13 @@ export function AdminCurriculumPage() {
   const [promptOpen, setPromptOpen] = createSignal(false);
 
   const catalog = createMemo(async () => {
-    const [health, materials, quizzes, prompts, users] = await Promise.all([
+    const [health, materials, quizzes, prompts] = await Promise.all([
       unwrap(api.GET("/api/v1/health")),
       unwrap(api.GET("/api/v1/materials", { params: { query: { page: 1, size: 100 } } })),
       unwrap(api.GET("/api/v1/quizzes", { params: { query: { page: 1, size: 100 } } })),
       unwrap(api.GET("/api/v1/essays/prompts", { params: { query: { page: 1, size: 100 } } })),
-      unwrap(api.GET("/api/v1/auth/users", { params: { query: { limit: 100, offset: 0 } } })),
     ]);
-    const userMap = new Map<number, Schemas["UserResponse"]>();
-    for (const u of users) userMap.set(u.id, u);
-    return { health, materials, quizzes, prompts, userMap };
+    return { health, materials, quizzes, prompts };
   });
 
   const reloadCatalog = () => void refresh(catalog);
@@ -68,7 +65,6 @@ export function AdminCurriculumPage() {
               materials={catalog().materials.items}
               quizzes={catalog().quizzes.items}
               prompts={catalog().prompts.items}
-              userMap={catalog().userMap}
               onRefresh={reloadCatalog}
             />
           </div>
@@ -76,7 +72,7 @@ export function AdminCurriculumPage() {
 
         <MaterialAdminDialog
           open={matOpen()}
-          editing={null}
+          editingId={null}
           onClose={() => setMatOpen(false)}
           onSaved={reloadCatalog}
         />

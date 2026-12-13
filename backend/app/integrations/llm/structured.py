@@ -1,11 +1,8 @@
-"""Structured JSON generation helper backed by Gemini constrained decoding.
-
-When it runs: Called when generating practice quizzes and grading student essays.
-How & why: Sends `response_schema=response_type` and validates with Pydantic `TypeAdapter`
-(stripping optional markdown fences) so services receive typed objects, never raw JSON text.
-"""
+"""Structured JSON generation helper backed by Gemini constrained decoding."""
 
 import re
+from functools import lru_cache
+from typing import Any, cast
 
 from google.genai import types
 from pydantic import TypeAdapter
@@ -14,14 +11,18 @@ from app.core.config import settings
 from app.core.constants import MAX_STRUCTURED_OUTPUT_TOKENS
 from app.integrations.llm.client import get_gemini_client
 
+_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$")
+
+
+@lru_cache(maxsize=32)
+def _get_adapter(response_type: Any) -> TypeAdapter[Any]:
+    """Cache compiled Pydantic `TypeAdapter` validators per target schema."""
+    return TypeAdapter(response_type)
+
 
 def strip_markdown_fences(raw: str) -> str:
-    """Remove optional ```json ... ``` fences surrounding model JSON output."""
-    text = raw.strip()
-    if text.startswith("```"):
-        text = re.sub(r"^```(?:json)?\s*", "", text)
-        text = re.sub(r"\s*```$", "", text)
-    return text.strip()
+    """Remove optional ```json ... ``` fences surrounding model JSON output in one pass."""
+    return _FENCE_RE.sub("", raw.strip()).strip()
 
 
 async def generate_structured[T](prompt: str, response_type: type[T]) -> T:
@@ -38,9 +39,9 @@ async def generate_structured[T](prompt: str, response_type: type[T]) -> T:
         ),
     )
     if response.parsed is not None:
-        return response.parsed  # type: ignore[return-value]
+        return cast(T, response.parsed)
 
     raw = strip_markdown_fences(response.text or "")
     if not raw:
         raise ValueError("Gemini returned an empty structured response")
-    return TypeAdapter(response_type).validate_json(raw)
+    return cast(T, _get_adapter(response_type).validate_json(raw))

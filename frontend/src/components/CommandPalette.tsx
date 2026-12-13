@@ -1,7 +1,7 @@
 import { ArrowRight, Search } from "@lucide/solid";
-import Fuse from "fuse.js";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { GlassDialog } from "@/components/GlassDialog";
+import { useFuzzyFilter } from "@/lib/useFuzzyFilter";
 import { collectPaletteEntries, type PaletteEntry } from "@/state/commandRegistry";
 
 function CommandPaletteBody(props: { isAdmin: boolean; onClose: () => void; onNavigate: (path: string) => void }) {
@@ -12,17 +12,9 @@ function CommandPaletteBody(props: { isAdmin: boolean; onClose: () => void; onNa
   onSettled(() => queueMicrotask(() => inputEl?.focus()));
 
   const items = createMemo(() => collectPaletteEntries(props.isAdmin));
-  const fuse = createMemo(() => new Fuse(items(), { keys: ["label", "hint", "group"], threshold: 0.38 }));
-  const matches = createMemo(() => {
-    const q = query().trim();
-    return (
-      q
-        ? fuse()
-            .search(q)
-            .map((r) => r.item)
-        : items()
-    ).slice(0, 12);
-  });
+  const filtered = useFuzzyFilter(items, ["label", "hint", "group"], query, { threshold: 0.38, limit: 12 });
+  const matches = createMemo(() => filtered().slice(0, 12));
+  const activeItem = createMemo(() => matches()[activeIdx()]);
 
   const execute = (entry: PaletteEntry) => {
     props.onClose();
@@ -38,9 +30,9 @@ function CommandPaletteBody(props: { isAdmin: boolean; onClose: () => void; onNa
     } else if (e.key === "ArrowUp" && list.length > 0) {
       e.preventDefault();
       setActiveIdx((i) => (i - 1 + list.length) % list.length);
-    } else if (e.key === "Enter" && list[activeIdx()]) {
+    } else if (e.key === "Enter" && activeItem()) {
       e.preventDefault();
-      execute(list[activeIdx()]);
+      execute(activeItem()!);
     }
   };
 
@@ -54,7 +46,7 @@ function CommandPaletteBody(props: { isAdmin: boolean; onClose: () => void; onNa
           role="combobox"
           aria-expanded="true"
           aria-controls="cmd-listbox"
-          aria-activedescendant={matches()[activeIdx()] ? `cmd-opt-${matches()[activeIdx()].id}` : undefined}
+          aria-activedescendant={activeItem() ? `cmd-opt-${activeItem()!.id}` : undefined}
           aria-label="Jump to workspace section or action"
           placeholder="Search routes, quizzes, guides, or actions…"
           value={query()}

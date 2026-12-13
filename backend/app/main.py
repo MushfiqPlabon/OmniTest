@@ -8,13 +8,13 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi_pagination import add_pagination
-from starlette.routing import Route
 
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.schemas import HealthResponse
 from app.mcp.server import mcp
+from app.modules.analytics.controllers import router as analytics_router
 from app.modules.auth.controllers import router as auth_router
 from app.modules.chat.controllers import router as chat_router
 from app.modules.essays.controllers import router as essays_router
@@ -63,6 +63,7 @@ api_v1_router.include_router(materials_router)
 api_v1_router.include_router(quizzes_router)
 api_v1_router.include_router(essays_router)
 api_v1_router.include_router(chat_router)
+api_v1_router.include_router(analytics_router)
 
 
 @api_v1_router.get("/health", response_model=HealthResponse, tags=["Health"])
@@ -72,7 +73,7 @@ async def v1_health_check() -> HealthResponse:
 
 
 app.include_router(api_v1_router)
-app.router.routes.append(Route("/mcp", endpoint=mcp_app, methods=["GET", "POST", "DELETE"], include_in_schema=False))
+app.add_route("/mcp", mcp_app, methods=["GET", "POST", "DELETE"], include_in_schema=False)
 
 
 @app.get("/", include_in_schema=False)

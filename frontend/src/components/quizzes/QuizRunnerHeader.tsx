@@ -1,7 +1,7 @@
 import { Calculator, Flag, Focus, List, Pause, Play, Timer } from "@lucide/solid";
 import { Show } from "solid-js";
 import type { Schemas } from "@/api/client";
-import { formatClock } from "@/lib/format";
+import { formatClock, toPercent } from "@/lib/format";
 
 export function QuizRunnerHeader(props: {
   quiz: Schemas["QuizWithQuestionsResponse"];
@@ -74,7 +74,7 @@ export function QuizRunnerHeader(props: {
       <div class="h-1.5 overflow-hidden rounded-full bg-canvas">
         <div
           class="h-full rounded-full bg-brand transition-all duration-200"
-          style={{ width: `${props.totalCount ? Math.round((props.answeredCount / props.totalCount) * 100) : 0}%` }}
+          style={{ width: `${toPercent(props.answeredCount, props.totalCount)}%` }}
         />
       </div>
     </div>

@@ -7,9 +7,9 @@ import { GlassDialog } from "@/components/GlassDialog";
 import { NavLinks } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WakeupBanner } from "@/components/WakeupBanner";
-import { setStorageUserScope } from "@/lib/format";
 import { loadDeck } from "@/lib/srsDeck";
 import { useAuth } from "@/state/auth";
+import { setStorageUserScope } from "@/state/storageScope";
 
 function transitionNav(runNav: () => void) {
   const focusHeading = () => document.getElementById("page-heading")?.focus();

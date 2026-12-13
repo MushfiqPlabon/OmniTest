@@ -1,22 +1,41 @@
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, lazyModule } from "solid-js";
+
+export interface TocHeading {
+  id: string;
+  text: string;
+  depth: 2 | 3;
+}
+
+export interface RenderedOutline {
+  headings: TocHeading[];
+  wordCount: number;
+}
 
 const renderer = new Marked();
 renderer.use(markedKatex({ throwOnError: false, nonStandard: true, output: "mathml" }));
+const loadDOMPurify = lazyModule(() => import("dompurify"));
 
-export const slugifyHeading = (raw: string) =>
+const slugifyHeading = (raw: string) =>
   raw
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "") || "section";
 
-type PurifyModule = typeof import("dompurify");
-let domPurifyPromise: Promise<PurifyModule["default"]> | undefined;
-
-function loadDOMPurify() {
-  domPurifyPromise ??= import("dompurify").then((mod) => mod.default ?? mod);
-  return domPurifyPromise;
+function countWords(text: string): number {
+  let words = 0;
+  let inWord = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text.charCodeAt(i);
+    const ws = ch === 32 || ch === 10 || ch === 13 || ch === 9;
+    if (ws) inWord = false;
+    else if (!inWord) {
+      inWord = true;
+      words += 1;
+    }
+  }
+  return words;
 }
 
 async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
@@ -27,7 +46,8 @@ async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
     (el as HTMLElement & { setHTML: (s: string) => void }).setHTML(rawHtml);
     return;
   }
-  const DOMPurify = await loadDOMPurify();
+  const mod = await loadDOMPurify();
+  const DOMPurify = mod.default ?? mod;
   el.innerHTML = DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true, mathMl: true },
     ALLOW_ARIA_ATTR: false,
@@ -36,18 +56,27 @@ async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
   });
 }
 
-function attachHeadingIds(el: HTMLElement) {
+function attachHeadingIds(el: HTMLElement): TocHeading[] {
   const seen = new Map<string, number>();
+  const headings: TocHeading[] = [];
   for (const h of el.querySelectorAll("h2, h3")) {
-    const base = slugifyHeading(h.textContent ?? "");
+    const text = (h.textContent ?? "").trim();
+    const base = slugifyHeading(text);
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
-    h.id = count === 0 ? base : `${base}-${count}`;
+    const id = count === 0 ? base : `${base}-${count}`;
+    h.id = id;
     h.setAttribute("tabindex", "-1");
+    headings.push({ id, text, depth: h.tagName === "H2" ? 2 : 3 });
   }
+  return headings;
 }
 
-export function MarkdownView(props: { content: string; class?: string; onRendered?: () => void }) {
+export function MarkdownView(props: {
+  content: string;
+  class?: string;
+  onRendered?: (outline: RenderedOutline) => void;
+}) {
   const [host, setHost] = createSignal<HTMLDivElement>();
 
   createEffect(
@@ -59,8 +88,8 @@ export function MarkdownView(props: { content: string; class?: string; onRendere
       renderSafeHtml(el, html)
         .then(() => {
           if (cancelled) return;
-          attachHeadingIds(el);
-          props.onRendered?.();
+          const headings = attachHeadingIds(el);
+          props.onRendered?.({ headings, wordCount: countWords(text ?? "") });
         })
         .catch(() => {
           if (!cancelled) el.textContent = text;
