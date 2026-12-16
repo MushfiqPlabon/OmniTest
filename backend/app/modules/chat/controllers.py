@@ -16,6 +16,7 @@ from app.core.database import get_db_session
 from app.core.dependencies import KeysetPaging
 from app.core.schemas import KeysetPage
 from app.modules.auth.dependencies import CurrentUser
+from app.modules.billing.controllers import BillingServiceDep
 from app.modules.chat.repositories import ChatRepository
 from app.modules.chat.schemas import ChatRequest, ChatResponse, SessionDetailResponse, SessionResponse
 from app.modules.chat.services import ChatService, PreparedTurn
@@ -37,8 +38,12 @@ ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
 
 
 async def _prepare_stream(
-    payload: ChatRequest, current_user: CurrentUser, service: ChatServiceDep
+    payload: ChatRequest,
+    current_user: CurrentUser,
+    service: ChatServiceDep,
+    billing: BillingServiceDep,
 ) -> tuple[int, PreparedTurn]:
+    await billing.enforce_quota(current_user, "chat")
     user_id = current_user.id
     return user_id, await service.prepare_turn(user_id, payload)
 

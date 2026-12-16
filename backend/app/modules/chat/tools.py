@@ -7,9 +7,13 @@ from pydantic_ai import Agent, RunContext
 
 from app.core.constants import MAX_CHAT_OUTPUT_TOKENS, MIN_RAG_SIMILARITY
 from app.core.database import AsyncSessionLocal
+from app.core.exceptions import PaymentRequiredError
 from app.core.schemas import JsonDict, normalize_optional_slug
 from app.integrations.ai import get_chat_model, loop_cached
 from app.modules.analytics.repositories import fetch_student_progress_stats
+from app.modules.auth.repositories import AuthRepository
+from app.modules.billing.repositories import BillingRepository
+from app.modules.billing.services import BillingService
 from app.modules.chat.schemas import SearchMaterialsArgs
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import KnowledgeChunkResponse
@@ -34,8 +38,14 @@ Guidelines:
 
 
 async def run_generate_practice_quiz(user_id: int, args: GenerateQuizArgs) -> JsonDict:
-    """Generate and persist a practice quiz for `user_id` in an isolated DB session."""
+    """Generate and persist a practice quiz for `user_id` after verifying daily quota."""
     async with AsyncSessionLocal() as session:
+        user = await AuthRepository(session).get_active_auth_user(user_id)
+        if user is not None:
+            try:
+                await BillingService(BillingRepository(session)).enforce_quota(user, "quiz_gen")
+            except PaymentRequiredError as exc:
+                return {"status": "quota_exceeded", "message": exc.message}
         quiz = await QuizService(QuizRepository(session)).generate_ai_practice_quiz(user_id=user_id, args=args)
     return {"status": "success", "quiz_id": quiz.id, "title": quiz.title, "questions_count": len(quiz.questions)}
 

@@ -18,6 +18,7 @@ from app.core.schemas import HealthResponse
 from app.mcp.server import mcp
 from app.modules.analytics.controllers import router as analytics_router
 from app.modules.auth.controllers import router as auth_router
+from app.modules.billing.controllers import router as billing_router
 from app.modules.chat.controllers import router as chat_router
 from app.modules.essays.controllers import router as essays_router
 from app.modules.materials.controllers import router as materials_router
@@ -78,6 +79,7 @@ api_v1_router.include_router(quizzes_router)
 api_v1_router.include_router(essays_router)
 api_v1_router.include_router(chat_router)
 api_v1_router.include_router(analytics_router)
+api_v1_router.include_router(billing_router)
 
 
 @api_v1_router.get("/health", response_model=HealthResponse, tags=["Health"])

@@ -25,15 +25,25 @@ class AuthRepository(BaseRepository[User]):
         """Load one user + role for bearer verification without transferring `password_hash`."""
         return await self.get_by_id(user_id, options=(defer(User.password_hash),))
 
-    async def get_login_credentials(self, email: str) -> tuple[int, str, str, bool, str] | None:
-        """Fetch only the 5 columns needed for login without hydrating full ORM entities."""
+    async def get_password_hash(self, user_id: int) -> str | None:
+        """Fetch only the Argon2id `password_hash` column for explicit re-authentication."""
+        stmt = select(User.password_hash).where(User.id == user_id)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_by_email(self, email: str) -> User | None:
+        """Load a user account by normalized email address."""
+        stmt = select(User).where(User.email == email)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def get_login_credentials(self, email: str) -> tuple[int, str, str, bool, bool, str] | None:
+        """Fetch only the 6 columns needed for login without hydrating full ORM entities."""
         stmt = (
-            select(User.id, User.email, Role.name, User.is_active, User.password_hash)
+            select(User.id, User.email, Role.name, User.is_active, User.totp_enabled, User.password_hash)
             .join(User.role)
             .where(User.email == email)
         )
         row = (await self.session.execute(stmt)).first()
-        return (int(row[0]), str(row[1]), str(row[2]), bool(row[3]), str(row[4])) if row else None
+        return (int(row[0]), str(row[1]), str(row[2]), bool(row[3]), bool(row[4]), str(row[5])) if row else None
 
     async def get_signup_prereqs(self, email: str) -> tuple[int | None, bool]:
         """Return `(student_role_id, email_already_exists)` in one SQL round-trip."""
@@ -55,7 +65,16 @@ class AuthRepository(BaseRepository[User]):
     async def get_public_user(self, user_id: int) -> UserResponse | None:
         """Fetch one public user projection by primary key in O(1)."""
         stmt = (
-            select(User.id, User.email, User.full_name, Role.name.label("role"), User.is_active, User.created_at)
+            select(
+                User.id,
+                User.email,
+                User.full_name,
+                Role.name.label("role"),
+                User.is_active,
+                User.email_verified_at.is_not(None).label("email_verified"),
+                User.totp_enabled,
+                User.created_at,
+            )
             .join(User.role)
             .where(User.id == user_id)
         )
@@ -68,7 +87,16 @@ class AuthRepository(BaseRepository[User]):
             sa_update(User)
             .where(User.id == user_id, User.role_id == Role.id)
             .values(is_active=is_active)
-            .returning(User.id, User.email, User.full_name, Role.name.label("role"), User.is_active, User.created_at)
+            .returning(
+                User.id,
+                User.email,
+                User.full_name,
+                Role.name.label("role"),
+                User.is_active,
+                User.email_verified_at.is_not(None).label("email_verified"),
+                User.totp_enabled,
+                User.created_at,
+            )
         )
         row = (await self.session.execute(stmt)).mappings().first()
         await self.session.commit()

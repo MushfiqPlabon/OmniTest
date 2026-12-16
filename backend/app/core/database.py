@@ -1,26 +1,26 @@
 """Async PostgreSQL engine, session factory, and transaction helpers.
 
-What it provides:
-1. `engine`: manages PostgreSQL connections using `asyncpg`.
-2. `AsyncSessionLocal`: opens fresh async sessions for requests and background tools.
-3. `release_transaction()`: ends read transactions before slow AI API network calls.
-4. `get_db_session()`: FastAPI `Depends` helper supplying one request-scoped session.
+Switches automatically to `NullPool` when `DB_USE_NULL_POOL=true` or running on Vercel
+Serverless so ephemeral functions never exhaust Neon/cloud connection limits.
 """
 
+import os
 from collections.abc import AsyncGenerator
 
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 from app.core.config import settings
 
-# Recycle idle connections every 4 minutes and ping before checkout on cloud Postgres.
-engine = create_async_engine(
-    settings.DATABASE_URL,
-    echo=settings.LOG_LEVEL.upper() == "DEBUG",
-    pool_pre_ping=True,
-    pool_recycle=240,
-)
 
+def _build_engine() -> AsyncEngine:
+    echo = settings.LOG_LEVEL.upper() == "DEBUG"
+    if settings.DB_USE_NULL_POOL or os.getenv("VERCEL"):
+        return create_async_engine(settings.DATABASE_URL, echo=echo, poolclass=NullPool)
+    return create_async_engine(settings.DATABASE_URL, echo=echo, pool_pre_ping=True, pool_recycle=240)
+
+
+engine = _build_engine()
 AsyncSessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
 
 

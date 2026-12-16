@@ -12,6 +12,7 @@ from app.core.dependencies import KeysetPaging, PageParams
 from app.core.schemas import KeysetPage
 from app.core.security import log_security_event
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
+from app.modules.billing.controllers import BillingServiceDep
 from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.schemas import (
     EssayPromptFilter,
@@ -97,8 +98,10 @@ async def submit_essay(
     payload: EssaySubmit,
     current_user: CurrentUser,
     service: EssayServiceDep,
+    billing: BillingServiceDep,
 ) -> EssayResponse:
     """Grade the student's essay submission via AI and store feedback & scores."""
+    await billing.enforce_quota(current_user, "essay")
     return await service.evaluate_and_submit_essay(prompt_id, current_user.id, payload)
 
 

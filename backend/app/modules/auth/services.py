@@ -1,24 +1,30 @@
 """Authentication business logic for signup, login, and user profiles."""
 
+from datetime import UTC, datetime, timedelta
+
 from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError, ValidationError
-from app.core.security import create_access_token, hash_password_async, log_security_event, verify_password_async
+from app.core.security import (
+    create_access_token,
+    generate_opaque_token,
+    hash_password_async,
+    log_security_event,
+    verify_password_async,
+)
+from app.integrations.email import deliver_email_safe, send_verification_email
 from app.modules.auth.repositories import AuthRepository
-from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.modules.auth.schemas import LoginRequest, LoginResponse, RegisterRequest, TokenResponse, UserResponse
+from app.modules.auth.token_repositories import AuthTokenRepository
 
 
 class AuthService:
-    """Coordinates password hashing, JWT creation, and role checks with `AuthRepository`."""
+    """Coordinates password hashing, JWT creation, verification email, and role checks."""
 
-    def __init__(self, repo: AuthRepository):
+    def __init__(self, repo: AuthRepository, token_repo: AuthTokenRepository | None = None):
         self.repo = repo
-
-    def _build_token_response(self, user_id: int, email: str, role_name: str) -> TokenResponse:
-        """Sign a minimal JWT (`sub`/`iat`/`exp`) and return role/email in `TokenResponse`."""
-        token = create_access_token(subject=user_id)
-        return TokenResponse(access_token=token, role=role_name, email=email)
+        self._token_repo = token_repo
 
     async def register(self, req: RegisterRequest) -> TokenResponse:
-        """Register a new student account, rejecting duplicate emails with HTTP 409 Conflict."""
+        """Register a new student account, send a 24h verification email, and issue a Bearer token."""
         role_id, email_taken = await self.repo.get_signup_prereqs(req.email)
         if email_taken:
             raise ConflictError("User with this email already exists")
@@ -33,13 +39,17 @@ class AuthService:
             full_name=req.full_name,
             role_id=role_id,
         )
+        raw_token, token_hash = generate_opaque_token()
+        token_repo = self._token_repo or AuthTokenRepository(self.repo.session)
+        await token_repo.create_token(user.id, "verify_email", token_hash, datetime.now(UTC) + timedelta(hours=24))
+        await deliver_email_safe(send_verification_email, user.email, user.full_name, raw_token)
         log_security_event("user_registered", user_id=user.id)
-        return self._build_token_response(user.id, user.email, "student")
+        return TokenResponse(access_token=create_access_token(user.id), role="student", email=user.email)
 
-    async def login(self, req: LoginRequest) -> TokenResponse:
-        """Authenticate email + password in constant time and issue a Bearer token."""
+    async def login(self, req: LoginRequest) -> LoginResponse:
+        """Authenticate password in constant time and return either Bearer JWT or 2FA challenge."""
         creds = await self.repo.get_login_credentials(req.email)
-        user_id, email, role_name, is_active, stored_hash = creds if creds else (0, "", "student", False, None)
+        user_id, email, role_name, is_active, totp_on, stored_hash = creds if creds else (0, "", "student", False, False, None)
         await self.repo.release_transaction()
 
         is_valid = await verify_password_async(req.password, stored_hash)
@@ -49,7 +59,10 @@ class AuthService:
         if not is_active:
             log_security_event("login_disabled_account", user_id=user_id)
             raise UnauthorizedError("Account is disabled")
-        return self._build_token_response(user_id, email, role_name)
+        if totp_on:
+            challenge = create_access_token(user_id, expires_delta=timedelta(minutes=5), scope="2fa_challenge")
+            return LoginResponse(role=role_name, email=email, requires_2fa=True, challenge_token=challenge)
+        return LoginResponse(access_token=create_access_token(user_id), role=role_name, email=email)
 
     async def get_user_by_id(self, user_id: int) -> UserResponse:
         """Return one public user profile by ID or raise 404."""

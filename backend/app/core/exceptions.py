@@ -1,8 +1,4 @@
-"""Custom application exceptions and global FastAPI error handlers.
-
-Services raise simple domain errors (`NotFoundError`, `ConflictError`, etc.);
-these global handlers turn every failure into consistent `ErrorResponse` JSON.
-"""
+"""Custom application exceptions and global FastAPI error handlers."""
 
 import logging
 from collections.abc import Mapping
@@ -35,39 +31,39 @@ class AppException(Exception):
 
 
 class NotFoundError(AppException):
-    """Raised when a requested record does not exist (HTTP 404)."""
-
-    status_code = 404
-    error_type = "not_found"
+    """HTTP 404 resource not found."""
+    status_code, error_type = 404, "not_found"
 
 
 class ConflictError(AppException):
-    """Raised on duplicate unique resources such as existing emails (HTTP 409)."""
-
-    status_code = 409
-    error_type = "conflict"
+    """HTTP 409 unique conflict."""
+    status_code, error_type = 409, "conflict"
 
 
 class UnauthorizedError(AppException):
-    """Raised when authentication credentials are missing, expired, or wrong (HTTP 401)."""
-
-    status_code = 401
-    error_type = "unauthorized"
+    """HTTP 401 missing/invalid credentials."""
+    status_code, error_type = 401, "unauthorized"
     default_headers: ClassVar[dict[str, str] | None] = {"WWW-Authenticate": "Bearer"}
 
 
-class ForbiddenError(AppException):
-    """Raised when an authenticated user lacks the required role (HTTP 403)."""
+class PaymentRequiredError(AppException):
+    """HTTP 402 daily quota exceeded."""
+    status_code, error_type = 402, "quota_exceeded"
 
-    status_code = 403
-    error_type = "forbidden"
+
+class ForbiddenError(AppException):
+    """HTTP 403 insufficient permissions or state."""
+    status_code, error_type = 403, "forbidden"
 
 
 class ValidationError(AppException):
-    """Raised on domain-level input validation failures (HTTP 422)."""
+    """HTTP 422 domain validation failure."""
+    status_code, error_type = 422, "validation_error"
 
-    status_code = 422
-    error_type = "validation_error"
+
+class TooManyRequestsError(AppException):
+    """HTTP 429 cooldown or brute-force lockout."""
+    status_code, error_type = 429, "too_many_requests"
 
 
 _HTTP_ERROR_TYPES = {cls.status_code: cls.error_type for cls in AppException.__subclasses__()}
@@ -80,7 +76,7 @@ def _error_response(
     details: JsonDict | None = None,
     headers: Mapping[str, str] | None = None,
 ) -> Response:
-    """Build a uniform JSON-safe `ErrorResponse` HTTP payload in a single Rust JSON pass."""
+    """Build a uniform JSON-safe `ErrorResponse` HTTP payload in one Rust JSON pass."""
     content = ErrorResponse(error=error, message=message, details=details or {}).model_dump_json(fallback=str)
     return Response(content=content, status_code=status_code, media_type="application/json", headers=headers)
 
@@ -123,13 +119,7 @@ async def ai_exception_handler(request: Request, exc: Exception) -> Response:
     if not isinstance(exc, ModelHTTPError):
         raise exc
     upstream_code = int(exc.status_code or 502)
-    logger.warning(
-        "AI provider error %s on %s %s (%s)",
-        upstream_code,
-        request.method,
-        request.url.path,
-        exc.model_name,
-    )
+    logger.warning("AI provider error %s on %s %s (%s)", upstream_code, request.method, request.url.path, exc.model_name)
     status_code, error_type, message = map_ai_status(upstream_code)
     return _error_response(status_code, error_type, message, {"upstream_status": upstream_code})
 

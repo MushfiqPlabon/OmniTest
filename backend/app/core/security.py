@@ -1,15 +1,12 @@
-"""Password hashing (Argon2id), JWT authentication, and security audit logging.
-
-Security properties:
-- `verify_password_async` runs Argon2id against a lazily cached dummy hash when
-  the account does not exist, preventing timing-based email enumeration.
-- `extract_user_id_from_token` provides one shared JWT decode path for REST and MCP.
-"""
+"""Password hashing (Argon2id), JWT authentication, opaque tokens, and security audit logging."""
 
 import asyncio
+import hashlib
 import logging
+import secrets
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from typing import Literal
 
 import jwt
 from pwdlib import PasswordHash
@@ -56,18 +53,33 @@ async def verify_password_async(plain_password: str, hashed_password: str | None
     return await asyncio.to_thread(_verify_or_dummy, plain_password, hashed_password)
 
 
-def create_access_token(subject: str | int, expires_delta: timedelta | None = None) -> str:
-    """Create a signed JWT access token with minimal subject and expiry claims."""
+def hash_opaque_token(raw_token: str) -> str:
+    """Return a SHA-256 hex digest for storing one-time email/reset tokens safely."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def generate_opaque_token() -> tuple[str, str]:
+    """Generate `(raw_urlsafe_token, sha256_hex_digest)` for email links."""
+    raw = secrets.token_urlsafe(32)
+    return raw, hash_opaque_token(raw)
+
+
+def create_access_token(
+    subject: str | int,
+    expires_delta: timedelta | None = None,
+    scope: Literal["access", "2fa_challenge"] = "access",
+) -> str:
+    """Create a signed JWT token with `sub`, `scope`, `iat`, and `exp` claims."""
     now = datetime.now(UTC)
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode: dict[str, JsonValue | datetime] = {"sub": str(subject), "iat": now, "exp": expire}
+    to_encode: dict[str, JsonValue | datetime] = {"sub": str(subject), "scope": scope, "iat": now, "exp": expire}
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def decode_access_token(token: str) -> JsonDict:
-    """Decode and validate a JWT access token, raising UnauthorizedError on failure."""
+def decode_access_token(token: str, expected_scope: str = "access") -> JsonDict:
+    """Decode, validate, and verify scope on a JWT token."""
     try:
-        return jwt.decode(
+        payload = jwt.decode(
             token,
             settings.SECRET_KEY,
             algorithms=[settings.ALGORITHM],
@@ -77,11 +89,14 @@ def decode_access_token(token: str) -> JsonDict:
         raise UnauthorizedError("Token has expired") from None
     except jwt.InvalidTokenError:
         raise UnauthorizedError("Invalid token") from None
+    if payload.get("scope", "access") != expected_scope:
+        raise UnauthorizedError("Invalid token scope")
+    return payload
 
 
-def extract_user_id_from_token(token: str) -> int:
+def extract_user_id_from_token(token: str, expected_scope: str = "access") -> int:
     """Decode a JWT and parse its numeric `sub` user ID, raising `UnauthorizedError` if invalid."""
-    payload = decode_access_token(token)
+    payload = decode_access_token(token, expected_scope=expected_scope)
     user_id_raw = payload.get("sub")
     if not isinstance(user_id_raw, str) or not user_id_raw:
         raise UnauthorizedError("Invalid token payload")

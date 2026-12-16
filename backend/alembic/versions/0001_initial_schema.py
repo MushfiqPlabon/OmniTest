@@ -39,10 +39,29 @@ def upgrade() -> None:
         sa.Column("full_name", sa.String(length=255), nullable=False),
         sa.Column("role_id", sa.Integer(), sa.ForeignKey("roles.id", ondelete="RESTRICT"), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+        sa.Column("email_verified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("totp_secret_enc", sa.String(length=255), nullable=True),
+        sa.Column("totp_enabled", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column("totp_last_step", sa.Integer(), nullable=True),
+        sa.Column("totp_failed_attempts", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("totp_locked_until", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("backup_code_hashes", postgresql.JSONB(), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.execute("CREATE INDEX ix_users_role_id_id_desc ON users (role_id, id DESC);")
+
+    op.create_table(
+        "auth_tokens",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("purpose", sa.String(length=30), nullable=False),
+        sa.Column("token_hash", sa.String(length=64), nullable=False, unique=True),
+        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("used_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    op.execute("CREATE INDEX ix_auth_tokens_user_purpose_created ON auth_tokens (user_id, purpose, created_at DESC);")
 
     op.create_table(
         "study_materials",
@@ -98,6 +117,7 @@ def upgrade() -> None:
     op.execute("CREATE INDEX ix_quizzes_diff_id ON quizzes (difficulty, id DESC);")
     op.execute("CREATE INDEX ix_quizzes_title_trgm ON quizzes USING gin (title gin_trgm_ops);")
     op.execute("CREATE INDEX ix_quizzes_topic_trgm ON quizzes USING gin (topic gin_trgm_ops);")
+    op.execute("CREATE INDEX ix_quizzes_created_by_created_at ON quizzes (created_by, created_at DESC);")
 
     op.create_table(
         "questions",
@@ -181,10 +201,53 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.create_index("ix_chat_messages_session_id_id", "chat_messages", ["session_id", "id"])
+    op.execute("CREATE INDEX ix_chat_messages_session_role_created ON chat_messages (session_id, role, created_at DESC);")
+
+    op.create_table(
+        "subscriptions",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True),
+        sa.Column("plan", sa.String(length=30), nullable=False, server_default="free"),
+        sa.Column("status", sa.String(length=30), nullable=False, server_default="active"),
+        sa.Column("provider", sa.String(length=30), nullable=False, server_default="free"),
+        sa.Column("provider_customer_id", sa.String(length=255), nullable=True),
+        sa.Column("provider_subscription_id", sa.String(length=255), nullable=True),
+        sa.Column("current_period_end", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("cancel_at_period_end", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+
+    op.create_table(
+        "payments",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("user_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="CASCADE"), nullable=False),
+        sa.Column("provider", sa.String(length=30), nullable=False),
+        sa.Column("plan", sa.String(length=30), nullable=False),
+        sa.Column("provider_ref", sa.String(length=255), nullable=False, unique=True),
+        sa.Column("amount_minor", sa.Integer(), nullable=False),
+        sa.Column("currency", sa.String(length=10), nullable=False),
+        sa.Column("status", sa.String(length=30), nullable=False, server_default="pending"),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    op.execute("CREATE INDEX ix_payments_user_id_desc ON payments (user_id, id DESC);")
+
+    op.create_table(
+        "webhook_events",
+        sa.Column("id", sa.Integer(), primary_key=True),
+        sa.Column("provider", sa.String(length=30), nullable=False),
+        sa.Column("event_id", sa.String(length=255), nullable=False),
+        sa.Column("event_type", sa.String(length=100), nullable=False),
+        sa.Column("processed_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.UniqueConstraint("provider", "event_id", name="uq_webhook_events_provider_event"),
+    )
 
 
 def downgrade() -> None:
-    """Drop all 11 tables and both PostgreSQL extensions."""
+    """Drop all 15 tables and both PostgreSQL extensions."""
+    op.drop_table("webhook_events")
+    op.drop_table("payments")
+    op.drop_table("subscriptions")
     op.drop_table("chat_messages")
     op.drop_table("chat_sessions")
     op.drop_table("essays")
@@ -194,6 +257,7 @@ def downgrade() -> None:
     op.drop_table("quizzes")
     op.drop_table("knowledge_chunks")
     op.drop_table("study_materials")
+    op.drop_table("auth_tokens")
     op.drop_table("users")
     op.drop_table("roles")
     op.execute("DROP EXTENSION IF EXISTS pg_trgm;")

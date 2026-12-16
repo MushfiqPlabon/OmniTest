@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 
 from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -13,6 +14,7 @@ from app.core.security import hash_password_async
 from app.core.utils import chunk_text
 from app.integrations import embedding
 from app.modules.auth.models import Role, User
+from app.modules.billing.models import Subscription
 from app.modules.essays.models import EssayPrompt
 from app.modules.materials.models import KnowledgeChunk, StudyMaterial
 from app.modules.quizzes.models import Quiz
@@ -22,27 +24,35 @@ logger = logging.getLogger("omnitest.bootstrap")
 
 
 async def _ensure_roles_and_users(session: AsyncSession) -> int | None:
-    """Upsert `student`/`admin` roles and optional demo users in minimal SQL calls."""
+    """Upsert `student`/`admin` roles, verified demo users, and initial subscription rows."""
     role_rows = [{"name": n, "description": f"{n.capitalize()} account role"} for n in ("student", "admin")]
     await session.execute(pg_insert(Role).values(role_rows).on_conflict_do_nothing(index_elements=["name"]))
     roles = dict((await session.execute(select(Role.name, Role.id))).all())
     if not settings.ENABLE_DEMO_ACCOUNTS:
         return None
     users = [
-        ("admin@omnitest.com", "AdminPass123!", "OmniTest Administrator", roles["admin"]),
-        ("student@omnitest.com", "StudentPass123!", "GED SAT Student", roles["student"]),
+        ("admin@omnitest.com", "AdminPass123!", "OmniTest Administrator", roles["admin"], "institutional"),
+        ("student@omnitest.com", "StudentPass123!", "GED SAT Student", roles["student"], "free"),
     ]
     rows = (await session.execute(select(User.email, User.id).where(User.email.in_([u[0] for u in users])))).all()
     existing_ids = {email: uid for email, uid in rows}
-    missing_specs = [(em, pw, fn, rid) for em, pw, fn, rid in users if em not in existing_ids]
-    if missing_specs:
-        hashes = await asyncio.gather(*(hash_password_async(pw) for _, pw, _, _ in missing_specs))
+    missing = [u for u in users if u[0] not in existing_ids]
+    if missing:
+        now = datetime.now(UTC)
+        hashes = await asyncio.gather(*(hash_password_async(pw) for _, pw, _, _, _ in missing))
         vals = [
-            {"email": em, "password_hash": h, "full_name": fn, "role_id": rid}
-            for (em, _, fn, rid), h in zip(missing_specs, hashes, strict=True)
+            {"email": em, "password_hash": h, "full_name": fn, "role_id": rid, "email_verified_at": now}
+            for (em, _, fn, rid, _), h in zip(missing, hashes, strict=True)
         ]
-        ins = await session.execute(pg_insert(User).values(vals).on_conflict_do_nothing(index_elements=["email"]).returning(User.email, User.id))
-        existing_ids.update(ins.all())
+        ins = pg_insert(User).values(vals).on_conflict_do_nothing(index_elements=["email"]).returning(User.email, User.id)
+        existing_ids.update((await session.execute(ins)).all())
+    sub_vals = [
+        {"user_id": existing_ids[em], "plan": plan, "status": "active", "provider": "free"}
+        for em, _, _, _, plan in users
+        if em in existing_ids
+    ]
+    if sub_vals:
+        await session.execute(pg_insert(Subscription).values(sub_vals).on_conflict_do_nothing(index_elements=["user_id"]))
     return existing_ids.get("admin@omnitest.com")
 
 
@@ -51,11 +61,9 @@ async def _seed_quizzes_and_prompts(session: AsyncSession, admin_id: int | None)
     quizzes = build_seed_quizzes(admin_id)
     q_existing = set((await session.execute(select(Quiz.title).where(Quiz.title.in_([q.title for q in quizzes])))).scalars())
     session.add_all([q for q in quizzes if q.title not in q_existing])
-
     prompts = build_seed_prompts(admin_id)
-    p_existing = set(
-        (await session.execute(select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_([p.prompt_text for p in prompts])))).scalars()
-    )
+    p_stmt = select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_([p.prompt_text for p in prompts]))
+    p_existing = set((await session.execute(p_stmt)).scalars())
     session.add_all([p for p in prompts if p.prompt_text not in p_existing])
 
 
@@ -64,26 +72,16 @@ async def _sync_materials(session: AsyncSession, admin_id: int | None) -> list[t
     md_docs = load_markdown_materials()
     md_by_title = {d["title"]: d["content"] for d in md_docs}
     all_docs = [*MATERIALS_DATA, *md_docs]
-
     chunk_cnt = func.count(KnowledgeChunk.id)
-    cond_content = case(
-        ((chunk_cnt == 0) | StudyMaterial.title.in_(list(md_by_title.keys()) or ["__none__"]), StudyMaterial.content),
-        else_=None,
+    in_md = StudyMaterial.title.in_(list(md_by_title.keys()) or ["__none__"])
+    stmt = (
+        select(StudyMaterial.id, StudyMaterial.title, chunk_cnt, case(((chunk_cnt == 0) | in_md, StudyMaterial.content), else_=None))
+        .outerjoin(KnowledgeChunk, KnowledgeChunk.material_id == StudyMaterial.id)
+        .where(StudyMaterial.title.in_([d["title"] for d in all_docs]))
+        .group_by(StudyMaterial.id)
     )
-    rows = (
-        await session.execute(
-            select(StudyMaterial.id, StudyMaterial.title, chunk_cnt, cond_content)
-            .outerjoin(KnowledgeChunk, KnowledgeChunk.material_id == StudyMaterial.id)
-            .where(StudyMaterial.title.in_([d["title"] for d in all_docs]))
-            .group_by(StudyMaterial.id)
-        )
-    ).all()
-    by_title = {title: (mid, int(cnt), content) for mid, title, cnt, content in rows}
-
-    pending: list[tuple[int, str, bool]] = []
-    added: list[StudyMaterial] = []
-    updates: list[dict[str, object]] = []
-    seen_titles: set[str] = set()
+    by_title = {title: (mid, int(cnt), content) for mid, title, cnt, content in (await session.execute(stmt)).all()}
+    pending, added, updates, seen_titles = [], [], [], set()
     for doc in all_docs:
         if (item := doc["title"]) in seen_titles:
             continue
@@ -99,7 +97,6 @@ async def _sync_materials(session: AsyncSession, admin_id: int | None) -> list[t
             pending.append((mid, md_content, cnt > 0))
         elif cnt == 0:
             pending.append((mid, (old_content or md_content) or "", False))
-
     if updates:
         await session.execute(update(StudyMaterial), updates)
     if added:
@@ -132,7 +129,7 @@ async def _batch_embed(session: AsyncSession, pending: list[tuple[int, str, bool
 
 
 async def bootstrap() -> None:
-    """Seed relational data idempotently and batch-embed any unchunked or modified guides."""
+    """Seed relational data idempotently and batch-embed guides."""
     print("Running unified OmniTest bootstrap...")
     try:
         async with AsyncSessionLocal() as session:
@@ -144,7 +141,6 @@ async def bootstrap() -> None:
     finally:
         await engine.dispose()
     print("OmniTest bootstrap complete.")
-
 
 if __name__ == "__main__":
     asyncio.run(bootstrap())

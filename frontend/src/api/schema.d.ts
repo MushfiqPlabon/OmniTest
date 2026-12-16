@@ -4,6 +4,166 @@
  */
 
 export interface paths {
+    "/api/v1/auth/verify-email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Email
+         * @description Confirm a user's email address using a single-use token.
+         */
+        post: operations["verify_email_api_v1_auth_verify_email_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Verification
+         * @description Resend an email verification link (60s cooldown).
+         */
+        post: operations["resend_verification_api_v1_auth_resend_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/forgot-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Send a password reset email if an active account matches.
+         */
+        post: operations["forgot_password_api_v1_auth_forgot_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Set a new password using a valid password reset token.
+         */
+        post: operations["reset_password_api_v1_auth_reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Setup Totp
+         * @description Generate a TOTP secret and provisioning URI for authenticator apps.
+         */
+        post: operations["setup_totp_api_v1_auth_2fa_setup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Totp
+         * @description Enable TOTP 2FA after validating the first 6-digit code and return backup codes.
+         */
+        post: operations["confirm_totp_api_v1_auth_2fa_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify 2Fa
+         * @description Complete login by exchanging a 2FA challenge token and TOTP/backup code.
+         */
+        post: operations["verify_2fa_api_v1_auth_2fa_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable Totp
+         * @description Disable TOTP 2FA after confirming account password and active code.
+         */
+        post: operations["disable_totp_api_v1_auth_2fa_disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -15,7 +175,7 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description Create a new student account and immediately return a signed JWT access token.
+         * @description Create a new student account, send verification email, and return a Bearer JWT.
          */
         post: operations["register_api_v1_auth_register_post"];
         delete?: never;
@@ -35,7 +195,7 @@ export interface paths {
         put?: never;
         /**
          * Login
-         * @description Verify email + password and return a fresh JWT access token.
+         * @description Verify email + password and return either a Bearer JWT or a 2FA challenge.
          */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
@@ -548,6 +708,186 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description List pricing tiers, quotas, and configured gateway flags.
+         */
+        get: operations["list_plans_api_v1_billing_plans_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get My Billing
+         * @description Return current subscription, daily usage meters, and recent transactions.
+         */
+        get: operations["get_my_billing_api_v1_billing_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Checkout
+         * @description Create a checkout session on Stripe, SSLCommerz, or Instant Demo.
+         */
+        post: operations["start_checkout_api_v1_billing_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Portal
+         * @description Create a Stripe Customer Portal link for subscription management.
+         */
+        post: operations["open_portal_api_v1_billing_portal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Subscription
+         * @description Cancel an active paid plan back to Starter Free.
+         */
+        post: operations["cancel_subscription_api_v1_billing_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/demo/complete/{payment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Demo Payment
+         * @description Complete a simulated checkout payment through the live webhook/ledger path.
+         */
+        post: operations["complete_demo_payment_api_v1_billing_demo_complete__payment_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/webhooks/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stripe Webhook
+         * @description Verify and process raw-body Stripe webhook events idempotently.
+         */
+        post: operations["stripe_webhook_api_v1_billing_webhooks_stripe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/webhooks/sslcommerz/ipn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sslcommerz Ipn
+         * @description Receive asynchronous SSLCommerz IPN and verify via server-to-server Order Validation.
+         */
+        post: operations["sslcommerz_ipn_api_v1_billing_webhooks_sslcommerz_ipn_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/callbacks/sslcommerz/{outcome}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sslcommerz Callback
+         * @description Validate SSLCommerz browser redirect callback and send user back to `/billing`.
+         */
+        post: operations["sslcommerz_callback_api_v1_billing_callbacks_sslcommerz__outcome__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -682,6 +1022,47 @@ export interface components {
              */
             completed_at: string;
         };
+        /**
+         * BillingMeResponse
+         * @description Combined subscription, today's usage quotas, and recent payments.
+         */
+        BillingMeResponse: {
+            subscription: components["schemas"]["SubscriptionResponse"];
+            usage: components["schemas"]["UsageSummary"];
+            /** Recent Payments */
+            recent_payments: components["schemas"]["PaymentResponse"][];
+        };
+        /** Body_sslcommerz_callback_api_v1_billing_callbacks_sslcommerz__outcome__post */
+        Body_sslcommerz_callback_api_v1_billing_callbacks_sslcommerz__outcome__post: {
+            /**
+             * Tran Id
+             * @default
+             */
+            tran_id: string;
+            /**
+             * Val Id
+             * @default
+             */
+            val_id: string;
+        };
+        /** Body_sslcommerz_ipn_api_v1_billing_webhooks_sslcommerz_ipn_post */
+        Body_sslcommerz_ipn_api_v1_billing_webhooks_sslcommerz_ipn_post: {
+            /**
+             * Tran Id
+             * @default
+             */
+            tran_id: string;
+            /**
+             * Val Id
+             * @default
+             */
+            val_id: string;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+        };
         /** Body_upload_material_file_api_v1_materials_upload_post */
         Body_upload_material_file_api_v1_materials_upload_post: {
             /**
@@ -731,6 +1112,45 @@ export interface components {
             tool_calls?: components["schemas"]["ToolCallRecord"][];
             /** Sources */
             sources?: string[];
+        };
+        /**
+         * CheckoutRequest
+         * @description Request to start a checkout session on Stripe, SSLCommerz, or Instant Demo.
+         */
+        CheckoutRequest: {
+            /**
+             * Plan
+             * @enum {string}
+             */
+            plan: "pro" | "institutional";
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "stripe" | "sslcommerz" | "demo";
+            /**
+             * Currency
+             * @default USD
+             * @enum {string}
+             */
+            currency: "USD" | "BDT";
+        };
+        /**
+         * CheckoutResponse
+         * @description Redirect URL or demo payment reference returned after initiating checkout.
+         */
+        CheckoutResponse: {
+            /** Checkout Url */
+            checkout_url: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "stripe" | "sslcommerz" | "demo";
+            /** Payment Id */
+            payment_id: number;
+            /** Provider Ref */
+            provider_ref: string;
         };
         /**
          * CohortActivityItem
@@ -866,6 +1286,17 @@ export interface components {
              */
             response_text: string;
         };
+        /**
+         * ForgotPasswordRequest
+         * @description Email address requesting a password reset link.
+         */
+        ForgotPasswordRequest: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -959,6 +1390,34 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * LoginResponse
+         * @description Login result containing either an `access_token` or a 2FA `challenge_token`.
+         */
+        LoginResponse: {
+            /** Access Token */
+            access_token?: string | null;
+            /**
+             * Token Type
+             * @default bearer
+             * @constant
+             */
+            token_type: "bearer";
+            /** Role */
+            role: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Requires 2Fa
+             * @default false
+             */
+            requires_2fa: boolean;
+            /** Challenge Token */
+            challenge_token?: string | null;
         };
         /**
          * MaterialCreate
@@ -1081,6 +1540,14 @@ export interface components {
             title: string;
         };
         /**
+         * MessageResponse
+         * @description Standard status message response.
+         */
+        MessageResponse: {
+            /** Message */
+            message: string;
+        };
+        /**
          * PaceForecast
          * @description Linear regression pace slope and projected upcoming quiz percentages.
          */
@@ -1139,6 +1606,80 @@ export interface components {
         PatchField_EssayRubric_: components["schemas"]["EssayRubric"];
         /** @enum {string} */
         PatchField_Literal__easy____medium____hard___: "easy" | "medium" | "hard";
+        /**
+         * PaymentResponse
+         * @description One recorded transaction in minor currency units.
+         */
+        PaymentResponse: {
+            /** Id */
+            id: number;
+            /** Provider */
+            provider: string;
+            /** Plan */
+            plan: string;
+            /** Provider Ref */
+            provider_ref: string;
+            /** Amount Minor */
+            amount_minor: number;
+            /** Currency */
+            currency: string;
+            /** Status */
+            status: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * PlanInfoResponse
+         * @description Public pricing tier metadata with minor currency prices (`cents` / `paisa`).
+         */
+        PlanInfoResponse: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "free" | "pro" | "institutional";
+            /** Name */
+            name: string;
+            /** Tagline */
+            tagline: string;
+            /** Usd Minor */
+            usd_minor: number;
+            /** Bdt Minor */
+            bdt_minor: number;
+            /** Daily Chat Limit */
+            daily_chat_limit: number | null;
+            /** Daily Essay Limit */
+            daily_essay_limit: number | null;
+            /** Daily Quiz Gen Limit */
+            daily_quiz_gen_limit: number | null;
+            /** Features */
+            features: string[];
+        };
+        /**
+         * PlansCatalogResponse
+         * @description Catalog of plans plus which payment gateways are currently configured.
+         */
+        PlansCatalogResponse: {
+            /** Plans */
+            plans: components["schemas"]["PlanInfoResponse"][];
+            /** Stripe Enabled */
+            stripe_enabled: boolean;
+            /** Sslcommerz Enabled */
+            sslcommerz_enabled: boolean;
+            /** Demo Enabled */
+            demo_enabled: boolean;
+        };
+        /**
+         * PortalResponse
+         * @description Customer portal URL for self-serve Stripe billing management.
+         */
+        PortalResponse: {
+            /** Portal Url */
+            portal_url: string;
+        };
         /**
          * PromptCreate
          * @description Request body for creating a new essay prompt.
@@ -1339,6 +1880,16 @@ export interface components {
             questions?: components["schemas"]["QuestionResponse"][];
         };
         /**
+         * QuotaBucket
+         * @description Daily consumption counter against optional plan limit (`None` = unlimited).
+         */
+        QuotaBucket: {
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number | null;
+        };
+        /**
          * RecentAttemptItem
          * @description Compact recent quiz attempt row for analytics cards.
          */
@@ -1396,13 +1947,20 @@ export interface components {
              * Format: email
              */
             email: string;
-            /**
-             * Password
-             * @description User password
-             */
+            /** Password */
             password: string;
             /** Full Name */
             full_name: string;
+        };
+        /**
+         * ResetPasswordRequest
+         * @description Reset token plus replacement password.
+         */
+        ResetPasswordRequest: {
+            /** Token */
+            token: string;
+            /** New Password */
+            new_password: string;
         };
         /**
          * RubricCriterion
@@ -1580,6 +2138,25 @@ export interface components {
             avg: number;
         };
         /**
+         * SubscriptionResponse
+         * @description Current subscription status for the signed-in user.
+         */
+        SubscriptionResponse: {
+            /**
+             * Plan
+             * @enum {string}
+             */
+            plan: "free" | "pro" | "institutional";
+            /** Status */
+            status: string;
+            /** Provider */
+            provider: string;
+            /** Current Period End */
+            current_period_end: string | null;
+            /** Cancel At Period End */
+            cancel_at_period_end: boolean;
+        };
+        /**
          * TierCounts
          * @description Student readiness tier breakdown.
          */
@@ -1595,7 +2172,7 @@ export interface components {
         };
         /**
          * TokenResponse
-         * @description JWT Bearer token bundle returned on successful registration or login.
+         * @description JWT Bearer token bundle returned on registration or verified authentication.
          */
         TokenResponse: {
             /** Access Token */
@@ -1623,6 +2200,61 @@ export interface components {
             tool: string;
             arguments?: components["schemas"]["JsonDict"];
             result?: components["schemas"]["JsonDict"] | null;
+        };
+        /**
+         * TotpConfirmRequest
+         * @description First 6-digit authenticator code proving enrollment.
+         */
+        TotpConfirmRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * TotpConfirmResponse
+         * @description One-time plain backup codes displayed immediately after enabling 2FA.
+         */
+        TotpConfirmResponse: {
+            /** Backup Codes */
+            backup_codes: string[];
+        };
+        /**
+         * TotpDisableRequest
+         * @description Account password and active TOTP/backup code required to disable 2FA.
+         */
+        TotpDisableRequest: {
+            /** Password */
+            password: string;
+            /** Code */
+            code: string;
+        };
+        /**
+         * TotpSetupResponse
+         * @description Manual Base32 seed and `otpauth://` provisioning URI for authenticator enrollment.
+         */
+        TotpSetupResponse: {
+            /** Secret */
+            secret: string;
+            /** Otpauth Uri */
+            otpauth_uri: string;
+        };
+        /**
+         * TotpVerifyRequest
+         * @description Login challenge JWT plus 6-digit TOTP or `XXXX-XXXX` backup code.
+         */
+        TotpVerifyRequest: {
+            /** Challenge Token */
+            challenge_token: string;
+            /** Code */
+            code: string;
+        };
+        /**
+         * UsageSummary
+         * @description Today's UTC usage across the three metered AI workflows.
+         */
+        UsageSummary: {
+            chat: components["schemas"]["QuotaBucket"];
+            essay: components["schemas"]["QuotaBucket"];
+            quiz_gen: components["schemas"]["QuotaBucket"];
         };
         /**
          * UserAttemptSummaryResponse
@@ -1660,7 +2292,7 @@ export interface components {
         };
         /**
          * UserResponse
-         * @description Safe public user profile (never exposes `password_hash`).
+         * @description Safe public user profile (never exposes password hashes or TOTP secrets).
          */
         UserResponse: {
             /** Id */
@@ -1676,6 +2308,16 @@ export interface components {
             role: string;
             /** Is Active */
             is_active: boolean;
+            /**
+             * Email Verified
+             * @default false
+             */
+            email_verified: boolean;
+            /**
+             * Totp Enabled
+             * @default false
+             */
+            totp_enabled: boolean;
             /**
              * Created At
              * Format: date-time
@@ -1703,6 +2345,14 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * VerifyEmailRequest
+         * @description Token payload for activating an account email address.
+         */
+        VerifyEmailRequest: {
+            /** Token */
+            token: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -1712,6 +2362,244 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    verify_email_api_v1_auth_verify_email_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyEmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_verification_api_v1_auth_resend_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+        };
+    };
+    forgot_password_api_v1_auth_forgot_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_v1_auth_reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_totp_api_v1_auth_2fa_setup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpSetupResponse"];
+                };
+            };
+        };
+    };
+    confirm_totp_api_v1_auth_2fa_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpConfirmResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_2fa_api_v1_auth_2fa_verify_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_totp_api_v1_auth_2fa_disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TotpDisableRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_api_v1_auth_register_post: {
         parameters: {
             query?: never;
@@ -1764,7 +2652,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TokenResponse"];
+                    "application/json": components["schemas"]["LoginResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2837,6 +3725,253 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudentRosterItem"][];
+                };
+            };
+        };
+    };
+    list_plans_api_v1_billing_plans_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlansCatalogResponse"];
+                };
+            };
+        };
+    };
+    get_my_billing_api_v1_billing_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMeResponse"];
+                };
+            };
+        };
+    };
+    start_checkout_api_v1_billing_checkout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    open_portal_api_v1_billing_portal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortalResponse"];
+                };
+            };
+        };
+    };
+    cancel_subscription_api_v1_billing_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionResponse"];
+                };
+            };
+        };
+    };
+    complete_demo_payment_api_v1_billing_demo_complete__payment_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                payment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stripe_webhook_api_v1_billing_webhooks_stripe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "stripe-signature"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sslcommerz_ipn_api_v1_billing_webhooks_sslcommerz_ipn_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_sslcommerz_ipn_api_v1_billing_webhooks_sslcommerz_ipn_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sslcommerz_callback_api_v1_billing_callbacks_sslcommerz__outcome__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                outcome: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["Body_sslcommerz_callback_api_v1_billing_callbacks_sslcommerz__outcome__post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

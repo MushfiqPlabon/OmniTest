@@ -20,6 +20,8 @@ const ADMIN_NAV: PaletteEntry[] = ADMIN_ROUTE_META.map(toNavEntry);
 const BUILT_IN_ACTIONS: PaletteEntry[] = [
   { id: "act-theme", group: "Actions", label: "Toggle Color Theme", hint: "Cycle system/light/dark", run: cycleColorScheme },
   { id: "act-chat", group: "Actions", label: "New AI Tutor Prompt", hint: "Jump to AI Tutor", path: "/chat" },
+  { id: "act-billing", group: "Navigate", label: "Plans & Billing", hint: "Usage quotas, Stripe, SSLCommerz & Demo upgrades", path: "/billing" },
+  { id: "act-settings", group: "Navigate", label: "Account & 2FA Security", hint: "Email verification, TOTP QR & backup codes", path: "/settings" },
 ];
 
 const [entityGroups, setEntityGroups] = createSignal<Record<string, PaletteEntry[]>>({});

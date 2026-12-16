@@ -8,12 +8,19 @@ import { useToast } from "@/state/toast";
 
 const TOKEN_KEY = "omnitest_jwt";
 
+export interface LoginStepResult {
+  requires2fa: boolean;
+  challengeToken?: string;
+}
+
 interface AuthContextValue {
   user: () => Schemas["UserResponse"] | null;
   isAdmin: () => boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<LoginStepResult>;
+  complete2fa: (challengeToken: string, code: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
-  loginDemo: (role: "student" | "admin") => Promise<void>;
+  loginDemo: (role: "student" | "admin") => Promise<LoginStepResult>;
+  refreshUser: () => void;
   logout: () => void;
 }
 
@@ -22,6 +29,7 @@ const AuthContext = createContext<AuthContextValue>();
 export function AuthProvider(props: { children: JSX.Element }) {
   const toast = useToast();
   const [token, setToken] = createSignal<string | null>(readStorage(TOKEN_KEY));
+  const [refreshTick, setRefreshTick] = createSignal(0);
 
   const persistToken = (next: string | null) => {
     if (!next) {
@@ -56,6 +64,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
   );
 
   const user = createMemo<Schemas["UserResponse"] | null>(async () => {
+    refreshTick();
     const activeToken = token();
     if (!activeToken) return null;
     try {
@@ -67,9 +76,25 @@ export function AuthProvider(props: { children: JSX.Element }) {
   });
 
   const isAdmin = createMemo(() => user()?.role === "admin");
+  const refreshUser = () => setRefreshTick((n) => n + 1);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string): Promise<LoginStepResult> => {
     const data = await unwrap(api.POST("/api/v1/auth/login", { body: { email, password } }), true);
+    if (data.requires_2fa && data.challenge_token) {
+      return { requires2fa: true, challengeToken: data.challenge_token };
+    }
+    if (!data.access_token) throw new ApiError(500, "Missing access token in login response.");
+    resetHomeUrl();
+    persistToken(data.access_token);
+    toast.push(`Signed in as ${data.email}`, "success");
+    return { requires2fa: false };
+  };
+
+  const complete2fa = async (challengeToken: string, code: string) => {
+    const data = await unwrap(
+      api.POST("/api/v1/auth/2fa/verify", { body: { challenge_token: challengeToken, code } }),
+      true,
+    );
     resetHomeUrl();
     persistToken(data.access_token);
     toast.push(`Signed in as ${data.email}`, "success");
@@ -82,16 +107,20 @@ export function AuthProvider(props: { children: JSX.Element }) {
     );
     resetHomeUrl();
     persistToken(data.access_token);
-    toast.push("Account created! Welcome to OmniTest.", "success");
+    toast.push("Account created! Check your inbox to verify your email.", "success");
   };
 
   const loginDemo = async (role: "student" | "admin") => {
     const email = role === "admin" ? "admin@omnitest.com" : "student@omnitest.com";
     const password = role === "admin" ? "AdminPass123!" : "StudentPass123!";
-    await login(email, password);
+    return login(email, password);
   };
 
-  return <AuthContext value={{ user, isAdmin, login, register, loginDemo, logout }}>{props.children}</AuthContext>;
+  return (
+    <AuthContext value={{ user, isAdmin, login, complete2fa, register, loginDemo, refreshUser, logout }}>
+      {props.children}
+    </AuthContext>
+  );
 }
 
 export function useAuth(): AuthContextValue {

@@ -22,11 +22,15 @@ const AdminPage = lazy(() => import("@/pages/AdminPage"), { export: "AdminPage" 
 const AdminStudentsPage = lazy(() => import("@/pages/AdminStudentsPage"), { export: "AdminStudentsPage" });
 const AnalyticsPage = lazy(() => import("@/pages/AnalyticsPage"), { export: "AnalyticsPage" });
 const AuthPage = lazy(() => import("@/pages/AuthPage"), { export: "AuthPage" });
+const BillingPage = lazy(() => import("@/pages/BillingPage"), { export: "BillingPage" });
 const ChatPage = lazy(() => import("@/pages/ChatPage"), { export: "ChatPage" });
 const EssaysPage = lazy(() => import("@/pages/EssaysPage"), { export: "EssaysPage" });
 const MaterialsPage = lazy(() => import("@/pages/MaterialsPage"), { export: "MaterialsPage" });
 const QuizzesPage = lazy(() => import("@/pages/QuizzesPage"), { export: "QuizzesPage" });
+const ResetPasswordPage = lazy(() => import("@/pages/ResetPasswordPage"), { export: "ResetPasswordPage" });
 const ReviewPage = lazy(() => import("@/pages/ReviewPage"), { export: "ReviewPage" });
+const SettingsPage = lazy(() => import("@/pages/SettingsPage"), { export: "SettingsPage" });
+const VerifyEmailPage = lazy(() => import("@/pages/VerifyEmailPage"), { export: "VerifyEmailPage" });
 
 function HomeRoute() {
   const auth = useAuth();
@@ -56,6 +60,10 @@ const AppRouter = createRouter({
     { path: "/essays", component: EssaysPage },
     { path: "/materials", component: MaterialsPage },
     { path: "/analytics", component: AnalyticsPage },
+    { path: "/billing", component: BillingPage },
+    { path: "/settings", component: SettingsPage },
+    { path: "/verify-email", component: VerifyEmailPage },
+    { path: "/reset-password", component: ResetPasswordPage },
     { path: "*", component: HomeRoute },
   ]),
 });
@@ -81,7 +89,13 @@ function SignedOutView() {
         <ThemeToggle />
       </header>
       <main class="flex-1">
-        <AuthPage />
+        {window.location.pathname === "/verify-email" ? (
+          <VerifyEmailPage />
+        ) : window.location.pathname === "/reset-password" ? (
+          <ResetPasswordPage />
+        ) : (
+          <AuthPage />
+        )}
       </main>
     </div>
   );
