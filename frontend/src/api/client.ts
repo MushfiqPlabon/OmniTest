@@ -19,15 +19,20 @@ const httpClient = ky.create({
 
 export class ApiError extends Error {
   status: number;
+  code?: string;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
 let authTokenGetter: () => string | null = () => null;
 let unauthorizedHandler: () => void = () => {};
+
+export const getAuthToken = (): string | null => authTokenGetter();
+export const apiOrigin = (): string => API_ORIGIN;
 
 export function configureApiAuth(getToken: () => string | null, onUnauthorized: () => void): void {
   authTokenGetter = getToken;
@@ -67,14 +72,14 @@ function firstValidationError(errObj: Record<string, unknown>): string | null {
   return field ? `${field}: ${first.msg}` : first.msg;
 }
 
+const strVal = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+
 function formatApiFailure(status: number, rawError: unknown): ApiError {
-  const errObj = isRecord(rawError) ? rawError : null;
-  if (status === 422 && errObj) {
-    const fieldMsg = firstValidationError(errObj);
-    if (fieldMsg) return new ApiError(status, fieldMsg);
-  }
-  const msg = typeof errObj?.message === "string" ? errObj.message : errObj?.detail;
-  return new ApiError(status, typeof msg === "string" && msg ? msg : `Request failed (${status})`);
+  const errObj = isRecord(rawError) ? rawError : undefined;
+  const code = strVal(errObj?.error);
+  const fieldMsg = status === 422 && errObj ? firstValidationError(errObj) : null;
+  const msg = fieldMsg ?? strVal(errObj?.message) ?? strVal(errObj?.detail) ?? `Request failed (${status})`;
+  return new ApiError(status, msg, code);
 }
 
 export async function unwrap<T>(

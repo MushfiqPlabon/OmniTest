@@ -1,6 +1,6 @@
 """Async PostgreSQL analytics repository executing single-RTT native SQL aggregations."""
 
-from sqlalchemy import ColumnElement, Float, case, cast, func, select
+from sqlalchemy import ColumnElement, Float, case, cast, func, literal, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, Mapped
 from sqlalchemy.sql.selectable import Subquery
@@ -89,3 +89,37 @@ class AnalyticsRepository:
         """Build cohort analytics in 1 SQL round-trip without downloading student PII rows."""
         raw = (await self.session.execute(ADMIN_ANALYTICS_SQL)).scalar_one()
         return AdminAnalyticsResponse.model_validate(_attach_forecast(raw))
+
+    async def get_progress_export_rows(self, user_id: int) -> list[tuple[str, str, str, int, int, str]]:
+        """Fetch unified graded quiz + essay rows for CSV export in 1 SQL query."""
+        q_stmt = (
+            select(
+                literal("quiz").label("kind"),
+                Quiz.subject,
+                Quiz.title,
+                QuizAttempt.score,
+                QuizAttempt.max_score,
+                QuizAttempt.completed_at.label("recorded_at"),
+            )
+            .join(QuizAttempt.quiz)
+            .where(QuizAttempt.user_id == user_id)
+        )
+        e_stmt = (
+            select(
+                literal("essay").label("kind"),
+                EssayPrompt.subject,
+                EssayPrompt.topic.label("title"),
+                Essay.score,
+                Essay.max_score,
+                Essay.created_at.label("recorded_at"),
+            )
+            .join(Essay.prompt)
+            .where(Essay.user_id == user_id)
+        )
+        combined = union_all(q_stmt, e_stmt).subquery()
+        stmt = select(
+            combined.c.kind, combined.c.subject, combined.c.title,
+            combined.c.score, combined.c.max_score, combined.c.recorded_at,
+        ).order_by(combined.c.recorded_at.desc())
+        rows = (await self.session.execute(stmt)).all()
+        return [(str(r[0]), str(r[1]), str(r[2]), int(r[3]), int(r[4]), r[5].isoformat()) for r in rows]

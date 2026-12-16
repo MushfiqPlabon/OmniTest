@@ -78,6 +78,14 @@ async def complete_demo_payment(
     return await service.complete_demo_payment(current_user, payment_id)
 
 
+@router.post("/stripe/verify/{session_id}", response_model=BillingMeResponse, status_code=status.HTTP_200_OK)
+async def verify_stripe_checkout_session(
+    session_id: str, current_user: CurrentUser, service: WebhookServiceDep
+) -> BillingMeResponse:
+    """Verify a returning Stripe Checkout Session ID server-side and sync subscription."""
+    return await service.verify_stripe_session(current_user, session_id)
+
+
 @router.post("/webhooks/stripe", status_code=status.HTTP_200_OK)
 async def stripe_webhook(
     request: Request,

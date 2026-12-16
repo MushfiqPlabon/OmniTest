@@ -9,8 +9,10 @@ from app.modules.auth.mfa_services import TotpMfaService
 from app.modules.auth.recovery_services import AccountRecoveryService
 from app.modules.auth.repositories import AuthRepository
 from app.modules.auth.schemas import (
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     MessageResponse,
+    RegenerateBackupCodesRequest,
     ResetPasswordRequest,
     TokenResponse,
     TotpConfirmRequest,
@@ -89,3 +91,18 @@ async def disable_totp(payload: TotpDisableRequest, current_user: CurrentUser, s
     """Disable TOTP 2FA after confirming account password and active code."""
     await service.disable_totp(current_user, payload.password, payload.code)
     return MessageResponse(message="Two-factor authentication disabled.")
+
+
+@mfa_router.post("/change-password", response_model=MessageResponse, status_code=status.HTTP_200_OK)
+async def change_password(payload: ChangePasswordRequest, current_user: CurrentUser, service: RecoveryDep) -> MessageResponse:
+    """Change the signed-in user's password after verifying the current password."""
+    await service.change_password(current_user, payload.current_password, payload.new_password)
+    return MessageResponse(message="Password updated successfully.")
+
+
+@mfa_router.post("/2fa/backup-codes", response_model=TotpConfirmResponse, status_code=status.HTTP_200_OK)
+async def regenerate_backup_codes(
+    payload: RegenerateBackupCodesRequest, current_user: CurrentUser, service: TotpDep
+) -> TotpConfirmResponse:
+    """Rotate 8 single-use backup codes after confirming password and live authenticator code."""
+    return await service.regenerate_backup_codes(current_user, payload.password, payload.code)

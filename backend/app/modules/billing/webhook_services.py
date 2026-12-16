@@ -7,13 +7,14 @@ from app.core.exceptions import NotFoundError, ValidationError
 from app.core.security import log_security_event
 from app.modules.auth.models import User
 from app.modules.billing import sslcommerz_gateway, stripe_gateway
+from app.modules.billing.plans import resolve_plan_tier
 from app.modules.billing.repositories import BillingRepository, SubscriptionPatch
 from app.modules.billing.schemas import BillingMeResponse
 from app.modules.billing.services import BillingService
 
 
 class BillingWebhookService:
-    """Processes Demo completions, Stripe signed webhooks, and SSLCommerz Order Validation."""
+    """Processes Demo completions, Stripe webhooks/sessions, and SSLCommerz Order Validation."""
 
     def __init__(self, repo: BillingRepository):
         self.repo = repo
@@ -26,7 +27,9 @@ class BillingWebhookService:
         customer_id: str | None = None,
         subscription_id: str | None = None,
     ) -> None:
-        tier = plan if plan in ("pro", "institutional") else "pro"
+        tier = resolve_plan_tier(plan)
+        if tier == "free":
+            tier = "pro"
         patch = SubscriptionPatch(
             plan=tier,
             status="active",
@@ -55,39 +58,70 @@ class BillingWebhookService:
                 await self.repo.session.rollback()
         return await BillingService(self.repo).get_billing_summary(user)
 
+    async def verify_stripe_session(self, user: User, session_id: str) -> BillingMeResponse:
+        """Verify a returning Stripe Checkout redirect server-side before updating local UI state."""
+        session_obj = await stripe_gateway.retrieve_checkout_session(session_id)
+        if str(getattr(session_obj, "client_reference_id", "") or "") != str(user.id):
+            raise ValidationError("Checkout session does not belong to this account")
+        if getattr(session_obj, "payment_status", None) != "paid":
+            raise ValidationError("Payment has not completed yet")
+        payment = await self.repo.get_payment_by_id_or_ref(user.id, session_id)
+        if payment and await self.repo.record_webhook_once("stripe", f"session:{session_id}", "checkout.session.verified"):
+            payment.status = "succeeded"
+            await self.repo.session.commit()
+            cust = getattr(session_obj, "customer", None)
+            sub = getattr(session_obj, "subscription", None)
+            await self._activate_plan(
+                user.id, payment.plan, "stripe", str(cust) if cust else None, str(sub) if sub else None
+            )
+        return await BillingService(self.repo).get_billing_summary(user)
+
+    async def _sync_stripe_subscription_event(self, event_type: str, data_obj: object) -> None:
+        cust_id = getattr(data_obj, "customer", None)
+        if not cust_id or (sub := await self.repo.get_subscription_by_customer(str(cust_id))) is None:
+            return
+        if event_type == "invoice.paid":
+            patch = SubscriptionPatch(
+                plan=sub.plan, status="active", provider="stripe", customer_id=str(cust_id),
+                subscription_id=sub.provider_subscription_id, period_end=datetime.now(UTC) + timedelta(days=30),
+            )
+            await self.repo.upsert_subscription(sub.user_id, patch)
+            return
+        if event_type == "customer.subscription.updated":
+            period_ts = getattr(data_obj, "current_period_end", None)
+            period_end = datetime.fromtimestamp(int(period_ts), tz=UTC) if period_ts else sub.current_period_end
+            patch = SubscriptionPatch(
+                plan=sub.plan, status=str(getattr(data_obj, "status", sub.status)), provider="stripe",
+                customer_id=str(cust_id), subscription_id=sub.provider_subscription_id,
+                period_end=period_end, cancel_at_period_end=bool(getattr(data_obj, "cancel_at_period_end", False)),
+            )
+            await self.repo.upsert_subscription(sub.user_id, patch)
+            return
+        deleted = event_type == "customer.subscription.deleted"
+        patch = SubscriptionPatch(
+            plan="free" if deleted else sub.plan, status="canceled" if deleted else "past_due",
+            provider="stripe", customer_id=str(cust_id),
+        )
+        await self.repo.upsert_subscription(sub.user_id, patch)
+
     async def handle_stripe_webhook(self, raw_body: bytes, signature: str) -> None:
         """Verify Stripe HMAC signature and apply subscription state once per event ID."""
         event = stripe_gateway.verify_webhook_event(raw_body, signature)
-        first_seen = await self.repo.record_webhook_once("stripe", str(event.id), str(event.type))
-        if not first_seen:
+        if not await self.repo.record_webhook_once("stripe", str(event.id), str(event.type)):
             await self.repo.session.rollback()
             return
         data_obj = event.data.object
         if event.type == "checkout.session.completed":
             session_id = str(getattr(data_obj, "id", ""))
-            customer_id = getattr(data_obj, "customer", None)
-            sub_id = getattr(data_obj, "subscription", None)
             if (payment := await self.repo.get_payment_by_ref(session_id)) is not None:
                 payment.status = "succeeded"
                 await self.repo.session.commit()
+                cust, sub = getattr(data_obj, "customer", None), getattr(data_obj, "subscription", None)
                 await self._activate_plan(
-                    payment.user_id,
-                    payment.plan,
-                    "stripe",
-                    str(customer_id) if customer_id else None,
-                    str(sub_id) if sub_id else None,
+                    payment.user_id, payment.plan, "stripe", str(cust) if cust else None, str(sub) if sub else None
                 )
-        elif event.type in ("customer.subscription.deleted", "invoice.payment_failed"):
-            cust_id = getattr(data_obj, "customer", None)
-            if cust_id and (sub := await self.repo.get_subscription_by_customer(str(cust_id))):
-                deleted = event.type == "customer.subscription.deleted"
-                patch = SubscriptionPatch(
-                    plan="free" if deleted else sub.plan,
-                    status="canceled" if deleted else "past_due",
-                    provider="stripe",
-                    customer_id=str(cust_id),
-                )
-                await self.repo.upsert_subscription(sub.user_id, patch)
+        elif event.type in ("customer.subscription.updated", "customer.subscription.deleted", "invoice.payment_failed", "invoice.paid"):
+            await self._sync_stripe_subscription_event(str(event.type), data_obj)
         await self.repo.session.commit()
 
     async def handle_sslcommerz_validation(self, tran_id: str, val_id: str, outcome: str) -> bool:

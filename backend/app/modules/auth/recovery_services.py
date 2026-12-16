@@ -2,8 +2,14 @@
 
 from datetime import UTC, datetime, timedelta
 
-from app.core.exceptions import ConflictError, TooManyRequestsError, ValidationError
-from app.core.security import generate_opaque_token, hash_opaque_token, hash_password_async, log_security_event
+from app.core.exceptions import ConflictError, TooManyRequestsError, UnauthorizedError, ValidationError
+from app.core.security import (
+    generate_opaque_token,
+    hash_opaque_token,
+    hash_password_async,
+    log_security_event,
+    verify_password_async,
+)
 from app.integrations.email import deliver_email_safe, send_password_reset_email, send_verification_email
 from app.modules.auth.models import AuthToken, User
 from app.modules.auth.repositories import AuthRepository
@@ -78,3 +84,12 @@ class AccountRecoveryService:
         tok.used_at = datetime.now(UTC)
         await self.user_repo.session.commit()
         log_security_event("password_reset_completed", user_id=user.id)
+
+    async def change_password(self, user: User, current_password: str, new_password: str) -> None:
+        """Verify current password via Argon2id and persist replacement password hash."""
+        stored_hash = await self.user_repo.get_password_hash(user.id)
+        if not await verify_password_async(current_password, stored_hash):
+            raise UnauthorizedError("Current password is incorrect")
+        new_hash = await hash_password_async(new_password)
+        await self.user_repo.update_password_hash(user.id, new_hash)
+        log_security_event("password_changed", user_id=user.id)

@@ -31,7 +31,7 @@ async def _ensure_roles_and_users(session: AsyncSession) -> int | None:
     if not settings.ENABLE_DEMO_ACCOUNTS:
         return None
     users = [
-        ("admin@omnitest.com", "AdminPass123!", "OmniTest Administrator", roles["admin"], "institutional"),
+        ("admin@omnitest.com", "AdminPass123!", "OmniTest Administrator", roles["admin"], "unlimited"),
         ("student@omnitest.com", "StudentPass123!", "GED SAT Student", roles["student"], "free"),
     ]
     rows = (await session.execute(select(User.email, User.id).where(User.email.in_([u[0] for u in users])))).all()

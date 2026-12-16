@@ -19,6 +19,7 @@ function transitionNav(runNav: () => void) {
 function ShellToolbar(props: {
   homePath: string;
   isAdmin: boolean;
+  plan: string;
   pathname: string;
   userLabel: string;
   onOpenDrawer: () => void;
@@ -47,8 +48,8 @@ function ShellToolbar(props: {
         <button type="button" aria-label="Quick jump (Ctrl+K)" class="glass-btn hidden items-center gap-1.5 rounded-full border border-edge bg-surface/80 px-2.5 py-1 text-xs font-medium text-muted hover:text-ink sm:inline-flex" onClick={() => props.onOpenCmd()}>
           <Search class="h-3.5 w-3.5" /><kbd class="font-mono text-[10px]">Ctrl+K</kbd>
         </button>
-        <a href="/billing" aria-label="Plans and billing" title="Plans & Billing" onClick={(e) => { e.preventDefault(); props.onNavigate("/billing"); }} class={["glass-btn inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium", props.pathname === "/billing" ? "border-brand bg-brand/15 text-brand" : "border-edge bg-surface/80 text-muted hover:text-ink"]}>
-          <CreditCard class="h-3.5 w-3.5" /><span class="hidden xl:inline">Billing</span>
+        <a href="/billing" aria-label="Plans and billing" title="Plans & Billing" onClick={(e) => { e.preventDefault(); props.onNavigate("/billing"); }} class={["glass-btn inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium", props.pathname === "/billing" ? "border-brand bg-brand/15 text-brand" : "border-edge bg-surface/80 text-muted hover:text-ink"]}>
+          <CreditCard class="h-3.5 w-3.5" /><span class="font-semibold uppercase">{props.plan}</span>
         </a>
         <a href="/settings" aria-label="Security settings" title="Account & 2FA Security" onClick={(e) => { e.preventDefault(); props.onNavigate("/settings"); }} class={["glass-btn inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-xs font-medium", props.pathname === "/settings" ? "border-brand bg-brand/15 text-brand" : "border-edge bg-surface/80 text-muted hover:text-ink"]}>
           <ShieldCheck class="h-3.5 w-3.5" /><span class="hidden xl:inline">Security</span>
@@ -87,7 +88,7 @@ export function AppShell(props: { children: JSX.Element }) {
 
   return (
     <div class="mx-auto flex min-h-dvh max-w-7xl flex-col px-4 pt-3 pb-10 sm:px-6">
-      <ShellToolbar homePath={homePath()} isAdmin={auth.isAdmin()} pathname={location.pathname} userLabel={userLabel()} onOpenDrawer={() => setDrawerOpen(true)} onOpenCmd={() => setCmdOpen(true)} onNavigate={goTo} onLogout={() => auth.logout()} />
+      <ShellToolbar homePath={homePath()} isAdmin={auth.isAdmin()} plan={auth.user()?.plan ?? "free"} pathname={location.pathname} userLabel={userLabel()} onOpenDrawer={() => setDrawerOpen(true)} onOpenCmd={() => setCmdOpen(true)} onNavigate={goTo} onLogout={() => auth.logout()} />
       <GlassDialog open={drawerOpen()} title="Workspace Navigation" onClose={() => setDrawerOpen(false)}>
         <nav aria-label="Mobile navigation" class="flex flex-col gap-1.5">
           <NavLinks isAdmin={auth.isAdmin()} pathname={location.pathname} mobile onNavigate={goTo} />

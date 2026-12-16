@@ -18,6 +18,9 @@ class PlanInfoResponse(BaseModel):
     daily_chat_limit: int | None
     daily_essay_limit: int | None
     daily_quiz_gen_limit: int | None
+    advanced_analytics: bool
+    csv_export: bool
+    mcp_access: bool
     features: list[str]
 
 

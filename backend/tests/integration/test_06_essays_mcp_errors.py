@@ -91,8 +91,8 @@ async def test_32_mcp_has_required_components():
 
 
 @pytest.mark.asyncio
-async def test_33_mcp_http_requires_auth_and_accepts_bearer(student_headers):
-    """/mcp enforces 401 without Bearer auth and accepts authenticated MCP requests."""
+async def test_33_mcp_http_requires_auth_and_accepts_bearer(student_headers, admin_headers):
+    """/mcp enforces 401 without Bearer or for non-Unlimited users, and accepts Unlimited/Admin."""
     if LIVE_API_URL:
         ctx = nullcontext()
     else:
@@ -100,25 +100,24 @@ async def test_33_mcp_http_requires_auth_and_accepts_bearer(student_headers):
 
         ctx = lifespan(app)
 
+    init_payload = {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2024-11-05",
+            "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1.0"},
+        },
+    }
     async with ctx:
-        r_unauth = await api("post", "/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+        r_unauth = await api("post", "/mcp", json=init_payload)
         assert r_unauth.status_code == 401
 
-        r_auth = await api(
-            "post",
-            "/mcp",
-            headers={**student_headers, "Accept": "application/json, text/event-stream"},
-            json={
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "initialize",
-                "params": {
-                    "protocolVersion": "2024-11-05",
-                    "capabilities": {},
-                    "clientInfo": {"name": "test", "version": "1.0"},
-                },
-            },
-        )
+        r_free = await api("post", "/mcp", headers={**student_headers, "Accept": "application/json, text/event-stream"}, json=init_payload)
+        assert r_free.status_code == 401
+
+        r_auth = await api("post", "/mcp", headers={**admin_headers, "Accept": "application/json, text/event-stream"}, json=init_payload)
         assert r_auth.status_code not in (401, 404)
 
 

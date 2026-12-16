@@ -108,9 +108,27 @@ class TotpMfaService:
         if not await verify_password_async(password, stored_hash):
             raise UnauthorizedError("Invalid account password")
         await self._verify_second_factor(user, code)
-        user.totp_enabled = False
-        user.totp_secret_enc = None
-        user.totp_last_step = None
-        user.backup_code_hashes = None
+        full_user = user
+        full_user.totp_enabled = False
+        full_user.totp_secret_enc = None
+        full_user.totp_last_step = None
+        full_user.backup_code_hashes = None
         await self.user_repo.session.commit()
-        log_security_event("totp_disabled", user_id=user.id)
+        log_security_event("totp_disabled", user_id=full_user.id)
+
+    async def regenerate_backup_codes(self, user: User, password: str, code: str) -> TotpConfirmResponse:
+        """Rotate 8 Argon2id recovery codes after confirming password and live TOTP code."""
+        if not user.totp_enabled or not user.totp_secret_enc:
+            raise ValidationError("Enable two-factor authentication before regenerating backup codes")
+        stored_hash = await self.user_repo.get_password_hash(user.id)
+        if not await verify_password_async(password, stored_hash):
+            raise UnauthorizedError("Invalid account password")
+        step = verify_totp_step(decrypt_totp_secret(user.totp_secret_enc), code, user.totp_last_step)
+        if step is None:
+            raise UnauthorizedError("Invalid 6-digit authenticator code")
+        plain_codes = generate_backup_codes(8)
+        user.totp_last_step = step
+        user.backup_code_hashes = await hash_backup_codes(plain_codes)
+        await self.user_repo.session.commit()
+        log_security_event("totp_backup_codes_regenerated", user_id=user.id)
+        return TotpConfirmResponse(backup_codes=plain_codes)

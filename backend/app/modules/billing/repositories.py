@@ -88,6 +88,11 @@ class BillingRepository(BaseRepository[Subscription]):
         stmt = select(Payment).where(Payment.id == payment_id, Payment.user_id == user_id)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def get_payment_by_id_or_ref(self, user_id: int, provider_ref: str) -> Payment | None:
+        """Fetch an owned payment row by gateway transaction/session reference."""
+        stmt = select(Payment).where(Payment.user_id == user_id, Payment.provider_ref == provider_ref)
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
     async def list_recent_payments(self, user_id: int, limit: int = 20) -> list[Payment]:
         """List recent transactions newest-first for a user."""
         stmt = select(Payment).where(Payment.user_id == user_id).order_by(Payment.id.desc()).limit(limit)

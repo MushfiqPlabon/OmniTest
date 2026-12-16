@@ -6,12 +6,14 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from pydantic import Field
+from sqlalchemy import and_, or_, select
 
 from app.core.database import AsyncSessionLocal
 from app.core.exceptions import UnauthorizedError
 from app.core.schemas import DifficultyLevel, QuestionType, SlugField
 from app.core.security import extract_user_id_from_token
-from app.modules.auth.repositories import AuthRepository
+from app.modules.auth.models import Role, User
+from app.modules.billing.models import Subscription
 from app.modules.chat.tools import (
     run_generate_practice_quiz,
     search_study_chunks,
@@ -21,9 +23,22 @@ from app.modules.quizzes.schemas import GenerateQuizArgs
 
 
 async def _is_active_user(user_id: int) -> bool:
-    """Confirm the token's user still exists and is active via `AuthRepository`."""
+    """Confirm the token's user is active and holds Unlimited Mastery or Admin access."""
+    stmt = (
+        select(User.id)
+        .join(User.role)
+        .outerjoin(Subscription, Subscription.user_id == User.id)
+        .where(
+            User.id == user_id,
+            User.is_active.is_(True),
+            or_(
+                Role.name == "admin",
+                and_(Subscription.plan == "unlimited", Subscription.status.in_(("active", "trialing"))),
+            ),
+        )
+    )
     async with AsyncSessionLocal() as session:
-        return await AuthRepository(session).is_active_user(user_id)
+        return (await session.execute(stmt)).scalar_one_or_none() is not None
 
 
 class JWTAuth(TokenVerifier):

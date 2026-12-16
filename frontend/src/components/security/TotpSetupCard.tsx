@@ -1,7 +1,8 @@
-import { Copy, KeyRound, ShieldCheck, ShieldOff } from "@lucide/solid";
+import { Copy, KeyRound, RefreshCw, ShieldCheck, ShieldOff } from "@lucide/solid";
 import encodeQR from "qr";
 import { createSignal, For, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
+import { RegenerateCodesDialog } from "@/components/security/RegenerateCodesDialog";
 import { TotpDisableDialog } from "@/components/security/TotpDisableDialog";
 import { ErrorBanner } from "@/components/States";
 import { INPUT_CLS } from "@/lib/uiConstants";
@@ -63,12 +64,13 @@ function BackupCodesBox(props: { codes: string[]; onCopy: (text: string, label: 
   );
 }
 
-export function TotpSetupCard(props: { emailVerified: boolean; totpEnabled: boolean; onUpdated: () => void }) {
+export function TotpSetupCard(props: { emailVerified: boolean; totpEnabled: boolean; backupCodesRemaining: number; onUpdated: () => void }) {
   const toast = useToast();
   const [setupData, setSetupData] = createSignal<{ secret: string; otpauth_uri: string } | null>(null);
   const [code, setCode] = createSignal("");
   const [backupCodes, setBackupCodes] = createSignal<string[] | null>(null);
   const [disableOpen, setDisableOpen] = createSignal(false);
+  const [regenOpen, setRegenOpen] = createSignal(false);
   const { busy, error, run } = useAsyncAction("2FA action failed.", { inlineError: true });
 
   const startSetup = () => void run(async () => { setSetupData(await unwrap(api.POST("/api/v1/auth/2fa/setup"))); setBackupCodes(null); });
@@ -92,7 +94,9 @@ export function TotpSetupCard(props: { emailVerified: boolean; totpEnabled: bool
           <ShieldCheck class="h-5 w-5 text-brand" />
           <div><h2 class="font-display text-lg font-bold text-ink">Authenticator App (TOTP 2FA)</h2><p class="text-xs text-muted">Google Authenticator, 1Password, or Bitwarden + 8 single-use backup codes.</p></div>
         </div>
-        <span class={["rounded-full px-3 py-1 text-xs font-semibold", props.totpEnabled ? "bg-brand/15 text-brand" : "bg-surface text-muted"]}>{props.totpEnabled ? "2FA Active" : "Not Enabled"}</span>
+        <span class={["rounded-full px-3 py-1 text-xs font-semibold", props.totpEnabled ? "bg-brand/15 text-brand" : "bg-surface text-muted"]}>
+          {props.totpEnabled ? `2FA Active · ${props.backupCodesRemaining}/8 codes` : "Not Enabled"}
+        </span>
       </div>
       <Show when={error()}>{(msg) => <ErrorBanner error={msg()} />}</Show>
       <Show when={!props.totpEnabled && !setupData() && !backupCodes()}>
@@ -103,9 +107,13 @@ export function TotpSetupCard(props: { emailVerified: boolean; totpEnabled: bool
       <Show when={setupData()}>{(s) => <QrEnrollPanel secret={s().secret} otpauthUri={s().otpauth_uri} code={code()} busy={busy()} onCode={setCode} onCopy={copyText} onConfirm={confirmSetup} />}</Show>
       <Show when={backupCodes()}>{(codes) => <BackupCodesBox codes={codes()} onCopy={copyText} />}</Show>
       <Show when={props.totpEnabled}>
-        <button type="button" onClick={() => setDisableOpen(true)} class="glass-btn inline-flex items-center gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger"><ShieldOff class="h-4 w-4" /> Disable 2FA</button>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" onClick={() => setRegenOpen(true)} class="glass-btn inline-flex items-center gap-2 rounded-xl border border-edge bg-surface px-4 py-2 text-xs font-semibold text-ink"><RefreshCw class="h-3.5 w-3.5" /> Regenerate Backup Codes</button>
+          <button type="button" onClick={() => setDisableOpen(true)} class="glass-btn inline-flex items-center gap-2 rounded-xl border border-danger/35 bg-danger/10 px-4 py-2 text-xs font-semibold text-danger"><ShieldOff class="h-4 w-4" /> Disable 2FA</button>
+        </div>
       </Show>
-      <TotpDisableDialog open={disableOpen()} onClose={() => setDisableOpen(false)} onDisabled={props.onUpdated} />
+      <TotpDisableDialog open={disableOpen()} onClose={() => setDisableOpen(false)} onDisabled={() => { setBackupCodes(null); props.onUpdated(); }} />
+      <RegenerateCodesDialog open={regenOpen()} onClose={() => setRegenOpen(false)} onRegenerated={(codes) => { setBackupCodes(codes); props.onUpdated(); }} />
     </section>
   );
 }

@@ -164,6 +164,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Change the signed-in user's password after verifying the current password.
+         */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa/backup-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Backup Codes
+         * @description Rotate 8 single-use backup codes after confirming password and live authenticator code.
+         */
+        post: operations["regenerate_backup_codes_api_v1_auth_2fa_backup_codes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -657,9 +697,29 @@ export interface paths {
         };
         /**
          * Get My Analytics
-         * @description Return SQL-computed readiness analytics for the logged-in user.
+         * @description Return SQL-computed readiness analytics, gating Readiness Forecast to Pro/Unlimited.
          */
         get: operations["get_my_analytics_api_v1_analytics_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/me/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export My Progress Csv
+         * @description Download unified quiz + essay history as CSV (requires Unlimited Mastery or Admin).
+         */
+        get: operations["export_my_progress_csv_api_v1_analytics_me_export_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -822,6 +882,26 @@ export interface paths {
          * @description Complete a simulated checkout payment through the live webhook/ledger path.
          */
         post: operations["complete_demo_payment_api_v1_billing_demo_complete__payment_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/stripe/verify/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Stripe Checkout Session
+         * @description Verify a returning Stripe Checkout Session ID server-side and sync subscription.
+         */
+        post: operations["verify_stripe_checkout_session_api_v1_billing_stripe_verify__session_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1084,6 +1164,16 @@ export interface components {
             prompts: number;
         };
         /**
+         * ChangePasswordRequest
+         * @description Current and replacement passwords for signed-in password updates.
+         */
+        ChangePasswordRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
+        /**
          * ChatRequest
          * @description Incoming student question with optional persistent `session_id`.
          */
@@ -1122,7 +1212,7 @@ export interface components {
              * Plan
              * @enum {string}
              */
-            plan: "pro" | "institutional";
+            plan: "pro" | "unlimited";
             /**
              * Provider
              * @enum {string}
@@ -1640,7 +1730,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "free" | "pro" | "institutional";
+            id: "free" | "pro" | "unlimited";
             /** Name */
             name: string;
             /** Tagline */
@@ -1655,6 +1745,12 @@ export interface components {
             daily_essay_limit: number | null;
             /** Daily Quiz Gen Limit */
             daily_quiz_gen_limit: number | null;
+            /** Advanced Analytics */
+            advanced_analytics: boolean;
+            /** Csv Export */
+            csv_export: boolean;
+            /** Mcp Access */
+            mcp_access: boolean;
             /** Features */
             features: string[];
         };
@@ -1938,6 +2034,16 @@ export interface components {
             created_at: string;
         };
         /**
+         * RegenerateBackupCodesRequest
+         * @description Password and active TOTP code required to rotate 2FA recovery codes.
+         */
+        RegenerateBackupCodesRequest: {
+            /** Password */
+            password: string;
+            /** Code */
+            code: string;
+        };
+        /**
          * RegisterRequest
          * @description Payload validated when registering a new student account.
          */
@@ -2146,7 +2252,7 @@ export interface components {
              * Plan
              * @enum {string}
              */
-            plan: "free" | "pro" | "institutional";
+            plan: "free" | "pro" | "unlimited";
             /** Status */
             status: string;
             /** Provider */
@@ -2318,6 +2424,16 @@ export interface components {
              * @default false
              */
             totp_enabled: boolean;
+            /**
+             * Plan
+             * @default free
+             */
+            plan: string;
+            /**
+             * Backup Codes Remaining
+             * @default 0
+             */
+            backup_codes_remaining: number;
             /**
              * Created At
              * Format: date-time
@@ -2587,6 +2703,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangePasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_backup_codes_api_v1_auth_2fa_backup_codes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateBackupCodesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TotpConfirmResponse"];
                 };
             };
             /** @description Validation Error */
@@ -3689,6 +3871,26 @@ export interface operations {
             };
         };
     };
+    export_my_progress_csv_api_v1_analytics_me_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
     get_admin_analytics_api_v1_analytics_admin_get: {
         parameters: {
             query?: never;
@@ -3848,6 +4050,37 @@ export interface operations {
             header?: never;
             path: {
                 payment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingMeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_stripe_checkout_session_api_v1_billing_stripe_verify__session_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
             };
             cookie?: never;
         };

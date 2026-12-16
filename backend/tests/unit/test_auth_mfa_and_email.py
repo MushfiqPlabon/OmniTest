@@ -1,4 +1,4 @@
-"""Unit tests for email delivery, opaque verification/reset tokens, and TOTP 2FA."""
+"""Unit tests for email delivery, opaque verification/reset tokens, password change, and TOTP 2FA."""
 
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -15,7 +15,13 @@ from app.core.exceptions import (
     UnauthorizedError,
     ValidationError,
 )
-from app.core.security import create_access_token, extract_user_id_from_token, generate_opaque_token, hash_opaque_token
+from app.core.security import (
+    create_access_token,
+    extract_user_id_from_token,
+    generate_opaque_token,
+    hash_opaque_token,
+    hash_password_async,
+)
 from app.core.totp import (
     build_provisioning_uri,
     consume_backup_code,
@@ -103,7 +109,6 @@ async def test_email_console_and_smtp_transports(monkeypatch):
     monkeypatch.setattr(email_mod.smtplib, "SMTP", _make_smtp("plain"))
     monkeypatch.setattr(email_mod.smtplib, "SMTP_SSL", _make_smtp("ssl"))
 
-    # Port 587 STARTTLS + login
     monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.com")
     monkeypatch.setattr(settings, "SMTP_PORT", 587)
     monkeypatch.setattr(settings, "SMTP_USE_SSL", False)
@@ -111,12 +116,10 @@ async def test_email_console_and_smtp_transports(monkeypatch):
     monkeypatch.setattr(settings, "SMTP_USER", "u@example.com")
     await email_mod.send_email("a@test.com", "Subj", "<p>Hi</p>", "Hi")
 
-    # Port 465 implicit TLS (SMTP_SSL) + login
     monkeypatch.setattr(settings, "SMTP_PORT", 465)
     monkeypatch.setattr(settings, "SMTP_USE_SSL", True)
     await email_mod.send_email("b@test.com", "Subj", "<p>Hi</p>", "Hi")
 
-    # Plain unauthenticated SMTP
     monkeypatch.setattr(settings, "SMTP_USE_SSL", False)
     monkeypatch.setattr(settings, "SMTP_USE_TLS", False)
     monkeypatch.setattr(settings, "SMTP_USER", "")
@@ -159,11 +162,16 @@ def _fake_user_and_repos(latest_delta: timedelta):
         backup_code_hashes=None,
     )
     tok_row = SimpleNamespace(user_id=9, expires_at=datetime.now(UTC) + timedelta(minutes=10), used_at=None)
+
+    async def _upd_pw(_uid: int, new_hash: str) -> None:
+        user.password_hash = new_hash
+
     user_repo = SimpleNamespace(
         session=session,
         get_by_id=AsyncMock(return_value=user),
         get_by_email=AsyncMock(return_value=user),
         get_password_hash=AsyncMock(side_effect=lambda _uid: user.password_hash),
+        update_password_hash=AsyncMock(side_effect=_upd_pw),
     )
     token_repo = SimpleNamespace(
         get_by_hash=AsyncMock(return_value=tok_row),
@@ -175,7 +183,7 @@ def _fake_user_and_repos(latest_delta: timedelta):
 
 
 @pytest.mark.asyncio
-async def test_recovery_lifecycle():
+async def test_recovery_and_change_password_lifecycle():
     user, tok_row, user_repo, token_repo = _fake_user_and_repos(timedelta(seconds=10))
     recovery = AccountRecoveryService(user_repo, token_repo)
     with pytest.raises(TooManyRequestsError):
@@ -196,27 +204,26 @@ async def test_recovery_lifecycle():
     await recovery.reset_password("raw_tok", "NewPass123!")
     assert user.password_hash != "old_hash"
 
+    with pytest.raises(UnauthorizedError):
+        await recovery.change_password(user, "WrongCurrent!", "Updated123!")
+    await recovery.change_password(user, "NewPass123!", "Updated123!")
+    assert user_repo.update_password_hash.await_count == 1
+
     token_repo.get_by_hash.return_value = None
     with pytest.raises(ValidationError):
         await recovery.verify_email("bad")
 
 
 @pytest.mark.asyncio
-async def test_mfa_setup_lockout_and_disable():
+async def test_mfa_setup_lockout_regenerate_and_disable():
     user, _tok_row, user_repo, _token_repo = _fake_user_and_repos(timedelta(minutes=5))
     with pytest.raises(ForbiddenError):
         await TotpMfaService(user_repo).setup_totp(user)
 
     user.email_verified = True
-    await AccountRecoveryService(user_repo).reset_password("raw", "Pass123!") if False else None
-    from app.core.security import hash_password_async
-
     user.password_hash = await hash_password_async("Pass123!")
     mfa = TotpMfaService(user_repo)
     setup = await mfa.setup_totp(user)
-    assert user.totp_secret_enc
-    assert setup.secret
-
     confirm = await mfa.confirm_totp(user, pyotp.TOTP(setup.secret).now())
     assert len(confirm.backup_codes) == 8
     assert user.totp_enabled is True
@@ -234,6 +241,12 @@ async def test_mfa_setup_lockout_and_disable():
     assert tok.access_token
     assert len(user.backup_code_hashes) == 7
 
-    await mfa.disable_totp(user, "Pass123!", confirm.backup_codes[1])
+    # Regenerate backup codes replaces old hashes with 8 fresh ones
+    user.totp_last_step = 0
+    regen = await mfa.regenerate_backup_codes(user, "Pass123!", pyotp.TOTP(setup.secret).now())
+    assert len(regen.backup_codes) == 8
+    assert len(user.backup_code_hashes) == 8
+
+    await mfa.disable_totp(user, "Pass123!", regen.backup_codes[0])
     assert user.totp_enabled is False
     assert user.totp_secret_enc is None

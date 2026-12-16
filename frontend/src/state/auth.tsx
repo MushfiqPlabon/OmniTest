@@ -41,10 +41,19 @@ export function AuthProvider(props: { children: JSX.Element }) {
     writeStorage(TOKEN_KEY, next);
   };
 
-  const resetHomeUrl = () => {
+  const navigateAfterAuth = () => {
+    const plan = new URLSearchParams(window.location.search).get("plan");
+    if (plan === "pro" || plan === "unlimited") {
+      window.history.replaceState(null, "", `/billing?plan=${plan}`);
+      return;
+    }
     if (window.location.pathname !== "/") {
       window.history.replaceState(null, "", "/");
     }
+  };
+
+  const resetHomeUrl = () => {
+    if (window.location.pathname !== "/") window.history.replaceState(null, "", "/");
   };
 
   const logout = () => {
@@ -65,8 +74,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
   const user = createMemo<Schemas["UserResponse"] | null>(async () => {
     refreshTick();
-    const activeToken = token();
-    if (!activeToken) return null;
+    if (!token()) return null;
     try {
       return await unwrap(api.GET("/api/v1/auth/me"));
     } catch (err) {
@@ -80,41 +88,30 @@ export function AuthProvider(props: { children: JSX.Element }) {
 
   const login = async (email: string, password: string): Promise<LoginStepResult> => {
     const data = await unwrap(api.POST("/api/v1/auth/login", { body: { email, password } }), true);
-    if (data.requires_2fa && data.challenge_token) {
-      return { requires2fa: true, challengeToken: data.challenge_token };
-    }
+    if (data.requires_2fa && data.challenge_token) return { requires2fa: true, challengeToken: data.challenge_token };
     if (!data.access_token) throw new ApiError(500, "Missing access token in login response.");
-    resetHomeUrl();
+    navigateAfterAuth();
     persistToken(data.access_token);
     toast.push(`Signed in as ${data.email}`, "success");
     return { requires2fa: false };
   };
 
   const complete2fa = async (challengeToken: string, code: string) => {
-    const data = await unwrap(
-      api.POST("/api/v1/auth/2fa/verify", { body: { challenge_token: challengeToken, code } }),
-      true,
-    );
-    resetHomeUrl();
+    const data = await unwrap(api.POST("/api/v1/auth/2fa/verify", { body: { challenge_token: challengeToken, code } }), true);
+    navigateAfterAuth();
     persistToken(data.access_token);
     toast.push(`Signed in as ${data.email}`, "success");
   };
 
   const register = async (email: string, password: string, fullName: string) => {
-    const data = await unwrap(
-      api.POST("/api/v1/auth/register", { body: { email, password, full_name: fullName } }),
-      true,
-    );
-    resetHomeUrl();
+    const data = await unwrap(api.POST("/api/v1/auth/register", { body: { email, password, full_name: fullName } }), true);
+    navigateAfterAuth();
     persistToken(data.access_token);
     toast.push("Account created! Check your inbox to verify your email.", "success");
   };
 
-  const loginDemo = async (role: "student" | "admin") => {
-    const email = role === "admin" ? "admin@omnitest.com" : "student@omnitest.com";
-    const password = role === "admin" ? "AdminPass123!" : "StudentPass123!";
-    return login(email, password);
-  };
+  const loginDemo = async (role: "student" | "admin") =>
+    login(role === "admin" ? "admin@omnitest.com" : "student@omnitest.com", role === "admin" ? "AdminPass123!" : "StudentPass123!");
 
   return (
     <AuthContext value={{ user, isAdmin, login, complete2fa, register, loginDemo, refreshUser, logout }}>

@@ -7,6 +7,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import IdBase, TimestampMixin
+from app.modules.billing.models import Subscription
 
 
 class Role(IdBase):
@@ -38,8 +39,9 @@ class User(IdBase, TimestampMixin):
     totp_locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     backup_code_hashes: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
-    # `lazy="joined"` loads `user.role` in the same SQL query so async routes never lazy-load.
+    # `lazy="joined"` loads `user.role` and `user.subscription` in 1 SQL query.
     role: Mapped[Role] = relationship("Role", lazy="joined")
+    subscription: Mapped[Subscription | None] = relationship("Subscription", uselist=False, lazy="joined", viewonly=True)
 
     @property
     def role_name(self) -> str:
@@ -55,6 +57,20 @@ class User(IdBase, TimestampMixin):
     def email_verified(self) -> bool:
         """Return `True` once the user's email address has been confirmed."""
         return self.email_verified_at is not None
+
+    @property
+    def active_plan(self) -> str:
+        """Return resolved subscription tier (`unlimited` for admins or active subscribers)."""
+        if self.is_admin:
+            return "unlimited"
+        if self.subscription and self.subscription.status in ("active", "trialing"):
+            return self.subscription.plan
+        return "free"
+
+    @property
+    def backup_codes_remaining(self) -> int:
+        """Return count of unconsumed single-use 2FA backup codes."""
+        return len(self.backup_code_hashes or [])
 
 
 class AuthToken(IdBase):

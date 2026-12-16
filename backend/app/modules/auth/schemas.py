@@ -55,6 +55,8 @@ class UserResponse(BaseModel):
     is_active: bool
     email_verified: bool = False
     totp_enabled: bool = False
+    plan: str = Field(default="free", validation_alias=AliasChoices("active_plan", "plan"))
+    backup_codes_remaining: int = 0
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
@@ -122,3 +124,17 @@ class TotpDisableRequest(BaseModel):
 
     password: str = Field(min_length=1, max_length=DEFAULT_PASSWORD_MAX_LEN)
     code: str = Field(min_length=6, max_length=32)
+
+
+class ChangePasswordRequest(BaseModel):
+    """Current and replacement passwords for signed-in password updates."""
+
+    current_password: str = Field(min_length=1, max_length=DEFAULT_PASSWORD_MAX_LEN)
+    new_password: str = Field(min_length=6, max_length=DEFAULT_PASSWORD_MAX_LEN)
+
+
+class RegenerateBackupCodesRequest(BaseModel):
+    """Password and active TOTP code required to rotate 2FA recovery codes."""
+
+    password: str = Field(min_length=1, max_length=DEFAULT_PASSWORD_MAX_LEN)
+    code: str = Field(min_length=6, max_length=16)

@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""
     STRIPE_PRICE_PRO: str = ""
-    STRIPE_PRICE_INSTITUTIONAL: str = ""
+    STRIPE_PRICE_UNLIMITED: str = ""
     SSLCOMMERZ_STORE_ID: str = ""
     SSLCOMMERZ_STORE_PASS: str = ""
     SSLCOMMERZ_SANDBOX: bool = True

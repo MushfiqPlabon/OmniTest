@@ -1,6 +1,7 @@
-import { AlertCircle, RefreshCw } from "@lucide/solid";
+import { AlertCircle, ArrowUpRight, RefreshCw } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { Errored, Loading, Repeat, Show } from "solid-js";
+import { ApiError } from "@/api/client";
 import { errorMessage } from "@/lib/format";
 import { slowWakeupSeconds } from "@/state/network";
 
@@ -31,6 +32,9 @@ export function EmptyState(props: { title: string; message: string }) {
 
 export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
   const message = () => errorMessage(props.error, "Something went wrong. Please try again.");
+  const isQuotaError = () =>
+    (props.error instanceof ApiError && (props.error.status === 402 || props.error.code === "quota_exceeded")) ||
+    message().toLowerCase().includes("upgrade");
 
   return (
     <div
@@ -41,16 +45,26 @@ export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
         <AlertCircle class="h-4 w-4 shrink-0 text-danger" />
         <span>{message()}</span>
       </div>
-      <Show when={props.onRetry}>
-        <button
-          type="button"
-          class="glass-btn inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3 py-1.5 text-xs font-medium text-ink"
-          onClick={() => props.onRetry?.()}
-        >
-          <RefreshCw class="h-3.5 w-3.5" />
-          Retry
-        </button>
-      </Show>
+      <div class="flex items-center gap-2">
+        <Show when={isQuotaError()}>
+          <a
+            href="/billing"
+            class="glass-btn inline-flex items-center gap-1 rounded-xl bg-brand px-3 py-1.5 text-xs font-semibold text-brand-ink"
+          >
+            Upgrade Plan <ArrowUpRight class="h-3.5 w-3.5" />
+          </a>
+        </Show>
+        <Show when={props.onRetry}>
+          <button
+            type="button"
+            class="glass-btn inline-flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3 py-1.5 text-xs font-medium text-ink"
+            onClick={() => props.onRetry?.()}
+          >
+            <RefreshCw class="h-3.5 w-3.5" />
+            Retry
+          </button>
+        </Show>
+      </div>
     </div>
   );
 }

@@ -7,7 +7,7 @@ from app.core.exceptions import NotFoundError, PaymentRequiredError, ValidationE
 from app.modules.auth.models import User
 from app.modules.billing import sslcommerz_gateway, stripe_gateway
 from app.modules.billing.models import Payment
-from app.modules.billing.plans import PLAN_CATALOG, PlanSpec, QuotaMetric
+from app.modules.billing.plans import PLAN_CATALOG, PlanSpec, QuotaMetric, resolve_plan_tier
 from app.modules.billing.repositories import BillingRepository, SubscriptionPatch
 from app.modules.billing.schemas import (
     BillingMeResponse,
@@ -32,18 +32,11 @@ def _spec_to_schema(spec: PlanSpec) -> PlanInfoResponse:
         daily_chat_limit=spec.daily_chat_limit,
         daily_essay_limit=spec.daily_essay_limit,
         daily_quiz_gen_limit=spec.daily_quiz_gen_limit,
+        advanced_analytics=spec.advanced_analytics,
+        csv_export=spec.csv_export,
+        mcp_access=spec.mcp_access,
         features=list(spec.features),
     )
-
-
-def _resolve_plan(name: str, is_admin: bool) -> PlanSpec:
-    if is_admin:
-        return PLAN_CATALOG["institutional"]
-    if name == "institutional":
-        return PLAN_CATALOG["institutional"]
-    if name == "pro":
-        return PLAN_CATALOG["pro"]
-    return PLAN_CATALOG["free"]
 
 
 class BillingService:
@@ -55,7 +48,7 @@ class BillingService:
     def get_catalog(self) -> PlansCatalogResponse:
         """Return all pricing tiers and active payment gateway availability."""
         return PlansCatalogResponse(
-            plans=[_spec_to_schema(PLAN_CATALOG[k]) for k in ("free", "pro", "institutional")],
+            plans=[_spec_to_schema(PLAN_CATALOG[k]) for k in ("free", "pro", "unlimited")],
             stripe_enabled=bool(settings.STRIPE_SECRET_KEY),
             sslcommerz_enabled=bool(settings.SSLCOMMERZ_STORE_ID and settings.SSLCOMMERZ_STORE_PASS),
             demo_enabled=settings.ENABLE_DEMO_BILLING,
@@ -66,12 +59,18 @@ class BillingService:
         plan_name, chat_used, essay_used, quiz_used = await self.repo.get_plan_and_daily_usage(user.id)
         sub = await self.repo.get_subscription(user.id)
         payments = await self.repo.list_recent_payments(user.id)
-        spec = _resolve_plan(plan_name, user.is_admin)
+        spec = PLAN_CATALOG[resolve_plan_tier(plan_name, user.is_admin)]
         sub_out = (
-            SubscriptionResponse.model_validate(sub)
-            if sub
+            SubscriptionResponse(
+                plan=spec.id,
+                status=sub.status if sub else "active",
+                provider=sub.provider if sub else "free",
+                current_period_end=sub.current_period_end if sub else None,
+                cancel_at_period_end=sub.cancel_at_period_end if sub else False,
+            )
+            if sub or user.is_admin
             else SubscriptionResponse(
-                plan=spec.id, status="active", provider="free", current_period_end=None, cancel_at_period_end=False
+                plan="free", status="active", provider="free", current_period_end=None, cancel_at_period_end=False
             )
         )
         usage = UsageSummary(
@@ -86,16 +85,17 @@ class BillingService:
         )
 
     async def enforce_quota(self, user: User, metric: QuotaMetric) -> None:
-        """Reject requests with HTTP 402 when a student exceeds their daily plan quota."""
+        """Reject requests with HTTP 402 when a user exceeds their plan's daily quota."""
         if user.is_admin:
             return
         plan_name, chat_used, essay_used, quiz_used = await self.repo.get_plan_and_daily_usage(user.id)
-        spec = _resolve_plan(plan_name, is_admin=False)
+        spec = PLAN_CATALOG[resolve_plan_tier(plan_name, is_admin=False)]
         limit = spec.limit_for(metric)
         used = {"chat": chat_used, "essay": essay_used, "quiz_gen": quiz_used}[metric]
         if limit is not None and used >= limit:
+            next_tier = "Student Pro" if spec.id == "free" else "Unlimited Mastery"
             raise PaymentRequiredError(
-                f"Daily free limit reached ({used}/{limit} {metric.replace('_', ' ')}). Upgrade to Student Pro in Billing."
+                f"Daily {spec.name} limit reached ({used}/{limit} {metric.replace('_', ' ')}). Upgrade to {next_tier} in Billing."
             )
 
     async def create_checkout(self, user: User, req: CheckoutRequest) -> CheckoutResponse:
@@ -131,9 +131,11 @@ class BillingService:
         return await stripe_gateway.create_portal_session(sub.provider_customer_id)
 
     async def cancel_subscription(self, user: User) -> SubscriptionResponse:
-        """Cancel paid subscription immediately back to Starter Free."""
+        """Cancel active paid subscription (remotely on Stripe if applicable) back to Starter Free."""
         sub = await self.repo.get_subscription(user.id)
         if not sub or sub.plan == "free":
             raise NotFoundError("No active paid subscription to cancel")
+        if sub.provider == "stripe" and sub.provider_subscription_id:
+            await stripe_gateway.cancel_subscription(sub.provider_subscription_id)
         patch = SubscriptionPatch(plan="free", status="canceled", provider=sub.provider, cancel_at_period_end=False)
         return SubscriptionResponse.model_validate(await self.repo.upsert_subscription(user.id, patch))
