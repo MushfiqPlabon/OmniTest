@@ -1,9 +1,8 @@
-"""Idempotent payment completion and webhook verification services (Stripe, SSLCommerz, Demo)."""
+"""Idempotent payment completion and webhook verification services (Stripe and SSLCommerz)."""
 
 from datetime import UTC, datetime, timedelta
 
-from app.core.config import settings
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.exceptions import ValidationError
 from app.core.security import log_security_event
 from app.modules.auth.models import User
 from app.modules.billing import sslcommerz_gateway, stripe_gateway
@@ -14,7 +13,7 @@ from app.modules.billing.services import BillingService
 
 
 class BillingWebhookService:
-    """Processes Demo completions, Stripe webhooks/sessions, and SSLCommerz Order Validation."""
+    """Processes Stripe webhooks/sessions and SSLCommerz Order Validation."""
 
     def __init__(self, repo: BillingRepository):
         self.repo = repo
@@ -42,22 +41,6 @@ class BillingWebhookService:
         await self.repo.upsert_subscription(user_id, patch)
         log_security_event("subscription_activated", user_id=user_id, plan=tier, provider=provider)
 
-    async def complete_demo_payment(self, user: User, payment_id: int) -> BillingMeResponse:
-        """Complete a simulated payment through the exact idempotency + subscription pipeline."""
-        if not settings.ENABLE_DEMO_BILLING:
-            raise ValidationError("Demo billing mode is disabled")
-        payment = await self.repo.get_payment_by_id(payment_id, user.id)
-        if payment is None or payment.provider != "demo":
-            raise NotFoundError("Demo payment session not found")
-        if payment.status != "succeeded":
-            if await self.repo.record_webhook_once("demo", f"demo_complete:{payment.provider_ref}", "demo.succeeded"):
-                payment.status = "succeeded"
-                await self.repo.session.commit()
-                await self._activate_plan(user.id, payment.plan, "demo")
-            else:
-                await self.repo.session.rollback()
-        return await BillingService(self.repo).get_billing_summary(user)
-
     async def verify_stripe_session(self, user: User, session_id: str) -> BillingMeResponse:
         """Verify a returning Stripe Checkout redirect server-side before updating local UI state."""
         session_obj = await stripe_gateway.retrieve_checkout_session(session_id)
@@ -66,7 +49,7 @@ class BillingWebhookService:
         if getattr(session_obj, "payment_status", None) != "paid":
             raise ValidationError("Payment has not completed yet")
         payment = await self.repo.get_payment_by_id_or_ref(user.id, session_id)
-        if payment and await self.repo.record_webhook_once("stripe", f"session:{session_id}", "checkout.session.verified"):
+        if payment and payment.status != "succeeded" and await self.repo.record_webhook_once("stripe", f"session:{session_id}", "checkout.session.verified"):
             payment.status = "succeeded"
             await self.repo.session.commit()
             cust = getattr(session_obj, "customer", None)

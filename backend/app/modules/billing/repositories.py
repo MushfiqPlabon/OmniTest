@@ -83,11 +83,6 @@ class BillingRepository(BaseRepository[Subscription]):
         """Fetch one payment by gateway transaction reference."""
         return (await self.session.execute(select(Payment).where(Payment.provider_ref == provider_ref))).scalar_one_or_none()
 
-    async def get_payment_by_id(self, payment_id: int, user_id: int) -> Payment | None:
-        """Fetch an owned payment row by ID."""
-        stmt = select(Payment).where(Payment.id == payment_id, Payment.user_id == user_id)
-        return (await self.session.execute(stmt)).scalar_one_or_none()
-
     async def get_payment_by_id_or_ref(self, user_id: int, provider_ref: str) -> Payment | None:
         """Fetch an owned payment row by gateway transaction/session reference."""
         stmt = select(Payment).where(Payment.user_id == user_id, Payment.provider_ref == provider_ref)

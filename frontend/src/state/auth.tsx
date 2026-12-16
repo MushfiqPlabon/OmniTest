@@ -19,7 +19,6 @@ interface AuthContextValue {
   login: (email: string, password: string) => Promise<LoginStepResult>;
   complete2fa: (challengeToken: string, code: string) => Promise<void>;
   register: (email: string, password: string, fullName: string) => Promise<void>;
-  loginDemo: (role: "student" | "admin") => Promise<LoginStepResult>;
   refreshUser: () => void;
   logout: () => void;
 }
@@ -110,11 +109,8 @@ export function AuthProvider(props: { children: JSX.Element }) {
     toast.push("Account created! Check your inbox to verify your email.", "success");
   };
 
-  const loginDemo = async (role: "student" | "admin") =>
-    login(role === "admin" ? "admin@omnitest.com" : "student@omnitest.com", role === "admin" ? "AdminPass123!" : "StudentPass123!");
-
   return (
-    <AuthContext value={{ user, isAdmin, login, complete2fa, register, loginDemo, refreshUser, logout }}>
+    <AuthContext value={{ user, isAdmin, login, complete2fa, register, refreshUser, logout }}>
       {props.children}
     </AuthContext>
   );

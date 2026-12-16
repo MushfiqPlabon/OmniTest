@@ -1,9 +1,8 @@
 import { CreditCard, ExternalLink } from "@lucide/solid";
 import { createMemo, createSignal, onSettled, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
-import { DemoCheckoutDialog } from "@/components/billing/DemoCheckoutDialog";
 import { PaymentHistory } from "@/components/billing/PaymentHistory";
-import { formatMoney, PlanCards } from "@/components/billing/PlanCards";
+import { PlanCards } from "@/components/billing/PlanCards";
 import { UsageMeters } from "@/components/billing/UsageMeters";
 import { AsyncBoundary } from "@/components/States";
 import { TabList } from "@/components/TabList";
@@ -12,7 +11,7 @@ import { useToast } from "@/state/toast";
 import { useAsyncAction } from "@/state/useAsyncAction";
 
 const CURRENCY_TABS = [
-  { value: "USD" as const, label: "USD · Stripe / Sandbox" },
+  { value: "USD" as const, label: "USD · Stripe" },
   { value: "BDT" as const, label: "BDT · SSLCommerz (bKash / Nagad)" },
 ];
 
@@ -21,7 +20,6 @@ export function BillingPage() {
   const toast = useToast();
   const [currency, setCurrency] = createSignal<"USD" | "BDT">("USD");
   const [reloadTick, setReloadTick] = createSignal(0);
-  const [demoSession, setDemoSession] = createSignal<{ paymentId: number; planName: string; priceLabel: string; providerRef: string } | null>(null);
   const { busy, run } = useAsyncAction("Billing action failed.");
   const highlightPlan = new URLSearchParams(window.location.search).get("plan");
 
@@ -30,6 +28,7 @@ export function BillingPage() {
     const status = qs.get("status");
     const sessionId = qs.get("session_id");
     if (status === "success" && sessionId) {
+      window.history.replaceState(null, "", "/billing");
       void run(async () => {
         await unwrap(api.POST("/api/v1/billing/stripe/verify/{session_id}", { params: { path: { session_id: sessionId } } }));
         setReloadTick((n) => n + 1);
@@ -37,8 +36,12 @@ export function BillingPage() {
         toast.push("Stripe payment verified! Subscription active.", "success");
       });
     } else if (status === "success") {
+      window.history.replaceState(null, "", "/billing");
+      setReloadTick((n) => n + 1);
+      auth.refreshUser();
       toast.push("Payment verified! Subscription updated.", "success");
     } else if (status === "fail" || status === "cancel") {
+      window.history.replaceState(null, "", "/billing");
       toast.push(`Checkout ${status}. No charge completed.`, "info");
     }
   });
@@ -49,25 +52,10 @@ export function BillingPage() {
     return { catalog, me };
   });
 
-  const startCheckout = (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz" | "demo") =>
+  const startCheckout = (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz") =>
     void run(async () => {
       const res = await unwrap(api.POST("/api/v1/billing/checkout", { body: { plan, provider, currency: currency() } }));
-      if (provider === "demo") {
-        const spec = billingData().catalog.plans.find((p) => p.id === plan);
-        const minor = currency() === "BDT" ? (spec?.bdt_minor ?? 0) : (spec?.usd_minor ?? 0);
-        setDemoSession({ paymentId: res.payment_id, planName: spec?.name ?? plan, priceLabel: formatMoney(minor, currency()), providerRef: res.provider_ref });
-        return;
-      }
       window.location.assign(res.checkout_url);
-    });
-
-  const completeDemo = (paymentId: number) =>
-    void run(async () => {
-      await unwrap(api.POST("/api/v1/billing/demo/complete/{payment_id}", { params: { path: { payment_id: paymentId } } }));
-      setDemoSession(null);
-      setReloadTick((n) => n + 1);
-      auth.refreshUser();
-      toast.push("Sandbox subscription activated!", "success");
     });
 
   const cancelPlan = () =>
@@ -86,7 +74,7 @@ export function BillingPage() {
         <div class="space-y-1">
           <div class="flex items-center gap-2 text-brand"><CreditCard class="h-5 w-5" /><span class="text-xs font-semibold uppercase tracking-wider">Plans & Usage Quotas</span></div>
           <h1 id="page-heading" tabindex={-1} class="font-display text-2xl font-bold text-ink focus:outline-none">Subscription & Billing</h1>
-          <p class="text-sm text-muted">Multi-gateway billing supporting Stripe (USD), SSLCommerz bKash/Nagad (BDT), and Sandbox verification.</p>
+          <p class="text-sm text-muted">Manage your subscription, track daily AI quotas, and pay securely via Stripe (USD) or SSLCommerz (BDT).</p>
         </div>
         <TabList options={CURRENCY_TABS} value={currency()} onChange={setCurrency} ariaLabel="Billing currency" />
       </header>
@@ -104,7 +92,6 @@ export function BillingPage() {
         </Show>
         <PaymentHistory payments={billingData().me.recent_payments} />
       </AsyncBoundary>
-      <DemoCheckoutDialog session={demoSession()} busy={busy()} onClose={() => setDemoSession(null)} onComplete={completeDemo} />
     </div>
   );
 }

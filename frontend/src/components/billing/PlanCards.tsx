@@ -1,4 +1,4 @@
-import { Check, CreditCard, Sparkles } from "@lucide/solid";
+import { Check, CreditCard } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 
@@ -16,31 +16,38 @@ function PlanActions(props: {
   currency: "USD" | "BDT";
   busy: boolean;
   isCurrent: boolean;
-  onCheckout: (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz" | "demo") => void;
+  onCheckout: (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz") => void;
 }) {
-  const showLive = () =>
-    (props.currency === "USD" && props.catalog.stripe_enabled) ||
-    (props.currency === "BDT" && props.catalog.sslcommerz_enabled);
-  const disabled = () => props.busy || props.isCurrent;
-
   return (
-    <div class="mt-6 space-y-2">
-      <Show when={props.currency === "USD" && props.catalog.stripe_enabled}>
-        <button type="button" disabled={disabled()} onClick={() => props.onCheckout(props.tier, "stripe")} class="glass-btn flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-45">
-          <CreditCard class="h-3.5 w-3.5" /> {props.isCurrent ? "Active Plan" : "Pay with Stripe (USD)"}
-        </button>
-      </Show>
-      <Show when={props.currency === "BDT" && props.catalog.sslcommerz_enabled}>
-        <button type="button" disabled={disabled()} onClick={() => props.onCheckout(props.tier, "sslcommerz")} class="glass-btn flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-45">
-          <CreditCard class="h-3.5 w-3.5" /> {props.isCurrent ? "Active Plan" : "SSLCommerz · bKash / Nagad / Card"}
-        </button>
-      </Show>
-      <Show when={props.catalog.demo_enabled}>
-        <button type="button" disabled={disabled()} onClick={() => props.onCheckout(props.tier, "demo")} class={["glass-btn flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-45", showLive() ? "border border-edge bg-surface text-ink" : "bg-brand text-brand-ink"]}>
-          <Sparkles class="h-3.5 w-3.5" /> {props.isCurrent ? "Active Plan" : "Upgrade via Interactive Sandbox"}
-        </button>
-      </Show>
-    </div>
+    <Show
+      when={!props.isCurrent}
+      fallback={<div class="mt-6 rounded-xl border border-brand/30 bg-brand/10 px-3 py-2 text-center text-xs font-semibold text-brand">Active Plan</div>}
+    >
+      <div class="mt-6 space-y-2">
+        <Show
+          when={props.currency === "USD"}
+          fallback={
+            <Show
+              when={props.catalog.sslcommerz_enabled}
+              fallback={<p class="rounded-xl border border-edge bg-surface px-3 py-2 text-center text-xs text-muted">BDT checkout is not enabled on this deployment.</p>}
+            >
+              <button type="button" disabled={props.busy} onClick={() => props.onCheckout(props.tier, "sslcommerz")} class="glass-btn flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-45">
+                <CreditCard class="h-3.5 w-3.5" /> Pay with SSLCommerz (bKash / Nagad)
+              </button>
+            </Show>
+          }
+        >
+          <Show
+            when={props.catalog.stripe_enabled}
+            fallback={<p class="rounded-xl border border-edge bg-surface px-3 py-2 text-center text-xs text-muted">USD card checkout is not enabled on this deployment.</p>}
+          >
+            <button type="button" disabled={props.busy} onClick={() => props.onCheckout(props.tier, "stripe")} class="glass-btn flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-brand-ink disabled:opacity-45">
+              <CreditCard class="h-3.5 w-3.5" /> Pay with Stripe (USD)
+            </button>
+          </Show>
+        </Show>
+      </div>
+    </Show>
   );
 }
 
@@ -50,7 +57,7 @@ export function PlanCards(props: {
   highlightPlan?: string | null;
   currency: "USD" | "BDT";
   busy: boolean;
-  onCheckout: (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz" | "demo") => void;
+  onCheckout: (plan: "pro" | "unlimited", provider: "stripe" | "sslcommerz") => void;
 }) {
   return (
     <section class="grid gap-5 lg:grid-cols-3">

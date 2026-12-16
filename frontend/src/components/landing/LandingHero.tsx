@@ -1,7 +1,5 @@
-import { ArrowRight, CheckCircle2, GraduationCap, Shield, Sparkles } from "@lucide/solid";
-import { For, Show } from "solid-js";
-
-const SHOW_DEMO = (import.meta.env.VITE_SHOW_DEMO_LOGIN ?? "true") !== "false";
+import { ArrowRight, CheckCircle2, Sparkles } from "@lucide/solid";
+import { For } from "solid-js";
 
 const HIGHLIGHTS = [
   "Hybrid pgvector semantic + full-text RAG citations",
@@ -10,7 +8,7 @@ const HIGHLIGHTS = [
   "TOTP authenticator 2FA, Stripe (USD) & SSLCommerz (BDT)",
 ];
 
-export function LandingHero(props: { pending: boolean; onDemo: (role: "student" | "admin") => void }) {
+export function LandingHero() {
   return (
     <section class="grid gap-8 py-4 lg:grid-cols-[1.2fr_0.9fr] lg:items-center">
       <div class="space-y-5">
@@ -33,19 +31,6 @@ export function LandingHero(props: { pending: boolean; onDemo: (role: "student" 
             View Pricing
           </a>
         </div>
-        <Show when={SHOW_DEMO}>
-          <div class="reading-surface max-w-md rounded-2xl p-4">
-            <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted">Recruiter Instant Demo Access</p>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" disabled={props.pending} onClick={() => props.onDemo("student")} class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-surface px-3.5 py-2 text-xs font-semibold text-ink border border-edge disabled:opacity-50">
-                <GraduationCap class="h-3.5 w-3.5 text-brand" /> Demo Student
-              </button>
-              <button type="button" disabled={props.pending} onClick={() => props.onDemo("admin")} class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-surface px-3.5 py-2 text-xs font-semibold text-ink border border-edge disabled:opacity-50">
-                <Shield class="h-3.5 w-3.5 text-accent" /> Demo Admin
-              </button>
-            </div>
-          </div>
-        </Show>
       </div>
       <div class="glass-surface space-y-4 rounded-3xl p-6">
         <p class="text-xs font-semibold uppercase tracking-wider text-brand">What’s Inside OmniTest</p>

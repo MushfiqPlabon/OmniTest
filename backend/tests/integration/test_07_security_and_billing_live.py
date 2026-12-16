@@ -56,36 +56,45 @@ async def _verify_totp_and_password_roundtrip(email: str, password: str, headers
     return fresh_headers
 
 
-async def _verify_billing_and_entitlements(headers: dict[str, str]) -> None:
+async def _verify_billing_and_entitlements(headers: dict[str, str], admin_headers: dict[str, str]) -> None:
     r_plans = await api("get", "/api/v1/billing/plans")
     assert r_plans.status_code == 200
-    assert [p["id"] for p in r_plans.json()["plans"]] == ["free", "pro", "unlimited"]
+    plans_data = r_plans.json()
+    assert [p["id"] for p in plans_data["plans"]] == ["free", "pro", "unlimited"]
+    assert "stripe_enabled" in plans_data
+    assert "sslcommerz_enabled" in plans_data
+    assert "demo_enabled" not in plans_data
 
-    # Free user blocked from Unlimited CSV export
+    r_me = await api("get", "/api/v1/billing/me", headers=headers)
+    assert r_me.status_code == 200
+    me_data = r_me.json()
+    assert me_data["subscription"]["plan"] == "free"
+    assert (me_data["usage"]["chat"]["limit"], me_data["usage"]["essay"]["limit"], me_data["usage"]["quiz_gen"]["limit"]) == (15, 5, 3)
+
+    assert (await api("post", "/api/v1/billing/checkout", headers=headers, json={"plan": "pro", "provider": "demo", "currency": "USD"})).status_code == 422
+    assert (await api("post", "/api/v1/billing/checkout", headers=headers, json={"plan": "pro", "provider": "stripe", "currency": "BDT"})).status_code == 422
+    assert (await api("post", "/api/v1/billing/checkout", headers=headers, json={"plan": "pro", "provider": "sslcommerz", "currency": "USD"})).status_code == 422
+    if not plans_data["stripe_enabled"]:
+        assert (await api("post", "/api/v1/billing/checkout", headers=headers, json={"plan": "pro", "provider": "stripe", "currency": "USD"})).status_code == 422
+
+    assert (await api("post", "/api/v1/billing/webhooks/stripe", content=b"{}", headers={"stripe-signature": "t=1,v1=invalid"})).status_code == 422
+    r_cb = await api("post", "/api/v1/billing/callbacks/sslcommerz/cancel", data={"tran_id": "t_none"}, follow_redirects=False)
+    assert r_cb.status_code == 303
+    assert "status=cancel" in r_cb.headers["location"]
+    assert (await api("post", "/api/v1/billing/cancel", headers=headers)).status_code == 404
+
     assert (await api("get", "/api/v1/analytics/me/export", headers=headers)).status_code == 402
+    assert (await api("post", "/mcp", headers={**headers, "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}})).status_code == 401
 
-    r_chk = await api("post", "/api/v1/billing/checkout", headers=headers, json={"plan": "unlimited", "provider": "demo", "currency": "BDT"})
-    assert r_chk.status_code == 201, r_chk.text
-    r_done = await api("post", f"/api/v1/billing/demo/complete/{r_chk.json()['payment_id']}", headers=headers)
-    assert r_done.status_code == 200, r_done.text
-    assert r_done.json()["subscription"]["plan"] == "unlimited"
-    assert r_done.json()["recent_payments"][0]["status"] == "succeeded"
-
-    # Unlimited user unlocks CSV export and /mcp
-    r_csv = await api("get", "/api/v1/analytics/me/export", headers=headers)
+    r_csv = await api("get", "/api/v1/analytics/me/export", headers=admin_headers)
     assert r_csv.status_code == 200
     assert "recorded_at" in r_csv.text
-
-    r_mcp = await api("post", "/mcp", headers={**headers, "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}})
+    r_mcp = await api("post", "/mcp", headers={**admin_headers, "Accept": "application/json, text/event-stream"}, json={"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "test", "version": "1.0"}}})
     assert r_mcp.status_code not in (401, 404)
-
-    r_cancel = await api("post", "/api/v1/billing/cancel", headers=headers)
-    assert r_cancel.status_code == 200, r_cancel.text
-    assert r_cancel.json()["plan"] == "free"
 
 
 @pytest.mark.asyncio
-async def test_email_verification_totp_2fa_password_reset_and_demo_billing_live():
+async def test_email_verification_totp_2fa_password_reset_and_billing_live(admin_headers: dict[str, str]):
     unique_email = f"saas_{secrets.token_hex(4)}@omnitest.com"
     r_reg = await api(
         "post",
@@ -109,4 +118,4 @@ async def test_email_verification_totp_2fa_password_reset_and_demo_billing_live(
     assert r_relogin.status_code == 200
     assert r_relogin.json()["access_token"]
 
-    await _verify_billing_and_entitlements(fresh_headers)
+    await _verify_billing_and_entitlements(fresh_headers, admin_headers)

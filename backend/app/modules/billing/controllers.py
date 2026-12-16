@@ -54,7 +54,7 @@ async def get_my_billing(current_user: CurrentUser, service: BillingServiceDep) 
 async def start_checkout(
     payload: CheckoutRequest, current_user: CurrentUser, service: BillingServiceDep
 ) -> CheckoutResponse:
-    """Create a checkout session on Stripe, SSLCommerz, or Instant Demo."""
+    """Create a checkout session on Stripe or SSLCommerz."""
     return await service.create_checkout(current_user, payload)
 
 
@@ -68,14 +68,6 @@ async def open_portal(current_user: CurrentUser, service: BillingServiceDep) -> 
 async def cancel_subscription(current_user: CurrentUser, service: BillingServiceDep) -> SubscriptionResponse:
     """Cancel an active paid plan back to Starter Free."""
     return await service.cancel_subscription(current_user)
-
-
-@router.post("/demo/complete/{payment_id}", response_model=BillingMeResponse, status_code=status.HTTP_200_OK)
-async def complete_demo_payment(
-    payment_id: int, current_user: CurrentUser, service: WebhookServiceDep
-) -> BillingMeResponse:
-    """Complete a simulated checkout payment through the live webhook/ledger path."""
-    return await service.complete_demo_payment(current_user, payment_id)
 
 
 @router.post("/stripe/verify/{session_id}", response_model=BillingMeResponse, status_code=status.HTTP_200_OK)

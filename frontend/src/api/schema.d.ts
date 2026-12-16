@@ -819,7 +819,7 @@ export interface paths {
         put?: never;
         /**
          * Start Checkout
-         * @description Create a checkout session on Stripe, SSLCommerz, or Instant Demo.
+         * @description Create a checkout session on Stripe or SSLCommerz.
          */
         post: operations["start_checkout_api_v1_billing_checkout_post"];
         delete?: never;
@@ -862,26 +862,6 @@ export interface paths {
          * @description Cancel an active paid plan back to Starter Free.
          */
         post: operations["cancel_subscription_api_v1_billing_cancel_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/billing/demo/complete/{payment_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Complete Demo Payment
-         * @description Complete a simulated checkout payment through the live webhook/ledger path.
-         */
-        post: operations["complete_demo_payment_api_v1_billing_demo_complete__payment_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1205,7 +1185,7 @@ export interface components {
         };
         /**
          * CheckoutRequest
-         * @description Request to start a checkout session on Stripe, SSLCommerz, or Instant Demo.
+         * @description Request to start a checkout session on Stripe or SSLCommerz.
          */
         CheckoutRequest: {
             /**
@@ -1217,7 +1197,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "stripe" | "sslcommerz" | "demo";
+            provider: "stripe" | "sslcommerz";
             /**
              * Currency
              * @default USD
@@ -1227,7 +1207,7 @@ export interface components {
         };
         /**
          * CheckoutResponse
-         * @description Redirect URL or demo payment reference returned after initiating checkout.
+         * @description Redirect URL and payment reference returned after initiating checkout.
          */
         CheckoutResponse: {
             /** Checkout Url */
@@ -1236,7 +1216,7 @@ export interface components {
              * Provider
              * @enum {string}
              */
-            provider: "stripe" | "sslcommerz" | "demo";
+            provider: "stripe" | "sslcommerz";
             /** Payment Id */
             payment_id: number;
             /** Provider Ref */
@@ -1765,8 +1745,6 @@ export interface components {
             stripe_enabled: boolean;
             /** Sslcommerz Enabled */
             sslcommerz_enabled: boolean;
-            /** Demo Enabled */
-            demo_enabled: boolean;
         };
         /**
          * PortalResponse
@@ -4040,37 +4018,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionResponse"];
-                };
-            };
-        };
-    };
-    complete_demo_payment_api_v1_billing_demo_complete__payment_id__post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                payment_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BillingMeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

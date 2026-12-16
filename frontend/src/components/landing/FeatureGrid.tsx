@@ -7,7 +7,7 @@ const FEATURES = [
   { icon: Layers, title: "FSRS Spaced Repetition", desc: "Missed quiz questions convert automatically into an adaptive review deck scheduled by FSRS intervals." },
   { icon: BarChart3, title: "Readiness Analytics & Forecast", desc: "Inspect score trends, subject mastery radars, What-If simulators, and Unlimited CSV progress exports." },
   { icon: ShieldCheck, title: "Authenticator 2FA & Email Security", desc: "Verified signup activation, password reset tokens, TOTP QR enrollment, and 8 single-use backup codes." },
-  { icon: CreditCard, title: "USD & BDT Multi-Gateway Billing", desc: "Real quota enforcement paired with Stripe (USD), SSLCommerz bKash/Nagad (BDT), and Sandbox checkout." },
+  { icon: CreditCard, title: "USD & BDT Multi-Gateway Billing", desc: "Real daily quota enforcement paired with Stripe (USD) and SSLCommerz bKash/Nagad (BDT) checkout." },
 ] as const;
 
 export function FeatureGrid() {

@@ -64,7 +64,6 @@ class Settings(BaseSettings):
     SSLCOMMERZ_STORE_ID: str = ""
     SSLCOMMERZ_STORE_PASS: str = ""
     SSLCOMMERZ_SANDBOX: bool = True
-    ENABLE_DEMO_BILLING: bool = True
 
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"

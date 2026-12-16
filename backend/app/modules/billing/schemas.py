@@ -30,7 +30,6 @@ class PlansCatalogResponse(BaseModel):
     plans: list[PlanInfoResponse]
     stripe_enabled: bool
     sslcommerz_enabled: bool
-    demo_enabled: bool
 
 
 class QuotaBucket(BaseModel):
@@ -84,7 +83,7 @@ class BillingMeResponse(BaseModel):
 
 
 class CheckoutRequest(BaseModel):
-    """Request to start a checkout session on Stripe, SSLCommerz, or Instant Demo."""
+    """Request to start a checkout session on Stripe or SSLCommerz."""
 
     plan: PaidPlanTier
     provider: ProviderName
@@ -92,7 +91,7 @@ class CheckoutRequest(BaseModel):
 
 
 class CheckoutResponse(BaseModel):
-    """Redirect URL or demo payment reference returned after initiating checkout."""
+    """Redirect URL and payment reference returned after initiating checkout."""
 
     checkout_url: str
     provider: ProviderName

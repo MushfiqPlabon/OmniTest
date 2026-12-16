@@ -1,4 +1,4 @@
-"""Unit tests for 3-tier pricing, Stripe/SSLCommerz/Demo webhooks, CSV export, and daily quotas."""
+"""Unit tests for 3-tier pricing, Stripe/SSLCommerz webhooks, CSV export, and daily quotas."""
 
 import hashlib
 import hmac
@@ -120,7 +120,7 @@ async def test_sslcommerz_initiate_and_amount_tamper_guard(monkeypatch):
 
 def _billing_repo_mock():
     payment = SimpleNamespace(
-        id=77, user_id=5, provider="demo", plan="pro", provider_ref="ref_1",
+        id=77, user_id=5, provider="stripe", plan="pro", provider_ref="ref_1",
         amount_minor=900, currency="USD", status="pending", created_at="2026-12-16T00:00:00Z",
     )
     sub_row = SimpleNamespace(
@@ -135,7 +135,6 @@ def _billing_repo_mock():
         get_subscription_by_customer=AsyncMock(return_value=sub_row),
         upsert_subscription=AsyncMock(return_value=sub_row),
         save_payment=AsyncMock(return_value=payment),
-        get_payment_by_id=AsyncMock(return_value=payment),
         get_payment_by_id_or_ref=AsyncMock(return_value=payment),
         get_payment_by_ref=AsyncMock(return_value=payment),
         list_recent_payments=AsyncMock(return_value=[]),
@@ -145,17 +144,14 @@ def _billing_repo_mock():
 
 
 @pytest.mark.asyncio
-async def test_three_tier_quotas_stripe_webhooks_and_cancel(monkeypatch):
-    monkeypatch.setattr(settings, "ENABLE_DEMO_BILLING", True)
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_unit")
+async def test_three_tier_quotas_and_checkout(monkeypatch):
     student = SimpleNamespace(id=5, email="s@test.com", full_name="Student", is_admin=False)
     admin = SimpleNamespace(id=1, email="a@test.com", full_name="Admin", is_admin=True)
-    repo, payment, sub_row = _billing_repo_mock()
+    repo, _, _ = _billing_repo_mock()
 
     svc = BillingService(repo)
     assert [p.id for p in svc.get_catalog().plans] == ["free", "pro", "unlimited"]
 
-    # Free blocked at 15, Pro allowed at 15 but blocked at 100, Unlimited & Admin unlimited
     with pytest.raises(PaymentRequiredError, match="Starter Free"):
         await svc.enforce_quota(student, "chat")
     repo.get_plan_and_daily_usage.return_value = ("pro", 100, 1, 0)
@@ -167,25 +163,42 @@ async def test_three_tier_quotas_stripe_webhooks_and_cancel(monkeypatch):
 
     with pytest.raises(ValidationError, match="USD"):
         await svc.create_checkout(student, CheckoutRequest(plan="pro", provider="stripe", currency="BDT"))
-    assert (await svc.create_checkout(student, CheckoutRequest(plan="unlimited", provider="demo", currency="USD"))).payment_id == 77
+    with pytest.raises(ValidationError, match="BDT"):
+        await svc.create_checkout(student, CheckoutRequest(plan="pro", provider="sslcommerz", currency="USD"))
 
+    monkeypatch.setattr(stripe_gateway, "create_checkout_session", AsyncMock(return_value=("https://checkout.stripe.test/s", "cs_live_1")))
+    monkeypatch.setattr(sslcommerz_gateway, "initiate_session", AsyncMock(return_value="https://sandbox.sslcommerz.com/pay/s"))
+    assert (await svc.create_checkout(student, CheckoutRequest(plan="unlimited", provider="stripe", currency="USD"))).provider_ref == "cs_live_1"
+    assert (await svc.create_checkout(student, CheckoutRequest(plan="pro", provider="sslcommerz", currency="BDT"))).checkout_url.endswith("/s")
+
+
+@pytest.mark.asyncio
+async def test_billing_webhooks_sslcommerz_and_cancel(monkeypatch):
+    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_unit")
+    student = SimpleNamespace(id=5, email="s@test.com", full_name="Student", is_admin=False)
+    repo, payment, sub_row = _billing_repo_mock()
+    svc = BillingService(repo)
     wh = BillingWebhookService(repo)
     payment.plan = "unlimited"
     repo.get_plan_and_daily_usage.return_value = ("unlimited", 0, 0, 0)
     repo.get_subscription.return_value = sub_row
-    assert (await wh.complete_demo_payment(student, 77)).subscription.plan == "unlimited"
+    monkeypatch.setattr(stripe_gateway, "retrieve_checkout_session", AsyncMock(return_value=SimpleNamespace(client_reference_id="5", payment_status="paid", customer="cus_1", subscription="sub_1")))
+    assert (await wh.verify_stripe_session(student, "cs_live_1")).subscription.plan == "unlimited"
     assert payment.status == "succeeded"
 
-    monkeypatch.setattr(stripe_gateway, "retrieve_checkout_session", AsyncMock(return_value=SimpleNamespace(client_reference_id="5", payment_status="paid", customer="cus_1", subscription="sub_1")))
-    await wh.verify_stripe_session(student, "cs_live_1")
-
     for ev_id, ev_type, obj in [
+        ("evt_chk", "checkout.session.completed", {"id": "cs_live_1", "customer": "cus_1", "subscription": "sub_1"}),
         ("evt_up", "customer.subscription.updated", {"customer": "cus_1", "status": "active", "cancel_at_period_end": True}),
         ("evt_paid", "invoice.paid", {"customer": "cus_1"}),
+        ("evt_fail", "invoice.payment_failed", {"customer": "cus_1"}),
         ("evt_del", "customer.subscription.deleted", {"customer": "cus_1"}),
     ]:
         raw = _stripe_event_bytes(ev_id, ev_type, obj)
         await wh.handle_stripe_webhook(raw, _stripe_sig(raw, "whsec_unit"))
+
+    monkeypatch.setattr(sslcommerz_gateway, "validate_order", AsyncMock(return_value=True))
+    assert await wh.handle_sslcommerz_validation("tran_1", "val_1", "success") is True
+    assert await wh.handle_sslcommerz_validation("tran_1", "val_1", "fail") is False
 
     cancel_remote = AsyncMock()
     monkeypatch.setattr(stripe_gateway, "cancel_subscription", cancel_remote)
@@ -207,7 +220,7 @@ async def test_analytics_csv_export_and_billing_http_contracts():
 
     class _FakeBilling:
         def get_catalog(self):
-            return {"plans": [], "stripe_enabled": False, "sslcommerz_enabled": False, "demo_enabled": True}
+            return {"plans": [], "stripe_enabled": False, "sslcommerz_enabled": False}
 
     class _FakeWebhook:
         async def handle_sslcommerz_validation(self, _tran_id, _val_id, _outcome):

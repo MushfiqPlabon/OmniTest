@@ -51,7 +51,6 @@ class BillingService:
             plans=[_spec_to_schema(PLAN_CATALOG[k]) for k in ("free", "pro", "unlimited")],
             stripe_enabled=bool(settings.STRIPE_SECRET_KEY),
             sslcommerz_enabled=bool(settings.SSLCOMMERZ_STORE_ID and settings.SSLCOMMERZ_STORE_PASS),
-            demo_enabled=settings.ENABLE_DEMO_BILLING,
         )
 
     async def get_billing_summary(self, user: User) -> BillingMeResponse:
@@ -99,24 +98,20 @@ class BillingService:
             )
 
     async def create_checkout(self, user: User, req: CheckoutRequest) -> CheckoutResponse:
-        """Create a pending transaction and launch Stripe, SSLCommerz, or Demo checkout."""
+        """Create a pending transaction and launch Stripe or SSLCommerz checkout."""
         plan = PLAN_CATALOG[req.plan]
         if req.provider == "stripe" and req.currency != "USD":
             raise ValidationError("Stripe checkout supports USD in this workspace")
         if req.provider == "sslcommerz" and req.currency != "BDT":
             raise ValidationError("SSLCommerz checkout supports BDT in this workspace")
-        if req.provider == "demo" and not settings.ENABLE_DEMO_BILLING:
-            raise ValidationError("Demo billing mode is disabled")
 
         tran_ref = f"omni_{req.provider}_{user.id}_{secrets.token_hex(8)}"
         amount_minor = plan.bdt_minor if req.currency == "BDT" else plan.usd_minor
         ref = tran_ref
         if req.provider == "stripe":
             url, ref = await stripe_gateway.create_checkout_session(user, plan, tran_ref)
-        elif req.provider == "sslcommerz":
-            url = await sslcommerz_gateway.initiate_session(user, plan, tran_ref)
         else:
-            url = f"{settings.APP_BASE_URL.rstrip('/')}/billing"
+            url = await sslcommerz_gateway.initiate_session(user, plan, tran_ref)
 
         payment = await self.repo.save_payment(
             Payment(user_id=user.id, provider=req.provider, plan=plan.id, provider_ref=ref, amount_minor=amount_minor, currency=req.currency)

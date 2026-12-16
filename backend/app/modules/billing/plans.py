@@ -6,7 +6,7 @@ from typing import Literal
 PlanTier = Literal["free", "pro", "unlimited"]
 PaidPlanTier = Literal["pro", "unlimited"]
 CurrencyCode = Literal["USD", "BDT"]
-ProviderName = Literal["stripe", "sslcommerz", "demo"]
+ProviderName = Literal["stripe", "sslcommerz"]
 QuotaMetric = Literal["chat", "essay", "quiz_gen"]
 
 
