@@ -1,4 +1,4 @@
-"""Platform-agnostic transactional email delivery (console, Brevo HTTPS API, or stdlib SMTP)."""
+"""Platform-agnostic transactional email delivery (`console` logger or standard stdlib SMTP)."""
 
 import asyncio
 import html
@@ -6,35 +6,11 @@ import logging
 import smtplib
 from collections.abc import Awaitable, Callable
 from email.message import EmailMessage
-from email.utils import parseaddr
 from urllib.parse import quote
-
-import httpx
 
 from app.core.config import settings
 
 logger = logging.getLogger("omnitest.email")
-
-
-async def _send_brevo(to_email: str, subject: str, html_body: str, text_body: str) -> None:
-    if not settings.BREVO_API_KEY:
-        logger.warning("EMAIL_PROVIDER=brevo but BREVO_API_KEY is unset; skipping email to %s", to_email)
-        return
-    sender_name, sender_addr = parseaddr(settings.EMAIL_FROM)
-    payload = {
-        "sender": {"name": sender_name or "OmniTest", "email": sender_addr or "no-reply@omnitest.local"},
-        "to": [{"email": to_email}],
-        "subject": subject,
-        "htmlContent": html_body,
-        "textContent": text_body,
-    }
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        resp = await client.post(
-            "https://api.brevo.com/v3/smtp/email",
-            headers={"api-key": settings.BREVO_API_KEY, "accept": "application/json"},
-            json=payload,
-        )
-        resp.raise_for_status()
 
 
 def _send_smtp_sync(to_email: str, subject: str, html_body: str, text_body: str) -> None:
@@ -44,8 +20,9 @@ def _send_smtp_sync(to_email: str, subject: str, html_body: str, text_body: str)
     msg["Subject"] = subject
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
-    with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
-        if settings.SMTP_USE_TLS:
+    client_cls = smtplib.SMTP_SSL if settings.SMTP_USE_SSL else smtplib.SMTP
+    with client_cls(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
+        if not settings.SMTP_USE_SSL and settings.SMTP_USE_TLS:
             server.starttls()
         if settings.SMTP_USER:
             server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
@@ -53,13 +30,9 @@ def _send_smtp_sync(to_email: str, subject: str, html_body: str, text_body: str)
 
 
 async def send_email(to_email: str, subject: str, html_body: str, text_body: str) -> None:
-    """Deliver a transactional email via configured `EMAIL_PROVIDER` (`console`, `brevo`, `smtp`)."""
-    provider = settings.EMAIL_PROVIDER
-    if provider == "console":
+    """Deliver a transactional email via configured `EMAIL_PROVIDER` (`console` or `smtp`)."""
+    if settings.EMAIL_PROVIDER == "console":
         logger.info("DEV EMAIL to=%s subject=%r body=%s", to_email, subject, text_body)
-        return
-    if provider == "brevo":
-        await _send_brevo(to_email, subject, html_body, text_body)
         return
     await asyncio.to_thread(_send_smtp_sync, to_email, subject, html_body, text_body)
 
@@ -108,7 +81,7 @@ async def send_password_reset_email(to_email: str, full_name: str, raw_token: st
 
 
 async def deliver_email_safe(sender: Callable[..., Awaitable[None]], *args: str) -> None:
-    """Best-effort email dispatch wrapper so broken SMTP/Brevo never crashes signup/resets."""
+    """Best-effort email dispatch wrapper so unreachable SMTP never crashes signup/resets."""
     try:
         await sender(*args)
     except Exception as exc:

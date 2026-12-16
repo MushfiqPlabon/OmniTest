@@ -70,65 +70,69 @@ async def test_backup_code_single_use_consumption():
 
 
 @pytest.mark.asyncio
-async def test_email_brevo_and_console(monkeypatch):
+async def test_email_console_and_smtp_transports(monkeypatch):
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", "console")
     await email_mod.send_verification_email("a@test.com", "Alice", "tok123")
     await email_mod.send_password_reset_email("a@test.com", "Alice", "tok456")
 
-    posted = []
+    events = []
 
-    class _FakeHttp:
-        async def __aenter__(self):
-            return self
+    def _make_smtp(kind: str):
+        class _FakeSmtp:
+            def __init__(self, host, port, timeout=15):
+                events.append((kind, host, port))
 
-        async def __aexit__(self, *_a):
-            return None
+            def __enter__(self):
+                return self
 
-        async def post(self, url, headers=None, json=None):
-            posted.append((url, headers, json))
-            return SimpleNamespace(raise_for_status=lambda: None)
+            def __exit__(self, *_a):
+                return None
 
-    monkeypatch.setattr(settings, "EMAIL_PROVIDER", "brevo")
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "")
-    await email_mod.send_email("a@test.com", "Hi", "<b>Hi</b>", "Hi")
-    assert posted == []
+            def starttls(self):
+                events.append("starttls")
 
-    monkeypatch.setattr(settings, "BREVO_API_KEY", "xkeysib-test")
-    monkeypatch.setattr(email_mod.httpx, "AsyncClient", lambda **_kw: _FakeHttp())
-    await email_mod.send_email("a@test.com", "Hi", "<b>Hi</b>", "Hi")
-    assert len(posted) == 1
-    assert posted[0][1]["api-key"] == "xkeysib-test"
+            def login(self, user, _pw):
+                events.append(("login", user))
 
+            def send_message(self, msg):
+                events.append(("send", msg["To"]))
 
-@pytest.mark.asyncio
-async def test_email_smtp_and_safe_wrapper(monkeypatch):
-    sent_smtp = []
-
-    class _FakeSmtp:
-        def __init__(self, host, port, timeout=15):
-            self.host, self.port = host, port
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_a):
-            return None
-
-        def starttls(self):
-            sent_smtp.append("tls")
-
-        def login(self, user, _pw):
-            sent_smtp.append(("login", user))
-
-        def send_message(self, msg):
-            sent_smtp.append(msg["To"])
+        return _FakeSmtp
 
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", "smtp")
+    monkeypatch.setattr(email_mod.smtplib, "SMTP", _make_smtp("plain"))
+    monkeypatch.setattr(email_mod.smtplib, "SMTP_SSL", _make_smtp("ssl"))
+
+    # Port 587 STARTTLS + login
+    monkeypatch.setattr(settings, "SMTP_HOST", "smtp.example.com")
+    monkeypatch.setattr(settings, "SMTP_PORT", 587)
+    monkeypatch.setattr(settings, "SMTP_USE_SSL", False)
     monkeypatch.setattr(settings, "SMTP_USE_TLS", True)
-    monkeypatch.setattr(settings, "SMTP_USER", "u")
-    monkeypatch.setattr(email_mod.smtplib, "SMTP", _FakeSmtp)
+    monkeypatch.setattr(settings, "SMTP_USER", "u@example.com")
+    await email_mod.send_email("a@test.com", "Subj", "<p>Hi</p>", "Hi")
+
+    # Port 465 implicit TLS (SMTP_SSL) + login
+    monkeypatch.setattr(settings, "SMTP_PORT", 465)
+    monkeypatch.setattr(settings, "SMTP_USE_SSL", True)
     await email_mod.send_email("b@test.com", "Subj", "<p>Hi</p>", "Hi")
-    assert sent_smtp == ["tls", ("login", "u"), "b@test.com"]
+
+    # Plain unauthenticated SMTP
+    monkeypatch.setattr(settings, "SMTP_USE_SSL", False)
+    monkeypatch.setattr(settings, "SMTP_USE_TLS", False)
+    monkeypatch.setattr(settings, "SMTP_USER", "")
+    await email_mod.send_email("c@test.com", "Subj", "<p>Hi</p>", "Hi")
+
+    assert events == [
+        ("plain", "smtp.example.com", 587),
+        "starttls",
+        ("login", "u@example.com"),
+        ("send", "a@test.com"),
+        ("ssl", "smtp.example.com", 465),
+        ("login", "u@example.com"),
+        ("send", "b@test.com"),
+        ("plain", "smtp.example.com", 465),
+        ("send", "c@test.com"),
+    ]
 
     async def _boom(*_a):
         raise RuntimeError("smtp down")

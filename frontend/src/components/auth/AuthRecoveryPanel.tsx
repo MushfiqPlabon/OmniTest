@@ -53,7 +53,7 @@ export function ForgotPasswordPanel(props: {
       <Show when={props.error}>{(msg) => <div class="mb-4"><ErrorBanner error={msg()} /></div>}</Show>
       <Show
         when={!props.sent}
-        fallback={<p class="rounded-2xl border border-brand/30 bg-brand/10 p-4 text-sm text-ink">If an account with that email exists, a reset link has been sent (check Mailpit on local Docker or your inbox).</p>}
+        fallback={<p class="rounded-2xl border border-brand/30 bg-brand/10 p-4 text-sm text-ink">If an account with that email exists, a reset link has been sent to your inbox.</p>}
       >
         <form onSubmit={(e) => props.onSubmit(e)} class="space-y-4">
           <label class="block space-y-1 text-sm">

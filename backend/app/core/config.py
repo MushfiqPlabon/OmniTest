@@ -48,14 +48,14 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = Field(default="http://localhost:5173", description="Comma-separated CORS origins")
     ENABLE_DEMO_ACCOUNTS: bool = Field(default=True, description="Seed default demo accounts")
 
-    EMAIL_PROVIDER: Literal["console", "brevo", "smtp"] = "console"
+    EMAIL_PROVIDER: Literal["console", "smtp"] = "console"
     EMAIL_FROM: str = "OmniTest <no-reply@omnitest.local>"
-    BREVO_API_KEY: str = ""
     SMTP_HOST: str = "localhost"
     SMTP_PORT: int = 1025
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_USE_TLS: bool = False
+    SMTP_USE_SSL: bool = False
 
     STRIPE_SECRET_KEY: str = ""
     STRIPE_WEBHOOK_SECRET: str = ""

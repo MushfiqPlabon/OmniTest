@@ -10,7 +10,7 @@ export function LoadingSkeleton(props: { label?: string; rows?: number }) {
       <div class="flex items-center justify-between text-sm text-muted">
         <span>{props.label ?? "Loading..."}</span>
         <Show when={slowWakeupSeconds() > 0}>
-          <span class="text-xs text-brand">Waking up Render server (cold start can take ~30s)...</span>
+          <span class="text-xs text-brand">Waking up backend server (cold start can take ~30s)...</span>
         </Show>
       </div>
       <div class="grid gap-3">
