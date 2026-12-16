@@ -5,23 +5,32 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, File, Form, UploadFile, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import get_db_session
 from app.core.dependencies import PageParams
-from app.core.schemas import DifficultyLevel
 from app.modules.auth.dependencies import AdminUser, get_current_user, require_admin
-from app.modules.materials.dependencies import get_material_service
+from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import (
     IngestResponse,
     MaterialCreate,
     MaterialResponse,
     MaterialSummaryResponse,
     MaterialUpdate,
+    MaterialUploadMeta,
     StudyMaterialFilter,
 )
 from app.modules.materials.services import MaterialService
 from app.modules.materials.uploads import parse_uploaded_material
 
 router = APIRouter(prefix="/materials", tags=["Study Materials"])
+
+
+def get_material_service(session: AsyncSession = Depends(get_db_session)) -> MaterialService:
+    """Create a per-request `MaterialService` backed by `MaterialRepository`."""
+    return MaterialService(MaterialRepository(session))
+
+
 MaterialServiceDep = Annotated[MaterialService, Depends(get_material_service)]
 
 
@@ -52,16 +61,13 @@ async def create_material(
 
 @router.post("/upload", response_model=MaterialResponse, status_code=status.HTTP_201_CREATED)
 async def upload_material_file(
-    title: Annotated[str, Form()],
-    subject: Annotated[str, Form()],
-    topic: Annotated[str, Form()],
+    meta: Annotated[MaterialUploadMeta, Form()],
     current_user: AdminUser,
     service: MaterialServiceDep,
     file: Annotated[UploadFile, File()],
-    difficulty: Annotated[DifficultyLevel, Form()] = "medium",
 ) -> MaterialResponse:
     """Upload a `.md` or `.txt` study file (max 2 MB) as a new study material (admin only)."""
-    create_dto = await parse_uploaded_material(file, title, subject, topic, difficulty)
+    create_dto = await parse_uploaded_material(file, meta)
     return await service.create_material(create_dto, user_id=current_user.id)
 
 

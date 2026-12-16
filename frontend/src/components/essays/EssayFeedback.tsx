@@ -1,5 +1,4 @@
 import { Award, MessageSquare, Printer, RotateCcw } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import { createMemo, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { MarkdownView } from "@/components/MarkdownView";
@@ -12,12 +11,12 @@ interface EssayFeedbackProps {
 }
 
 export function EssayFeedback(props: EssayFeedbackProps) {
-  const navigate = useNavigate();
   const pct = () => toPercent(props.essay.score, props.essay.max_score);
 
   const criterionRows = createMemo(() => {
     const scores = props.essay.criteria_scores ?? {};
-    const rubricMap = new Map((props.rubric?.criteria ?? []).map((c) => [c.name.toLowerCase(), c]));
+    const rubricMap = new Map<string, Schemas["RubricCriterion"]>();
+    for (const c of props.rubric?.criteria ?? []) rubricMap.set(c.name.toLowerCase(), c);
     return Object.entries(scores).map(([name, val]) => {
       const def = rubricMap.get(name.toLowerCase());
       const max = def?.max && def.max > 0 ? def.max : null;
@@ -55,17 +54,12 @@ export function EssayFeedback(props: EssayFeedbackProps) {
         <div class="no-print flex flex-wrap items-center gap-2">
           <Show when={weakest()} keyed>
             {(w) => (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate(
-                    chatPromptUrl(`Coach me on improving "${w.name}" for my essay. Feedback was: ${props.essay.feedback}`),
-                  )
-                }
+              <a
+                href={chatPromptUrl(`Coach me on improving "${w.name}" for my essay. Feedback was: ${props.essay.feedback}`)}
                 class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink"
               >
                 <MessageSquare class="h-3.5 w-3.5" /> Coach Me on {w.name}
-              </button>
+              </a>
             )}
           </Show>
           <button

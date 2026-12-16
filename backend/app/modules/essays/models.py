@@ -1,13 +1,12 @@
 """SQLAlchemy ORM tables for essay writing prompts (`essay_prompts`) and student submissions (`essays`)."""
 
-from datetime import datetime
 from typing import TypedDict
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, Text
+from sqlalchemy import ForeignKey, Index, Integer, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import CurriculumMixin, IdBase, ScoredModel, TimestampMixin, utc_now
+from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin
 from app.modules.auth.models import User
 
 
@@ -46,7 +45,7 @@ class EssayPrompt(IdBase, CurriculumMixin, TimestampMixin):
     rubric: Mapped[EssayRubricDict] = mapped_column(JSONB, nullable=False)
 
 
-class Essay(ScoredModel):
+class Essay(IdBase, CreatedAtMixin):
     """Student's written essay along with its AI score, rubric breakdown, and feedback."""
 
     __tablename__ = "essays"
@@ -64,6 +63,5 @@ class Essay(ScoredModel):
     max_score: Mapped[int] = mapped_column(Integer, nullable=False, default=12)
     feedback: Mapped[str] = mapped_column(Text, nullable=False)
     criteria_scores: Mapped[dict[str, float] | None] = mapped_column(JSONB, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     prompt: Mapped[EssayPrompt] = relationship("EssayPrompt")

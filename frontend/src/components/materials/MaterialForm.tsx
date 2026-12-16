@@ -1,11 +1,15 @@
-import { createSignal, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { DialogFormFooter } from "@/components/DialogFormFooter";
+import { GlassDialog } from "@/components/GlassDialog";
 import { MaterialContentFields } from "@/components/materials/MaterialContentFields";
 import { saveMaterialSubmission } from "@/components/materials/materialSave";
+import { AsyncBoundary } from "@/components/States";
 import { TabList } from "@/components/TabList";
-import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/format";
+import { fetchMaterialById } from "@/lib/offlineGuides";
+import { useAsyncAction } from "@/state/useAsyncAction";
 import { useToast } from "@/state/toast";
 
 const MATERIAL_MODES = [
@@ -13,7 +17,7 @@ const MATERIAL_MODES = [
   { value: "file" as const, label: "Upload File" },
 ];
 
-export function MaterialForm(props: {
+function MaterialForm(props: {
   editing: Schemas["MaterialResponse"] | null;
   onClose: () => void;
   onSaved: () => void;
@@ -27,12 +31,11 @@ export function MaterialForm(props: {
   const [source, setSource] = createSignal(() => props.editing?.source ?? "");
   const [content, setContent] = createSignal(() => props.editing?.content ?? "");
   const [file, setFile] = createSignal<File | null>(null);
-  const [saving, setSaving] = createSignal(false);
+  const { busy: saving, run } = useAsyncAction("Failed to save material");
 
-  const submit = async (e: SubmitEvent) => {
+  const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    setSaving(true);
-    try {
+    void run(async () => {
       const msg = await saveMaterialSubmission({
         editingId: props.editing?.id ?? null,
         mode: mode(),
@@ -47,11 +50,7 @@ export function MaterialForm(props: {
       toast.push(msg, "success");
       props.onSaved();
       props.onClose();
-    } catch (err) {
-      toast.push(errorMessage(err, "Failed to save material"), "error");
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (
@@ -59,7 +58,6 @@ export function MaterialForm(props: {
       <Show when={!props.editing}>
         <TabList options={MATERIAL_MODES} value={mode()} onChange={setMode} ariaLabel="Material input mode" />
       </Show>
-
       <label class="block space-y-1 text-xs font-medium text-ink">
         <span>Title</span>
         <input
@@ -71,7 +69,6 @@ export function MaterialForm(props: {
           onInput={(e) => setTitle(e.currentTarget.value)}
         />
       </label>
-
       <CurriculumMetaFields
         listId="material-subjects"
         subject={subject()}
@@ -81,7 +78,6 @@ export function MaterialForm(props: {
         onTopic={setTopic}
         onDifficulty={setDifficulty}
       />
-
       <MaterialContentFields
         isFileMode={!props.editing && mode() === "file"}
         source={source()}
@@ -91,8 +87,31 @@ export function MaterialForm(props: {
         onContent={setContent}
         onFile={setFile}
       />
-
       <DialogFormFooter saving={saving()} submitLabel="Save material" onCancel={props.onClose} />
     </form>
+  );
+}
+
+export function MaterialAdminDialog(props: {
+  open: boolean;
+  editingId: number | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const fullMaterial = createMemo(async () => {
+    const id = props.open ? props.editingId : null;
+    return id ? fetchMaterialById(id) : null;
+  });
+
+  return (
+    <GlassDialog
+      open={props.open}
+      title={props.editingId !== null ? "Edit study material" : "New study material"}
+      onClose={() => props.onClose()}
+    >
+      <AsyncBoundary label="Loading study material…" rows={3}>
+        <MaterialForm editing={fullMaterial()} onClose={() => props.onClose()} onSaved={() => props.onSaved()} />
+      </AsyncBoundary>
+    </GlassDialog>
   );
 }

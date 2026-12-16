@@ -1,6 +1,7 @@
 import { AlertCircle, RefreshCw } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
 import { Errored, Loading, Repeat, Show } from "solid-js";
+import { errorMessage } from "@/lib/format";
 import { slowWakeupSeconds } from "@/state/network";
 
 export function LoadingSkeleton(props: { label?: string; rows?: number }) {
@@ -31,12 +32,7 @@ export function EmptyState(props: { title: string; message: string }) {
 export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
   const message = () => {
     const raw = typeof props.error === "function" ? (props.error as () => unknown)() : props.error;
-    if (raw instanceof Error) return raw.message;
-    if (typeof raw === "string") return raw;
-    if (typeof raw === "object" && raw !== null && "message" in raw && typeof raw.message === "string") {
-      return raw.message;
-    }
-    return "Something went wrong. Please try again.";
+    return errorMessage(raw, "Something went wrong. Please try again.");
   };
 
   return (

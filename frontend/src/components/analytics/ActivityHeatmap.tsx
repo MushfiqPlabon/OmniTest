@@ -1,19 +1,21 @@
 import { Calendar } from "@lucide/solid";
 import { createMemo, For, Repeat } from "solid-js";
 import type { Schemas } from "@/api/client";
-
-const DAY_MS = 86_400_000;
+import { DAY_MS } from "@/lib/format";
 
 export function ActivityHeatmap(props: { days: Schemas["HeatmapDay"][]; title?: string }) {
   const cells = createMemo(() => {
-    const counts = new Map(props.days.map((d) => [d.date, d.count]));
+    const counts = new Map<string, number>();
+    for (const day of props.days) counts.set(day.date, day.count);
     const todayUtc = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+    const cursor = new Date(todayUtc - 83 * DAY_MS);
     const out: { date: string; count: number; level: number }[] = [];
-    for (let i = 83; i >= 0; i -= 1) {
-      const key = new Date(todayUtc - i * DAY_MS).toISOString().slice(0, 10);
+    for (let i = 0; i < 84; i += 1) {
+      const key = cursor.toISOString().slice(0, 10);
       const count = counts.get(key) ?? 0;
       const level = count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : count <= 4 ? 3 : 4;
       out.push({ date: key, count, level });
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
     }
     return out;
   });

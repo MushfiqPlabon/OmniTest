@@ -1,17 +1,15 @@
 """SQLAlchemy ORM tables for persistent tutor conversations (`chat_sessions` and `chat_messages`)."""
 
-from datetime import datetime
-
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import IdBase, utc_now
+from app.core.base import CreatedAtMixin, IdBase
 from app.core.schemas import JsonDict
 from app.modules.auth.models import User
 
 
-class ChatSession(IdBase):
+class ChatSession(IdBase, CreatedAtMixin):
     """Named conversation thread owned by a single logged-in user."""
 
     __tablename__ = "chat_sessions"
@@ -19,7 +17,6 @@ class ChatSession(IdBase):
 
     user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False, default="New Study Session")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
 
     # Ordering by `ChatMessage.id` preserves turn order even when timestamps match.
     messages: Mapped[list["ChatMessage"]] = relationship(
@@ -30,7 +27,7 @@ class ChatSession(IdBase):
     )
 
 
-class ChatMessage(IdBase):
+class ChatMessage(IdBase, CreatedAtMixin):
     """Individual chat turn (`user` or `assistant`) plus JSONB log of executed tool calls."""
 
     __tablename__ = "chat_messages"
@@ -40,4 +37,3 @@ class ChatMessage(IdBase):
     role: Mapped[str] = mapped_column(String(50), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     tool_calls: Mapped[list[JsonDict] | None] = mapped_column(JSONB, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

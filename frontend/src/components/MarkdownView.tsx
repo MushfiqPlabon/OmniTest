@@ -1,8 +1,9 @@
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
 import { createEffect, createSignal, lazyModule } from "solid-js";
+import { slugify } from "@/lib/format";
 
-export interface TocHeading {
+interface TocHeading {
   id: string;
   text: string;
   depth: 2 | 3;
@@ -16,12 +17,6 @@ export interface RenderedOutline {
 const renderer = new Marked();
 renderer.use(markedKatex({ throwOnError: false, nonStandard: true, output: "mathml" }));
 const loadDOMPurify = lazyModule(() => import("dompurify"));
-
-const slugifyHeading = (raw: string) =>
-  raw
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "") || "section";
 
 function countWords(text: string): number {
   let words = 0;
@@ -58,7 +53,7 @@ function attachHeadingIds(el: HTMLElement): TocHeading[] {
   const headings: TocHeading[] = [];
   for (const h of el.querySelectorAll("h2, h3")) {
     const text = (h.textContent ?? "").trim();
-    const base = slugifyHeading(text);
+    const base = slugify(text, "section");
     const count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
     const id = count === 0 ? base : `${base}-${count}`;
@@ -84,9 +79,8 @@ export function MarkdownView(props: {
       const html = String(renderer.parse(text ?? ""));
       renderSafeHtml(el, html)
         .then(() => {
-          if (cancelled) return;
-          const headings = attachHeadingIds(el);
-          props.onRendered?.({ headings, wordCount: countWords(text ?? "") });
+          if (cancelled || !props.onRendered) return;
+          props.onRendered({ headings: attachHeadingIds(el), wordCount: countWords(text ?? "") });
         })
         .catch(() => {
           if (!cancelled) el.textContent = text;

@@ -6,6 +6,9 @@ export const INPUT_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
 export const INPUT_CLS =
   "w-full rounded-xl border border-edge bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none";
 
+import { createProjection } from "solid-js";
+
+export const DAY_MS = 86_400_000;
 const shortDateFmt = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 export const textCollator = new Intl.Collator(undefined, { sensitivity: "base" });
@@ -16,7 +19,7 @@ export function formatShortDate(iso: string): string {
 
 export function formatRelativeTime(iso: string | null): string {
   if (!iso) return "Never";
-  const diffDays = Math.round((Date.parse(iso) - Date.now()) / 86_400_000);
+  const diffDays = Math.round((Date.parse(iso) - Date.now()) / DAY_MS);
   if (Math.abs(diffDays) < 1) return "Today";
   if (Math.abs(diffDays) < 30) return rtf.format(diffDays, "day");
   return shortDateFmt.format(new Date(iso));
@@ -59,10 +62,37 @@ export function nextSortDir<K extends string>(
 }
 
 export const chatPromptUrl = (prompt: string) => `/chat?prompt=${encodeURIComponent(prompt)}`;
+export const pctLabel = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : `${v}%`);
+
+export const slugify = (raw: string, fallback = "item"): string =>
+  raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/(^-|-$)/g, "") || fallback;
+
+export function downloadUrl(url: string, filename: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+}
 
 export function errorMessage(err: unknown, fallback = "Request failed"): string {
-  return err instanceof Error ? err.message : fallback;
+  if (err instanceof Error) return err.message;
+  if (typeof err === "string" && err) return err;
+  if (isRecord(err) && typeof err.message === "string" && err.message) return err.message;
+  return fallback;
 }
 
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
+
+export function createSelectionMap<K extends string | number>(selected: () => K | null | undefined) {
+  let prev: K | null | undefined;
+  return createProjection<Record<string, boolean>>((draft) => {
+    const next = selected();
+    if (prev !== null && prev !== undefined && prev !== next) delete draft[String(prev)];
+    if (next !== null && next !== undefined) draft[String(next)] = true;
+    prev = next;
+  }, {});
+}

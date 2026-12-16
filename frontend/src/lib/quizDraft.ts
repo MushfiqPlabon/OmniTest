@@ -1,7 +1,7 @@
 import { api, type Schemas, unwrap } from "@/api/client";
 import { INPUT_TAGS } from "@/lib/format";
 import { recordMissedQuestions } from "@/lib/srsDeck";
-import { scopedStorageKey } from "@/state/storageScope";
+import { readStorage, scopedStorageKey, writeStorage } from "@/lib/storage";
 
 export interface QuizDraftState {
   answers: Record<string, string>;
@@ -15,9 +15,9 @@ const keyOf = (quizId: number) => scopedStorageKey(`omnitest_quiz_draft_${quizId
 const MCQ_PREFIX_RE = /^([A-Za-z])[.):]/;
 
 export function loadQuizDraft(quizId: number): QuizDraftState {
+  const raw = readStorage(keyOf(quizId));
+  if (!raw) return emptyDraft();
   try {
-    const raw = localStorage.getItem(keyOf(quizId));
-    if (!raw) return emptyDraft();
     const parsed = JSON.parse(raw) as Partial<QuizDraftState>;
     return {
       answers: parsed.answers ?? {},
@@ -31,17 +31,12 @@ export function loadQuizDraft(quizId: number): QuizDraftState {
 }
 
 export function saveQuizDraft(quizId: number, state: QuizDraftState): void {
-  try {
-    const hasData =
-      Object.keys(state.answers).length > 0 ||
-      Object.keys(state.flagged).length > 0 ||
-      Object.keys(state.eliminated).length > 0 ||
-      state.elapsed > 0;
-    if (hasData) localStorage.setItem(keyOf(quizId), JSON.stringify(state));
-    else localStorage.removeItem(keyOf(quizId));
-  } catch {
-    // Ignore storage quota/privacy restrictions.
-  }
+  const hasData =
+    Object.keys(state.answers).length > 0 ||
+    Object.keys(state.flagged).length > 0 ||
+    Object.keys(state.eliminated).length > 0 ||
+    state.elapsed > 0;
+  writeStorage(keyOf(quizId), hasData ? JSON.stringify(state) : null);
 }
 
 function normalizeAnswer(raw: string, qType: string): string {
@@ -66,17 +61,9 @@ export async function submitQuizAttempt(
       body: { answers: normalized },
     }),
   );
-  try {
-    localStorage.removeItem(keyOf(quiz.id));
-  } catch {
-    // Ignore storage restrictions.
-  }
+  writeStorage(keyOf(quiz.id), null);
   const added = await recordMissedQuestions(quiz, res.details);
   return { res, added };
-}
-
-export async function fetchQuizzesPage(q: Record<string, string | number | undefined>) {
-  return unwrap(api.GET("/api/v1/quizzes", { params: { query: q } }));
 }
 
 export function bindQuizShortcuts(opts: {
@@ -96,7 +83,7 @@ export function bindQuizShortcuts(opts: {
     if (e.key === "ArrowLeft") opts.onStep(-1, all.length);
     else if (e.key === "ArrowRight") opts.onStep(1, all.length);
     else if (e.key.toLowerCase() === "f") opts.onFlag(q.id);
-    else if (/^[1-4]$/.test(e.key) && q.type === "mcq") {
+    else if (e.key.length === 1 && e.key >= "1" && e.key <= "4" && q.type === "mcq") {
       const opt = q.options?.[Number(e.key) - 1];
       if (opt) opts.onAnswer(q.id, opt);
     }

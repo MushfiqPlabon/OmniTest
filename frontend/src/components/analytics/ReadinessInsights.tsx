@@ -1,12 +1,10 @@
 import { ArrowRight, Compass, Flame, GraduationCap, Sparkles } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import { createMemo, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { estimateExamBands } from "@/lib/format";
 import { dueCount } from "@/lib/srsDeck";
 
 export function ReadinessInsights(props: { data: Schemas["StudentAnalyticsResponse"] }) {
-  const navigate = useNavigate();
   const band = createMemo(() => estimateExamBands(props.data.median_pct));
 
   return (
@@ -57,13 +55,12 @@ export function ReadinessInsights(props: { data: Schemas["StudentAnalyticsRespon
                 <Sparkles class="mr-1 inline h-3.5 w-3.5 text-accent" />
                 <strong>{dueCount()}</strong> flashcard(s) due in Mistake Notebook
               </div>
-              <button
-                type="button"
+              <a
+                href="/review"
                 class="glass-btn inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-brand-ink"
-                onClick={() => navigate("/review")}
               >
                 Review Now <ArrowRight class="h-3 w-3" />
-              </button>
+              </a>
             </div>
           }
         >
@@ -77,13 +74,12 @@ export function ReadinessInsights(props: { data: Schemas["StudentAnalyticsRespon
                   <Sparkles class="mr-1 inline h-3.5 w-3.5 text-accent" />
                   Review <strong class="capitalize">{w().subject}</strong> (avg {w().avg}%)
                 </div>
-                <button
-                  type="button"
+                <a
+                  href={`/materials?subject=${encodeURIComponent(w().subject)}`}
                   class="glass-btn inline-flex items-center gap-1 rounded-lg bg-brand px-2.5 py-1 text-xs font-semibold text-brand-ink"
-                  onClick={() => navigate(`/materials?subject=${encodeURIComponent(w().subject)}`)}
                 >
                   Open Guides <ArrowRight class="h-3 w-3" />
-                </button>
+                </a>
               </div>
             )}
           </Show>

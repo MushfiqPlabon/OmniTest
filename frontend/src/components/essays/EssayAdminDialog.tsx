@@ -1,11 +1,12 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, createStore, snapshot, untrack } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { EssayRubricFields } from "@/components/essays/EssayRubricFields";
 import { GlassDialog } from "@/components/GlassDialog";
-import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/format";
 import { useToast } from "@/state/toast";
+import { useAsyncAction } from "@/state/useAsyncAction";
 
 const defaultCriteria = (): Schemas["RubricCriterion"][] => [
   { name: "Thesis & Clarity", max: 4, desc: "Clear central claim and focus" },
@@ -24,21 +25,20 @@ function EssayPromptForm(props: {
   const [difficulty, setDifficulty] = createSignal<Difficulty>(() => props.editing?.difficulty ?? "medium");
   const [promptText, setPromptText] = createSignal(() => props.editing?.prompt_text ?? "");
   const [maxScore, setMaxScore] = createSignal(() => props.editing?.rubric.max_score ?? 12);
-  const [criteria, setCriteria] = createSignal(() =>
-    props.editing?.rubric.criteria?.length ? props.editing.rubric.criteria.map((c) => ({ ...c })) : defaultCriteria(),
+  const [criteria, setCriteria] = createStore<Schemas["RubricCriterion"][]>(
+    untrack(() => (props.editing?.rubric.criteria?.length ? props.editing.rubric.criteria.map((c) => ({ ...c })) : defaultCriteria())),
   );
-  const [saving, setSaving] = createSignal(false);
+  const saveAction = useAsyncAction("Failed to save prompt");
 
-  const submit = async (e: SubmitEvent) => {
+  const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    setSaving(true);
-    try {
+    void saveAction.run(async () => {
       const body = {
         subject: subject().trim(),
         topic: topic().trim(),
         difficulty: difficulty(),
         prompt_text: promptText().trim(),
-        rubric: { max_score: Number(maxScore()) || 12, criteria: criteria().filter((c) => c.name.trim()) },
+        rubric: { max_score: Number(maxScore()) || 12, criteria: snapshot(criteria).filter((c) => c.name.trim()) },
       };
       if (props.editing) {
         const id = props.editing.id;
@@ -50,11 +50,7 @@ function EssayPromptForm(props: {
       }
       props.onCreated();
       props.onClose();
-    } catch (err) {
-      toast.push(errorMessage(err, "Failed to save prompt"), "error");
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (
@@ -81,11 +77,18 @@ function EssayPromptForm(props: {
       <EssayRubricFields
         maxScore={maxScore()}
         onMaxScore={setMaxScore}
-        criteria={criteria()}
-        onChangeCriteria={setCriteria}
+        criteria={criteria}
+        onUpdate={(idx, field, val) =>
+          setCriteria((list) => {
+            const item = list[idx];
+            if (item) (item as Record<string, unknown>)[field] = val;
+          })
+        }
+        onAdd={() => setCriteria((list) => { list.push({ name: "", max: 4, desc: "" }); })}
+        onRemove={(idx) => setCriteria((list) => { list.splice(idx, 1); })}
       />
       <DialogFormFooter
-        saving={saving()}
+        saving={saveAction.busy()}
         submitLabel={props.editing ? "Save changes" : "Create prompt"}
         onCancel={props.onClose}
       />
@@ -105,9 +108,7 @@ export function EssayAdminDialog(props: {
       title={props.editing ? "Edit essay prompt" : "New essay prompt"}
       onClose={() => props.onClose()}
     >
-      <Show when={props.open}>
-        <EssayPromptForm editing={props.editing} onClose={() => props.onClose()} onCreated={() => props.onCreated()} />
-      </Show>
+      <EssayPromptForm editing={props.editing} onClose={() => props.onClose()} onCreated={() => props.onCreated()} />
     </GlassDialog>
   );
 }

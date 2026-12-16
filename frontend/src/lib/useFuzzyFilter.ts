@@ -8,16 +8,13 @@ export function useFuzzyFilter<T>(
   opts: { threshold?: number; limit?: number; enabled?: () => boolean } = {},
 ): () => T[] {
   const active = () => opts.enabled?.() ?? true;
-  const fuse = createMemo(() => {
-    if (!active()) return null;
-    return new Fuse(items(), { keys, threshold: opts.threshold ?? 0.35 });
-  });
+  const fuse = createMemo(() => new Fuse(items(), { keys, threshold: opts.threshold ?? 0.35 }));
   return createMemo(() => {
-    if (!active()) return items();
+    const list = items();
+    if (!active()) return list;
     const q = query().trim();
-    const index = fuse();
-    if (!q || !index) return items();
-    const hits = opts.limit ? index.search(q, { limit: opts.limit }) : index.search(q);
+    if (!q) return opts.limit ? list.slice(0, opts.limit) : list;
+    const hits = opts.limit ? fuse().search(q, { limit: opts.limit }) : fuse().search(q);
     return hits.map((r) => r.item);
   });
 }

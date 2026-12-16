@@ -1,10 +1,7 @@
 """Deterministic offline AI safety, resilience, streaming, and grounding evals."""
 
-import json
-from types import SimpleNamespace
-
 import pytest
-from pydantic_ai import Agent, ModelRequest, ModelResponse, TextPart
+from pydantic_ai import Agent, ModelRequest, ModelResponse
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -104,10 +101,11 @@ async def test_eval_sse_stream_sequence_and_persistence(monkeypatch):
         ),
     )
 
+    from types import SimpleNamespace
+
     svc = ChatService(_FakeRepo(), _FakeMatSvc())  # type: ignore[arg-type]
-    frames: list[dict[str, object]] = []
-    async for raw in await svc.start_stream(12, ChatRequest(message="Make a slope quiz", history=[])):
-        frames.append(json.loads(raw[5:].strip()))
+    prepared = await svc.prepare_stream(12, ChatRequest(message="Make a slope quiz", history=[]))
+    frames = [ev.data async for ev in svc.iter_stream(12, prepared) if isinstance(ev.data, dict)]
 
     types_seen = [f["type"] for f in frames]
     assert types_seen[0] == "meta" and frames[0]["sources"] == ["Slope Guide"]

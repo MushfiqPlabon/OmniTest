@@ -1,6 +1,6 @@
 import { X } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, createUniqueId } from "solid-js";
+import { createEffect, createSignal, createUniqueId, Show } from "solid-js";
 
 export function GlassDialog(props: { open: boolean; title: string; onClose: () => void; children: JSX.Element }) {
   const [dialogEl, setDialogEl] = createSignal<HTMLDialogElement>();
@@ -59,7 +59,9 @@ export function GlassDialog(props: { open: boolean; title: string; onClose: () =
           <X class="h-4 w-4" />
         </button>
       </div>
-      <div class="p-6">{props.children}</div>
+      <div class="p-6">
+        <Show when={props.open}>{props.children}</Show>
+      </div>
     </dialog>
   );
 }

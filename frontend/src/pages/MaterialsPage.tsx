@@ -4,7 +4,7 @@ import type { Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { MaterialAdminActions } from "@/components/materials/MaterialAdminActions";
-import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog";
+import { MaterialAdminDialog } from "@/components/materials/MaterialForm";
 import { MaterialListGrid, MaterialsHeader } from "@/components/materials/MaterialListGrid";
 import { MaterialReader } from "@/components/materials/MaterialReader";
 import { deleteMaterialById, useMaterialReingest } from "@/components/materials/materialSave";

@@ -3,7 +3,8 @@ import { api, type Schemas, unwrap } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { GlassDialog } from "@/components/GlassDialog";
-import { type Difficulty, errorMessage, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/format";
+import { useAsyncAction } from "@/state/useAsyncAction";
 import { useToast } from "@/state/toast";
 
 function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => void; onSaved: () => void }) {
@@ -12,12 +13,11 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
   const [subject, setSubject] = createSignal(() => props.quiz.subject);
   const [topic, setTopic] = createSignal(() => props.quiz.topic);
   const [difficulty, setDifficulty] = createSignal<Difficulty>(() => props.quiz.difficulty);
-  const [saving, setSaving] = createSignal(false);
+  const { busy: saving, run } = useAsyncAction("Update failed");
 
-  const save = async (e: SubmitEvent) => {
+  const save = (e: SubmitEvent) => {
     e.preventDefault();
-    setSaving(true);
-    try {
+    void run(async () => {
       await unwrap(
         api.PATCH("/api/v1/quizzes/{quiz_id}", {
           params: { path: { quiz_id: props.quiz.id } },
@@ -27,11 +27,7 @@ function EditQuizForm(props: { quiz: Schemas["QuizResponse"]; onClose: () => voi
       toast.push("Quiz updated", "success");
       props.onSaved();
       props.onClose();
-    } catch (err) {
-      toast.push(errorMessage(err, "Update failed"), "error");
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (

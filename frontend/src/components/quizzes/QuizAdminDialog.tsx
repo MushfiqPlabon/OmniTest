@@ -127,9 +127,7 @@ function QuizAdminForm(props: { onClose: () => void; onCreated: () => void }) {
 export function QuizAdminDialog(props: { open: boolean; onClose: () => void; onCreated: () => void }) {
   return (
     <GlassDialog open={props.open} title="Create Practice Quiz" onClose={() => props.onClose()}>
-      <Show when={props.open}>
-        <QuizAdminForm onClose={() => props.onClose()} onCreated={() => props.onCreated()} />
-      </Show>
+      <QuizAdminForm onClose={() => props.onClose()} onCreated={() => props.onCreated()} />
     </GlassDialog>
   );
 }

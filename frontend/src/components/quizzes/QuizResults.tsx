@@ -1,16 +1,11 @@
 import { CheckCircle2, MessageSquare, XCircle } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { chatPromptUrl } from "@/lib/format";
 
 export function QuizResults(props: { result: Schemas["AttemptResponse"] }) {
-  const navigate = useNavigate();
-
-  const askWhy = (item: Schemas["AttemptDetailItem"]) => {
-    const q = `Why is the answer "${item.correct_answer}" instead of "${item.student_answer || "blank"}" for: ${item.prompt}`;
-    navigate(chatPromptUrl(q));
-  };
+  const whyUrl = (item: Schemas["AttemptDetailItem"]) =>
+    chatPromptUrl(`Why is the answer "${item.correct_answer}" instead of "${item.student_answer || "blank"}" for: ${item.prompt}`);
 
   return (
     <div class="glass-surface space-y-4 rounded-2xl p-5">
@@ -49,13 +44,12 @@ export function QuizResults(props: { result: Schemas["AttemptResponse"] }) {
                 <p class="mt-1 text-xs text-muted">{item.explanation}</p>
               </Show>
               <Show when={!item.is_correct}>
-                <button
-                  type="button"
+                <a
+                  href={whyUrl(item)}
                   class="mt-2 inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-xs font-medium text-brand hover:underline"
-                  onClick={() => askWhy(item)}
                 >
                   <MessageSquare class="h-3 w-3" /> Ask Tutor Why
-                </button>
+                </a>
               </Show>
             </div>
           )}

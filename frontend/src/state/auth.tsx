@@ -2,19 +2,11 @@ import type { JSX } from "@solidjs/web";
 import { createContext, createMemo, createSignal, untrack, useContext } from "solid-js";
 import { ApiError, api, configureApiAuth, type Schemas, unwrap } from "@/api/client";
 import { resetDueCount } from "@/lib/srsDeck";
+import { readStorage, setStorageUserScope, writeStorage } from "@/lib/storage";
 import { clearPaletteRegistry } from "@/state/commandRegistry";
-import { setStorageUserScope } from "@/state/storageScope";
 import { useToast } from "@/state/toast";
 
 const TOKEN_KEY = "omnitest_jwt";
-
-function readToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
 
 interface AuthContextValue {
   user: () => Schemas["UserResponse"] | null;
@@ -29,7 +21,7 @@ const AuthContext = createContext<AuthContextValue>();
 
 export function AuthProvider(props: { children: JSX.Element }) {
   const toast = useToast();
-  const [token, setToken] = createSignal<string | null>(readToken());
+  const [token, setToken] = createSignal<string | null>(readStorage(TOKEN_KEY));
 
   const persistToken = (next: string | null) => {
     if (!next) {
@@ -38,12 +30,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
       clearPaletteRegistry();
     }
     setToken(next);
-    try {
-      if (next) localStorage.setItem(TOKEN_KEY, next);
-      else localStorage.removeItem(TOKEN_KEY);
-    } catch {
-      // Ignore restricted storage errors.
-    }
+    writeStorage(TOKEN_KEY, next);
   };
 
   const resetHomeUrl = () => {

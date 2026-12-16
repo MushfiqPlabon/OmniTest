@@ -1,28 +1,27 @@
 import { Activity } from "@lucide/solid";
 import { createMemo, createSignal, isPending, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
-import { AdminOverviewBanner } from "@/components/admin/AdminBanner";
-import { AdminGuard } from "@/components/admin/AdminGuard";
+import { AdminOverviewBanner, CohortKpiStrip } from "@/components/admin/AdminBanner";
 import { AdminRecentActivity } from "@/components/admin/AdminRecentActivity";
 import {
   buildQuizEssayScatterConfig,
   buildScoreHistogramConfig,
   buildTierDoughnutConfig,
 } from "@/components/admin/adminCharts";
-import { CohortKpiStrip } from "@/components/admin/CohortKpiStrip";
 import { DifficultyMatrixCard } from "@/components/admin/DifficultyMatrixCard";
+import { setStudentActive } from "@/components/admin/studentRoster";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
 import { buildSubjectConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
 import { ScoreChart } from "@/components/ScoreChart";
 import { AsyncBoundary } from "@/components/States";
-import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
+import { useAsyncAction } from "@/state/useAsyncAction";
 
 export function AdminPage() {
   const toast = useToast();
   const [selectedId, setSelectedId] = createSignal<number | null>(null);
-  const [toggling, setToggling] = createSignal(false);
+  const toggleAction = useAsyncAction("Failed to update account status");
 
   const overview = createMemo(async () => {
     const [health, analytics] = await Promise.all([
@@ -32,28 +31,16 @@ export function AdminPage() {
     return { health, analytics };
   });
 
-  const toggleStatus = async (userId: number, nextActive: boolean) => {
-    setToggling(true);
-    try {
-      await unwrap(
-        api.PATCH("/api/v1/auth/users/{user_id}", {
-          params: { path: { user_id: userId } },
-          body: { is_active: nextActive },
-        }),
-      );
+  const toggleStatus = (userId: number, nextActive: boolean) =>
+    toggleAction.run(async () => {
+      await setStudentActive(userId, nextActive);
       toast.push(nextActive ? "Student account enabled" : "Student account disabled", "info");
-      void refresh(overview);
-    } catch (err) {
-      toast.push(errorMessage(err, "Failed to update account status"), "error");
-    } finally {
-      setToggling(false);
-    }
-  };
+      await refresh(overview);
+    });
 
   return (
-    <AdminGuard>
-      <div class="space-y-6">
-        <AdminOverviewBanner />
+    <div class="space-y-6">
+      <AdminOverviewBanner />
         <AsyncBoundary label="Loading institutional cohort data…" rows={4} onRetry={() => void refresh(overview)}>
           <div class={["space-y-6", isPending(() => overview()) ? "opacity-70 transition-opacity" : ""]}>
             <CohortKpiStrip kpis={overview().analytics.kpis} catalog={overview().analytics.catalog} />
@@ -101,13 +88,12 @@ export function AdminPage() {
             />
             <StudentDetailDialog
               userId={selectedId()}
-              toggling={toggling()}
+              toggling={toggleAction.busy()}
               onClose={() => setSelectedId(null)}
-              onToggleActive={(uid, next) => void toggleStatus(uid, next)}
+              onToggleActive={(uid, next) => toggleStatus(uid, next)}
             />
           </div>
         </AsyncBoundary>
       </div>
-    </AdminGuard>
   );
 }

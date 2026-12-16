@@ -8,8 +8,8 @@ import { NavLinks } from "@/components/NavLinks";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { WakeupBanner } from "@/components/WakeupBanner";
 import { loadDeck } from "@/lib/srsDeck";
+import { setStorageUserScope } from "@/lib/storage";
 import { useAuth } from "@/state/auth";
-import { setStorageUserScope } from "@/state/storageScope";
 
 function transitionNav(runNav: () => void) {
   const focusHeading = () => document.getElementById("page-heading")?.focus();

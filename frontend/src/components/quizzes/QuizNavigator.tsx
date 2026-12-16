@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Flag } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { QuizQuestionCard } from "@/components/quizzes/QuizQuestionCard";
+import { createSelectionMap } from "@/lib/format";
 import type { QuizDraftState } from "@/lib/quizDraft";
 
 const EMPTY_ELIMINATED: string[] = [];
@@ -53,12 +54,14 @@ export function QuizNavigator(props: {
   focusMode: boolean;
   onSelect: (idx: number) => void;
 }) {
+  const activeIdx = createSelectionMap(() => (props.focusMode ? props.currentIdx : null));
+
   return (
     <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-edge bg-canvas/70 p-2.5 text-xs">
       <div class="flex flex-wrap gap-1.5">
         <For each={props.questions}>
           {(q, idx) => {
-            const isCurr = () => props.focusMode && props.currentIdx === idx();
+            const isCurr = () => Boolean(activeIdx[String(idx())]);
             const isAns = () => Boolean((props.answers[String(q.id)] ?? "").trim());
             const isFlag = () => Boolean(props.flagged[String(q.id)]);
             return (

@@ -1,11 +1,13 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, lazyModule, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { GlassDialog } from "@/components/GlassDialog";
 import { AsyncBoundary } from "@/components/States";
 
+const loadDiff = lazyModule(() => import("diff"));
+
 function EssayDiffBody(props: { prev: Schemas["EssayResponse"]; curr: Schemas["EssayResponse"] }) {
   const chunks = createMemo(async () => {
-    const { diffWords } = await import("diff");
+    const { diffWords } = await loadDiff();
     return diffWords(props.prev.response_text, props.curr.response_text);
   });
 

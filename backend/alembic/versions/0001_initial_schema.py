@@ -58,7 +58,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_study_materials_subject", "study_materials", ["subject"])
     op.create_index("ix_study_materials_topic", "study_materials", ["topic"])
     op.execute("CREATE INDEX ix_study_materials_subj_diff_id ON study_materials (subject, difficulty, id DESC);")
     op.execute("CREATE INDEX ix_study_materials_diff_id ON study_materials (difficulty, id DESC);")
@@ -95,7 +94,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_quizzes_subject", "quizzes", ["subject"])
     op.create_index("ix_quizzes_topic", "quizzes", ["topic"])
     op.execute("CREATE INDEX ix_quizzes_subj_diff_id ON quizzes (subject, difficulty, id DESC);")
     op.execute("CREATE INDEX ix_quizzes_diff_id ON quizzes (difficulty, id DESC);")
@@ -142,7 +140,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
-    op.create_index("ix_essay_prompts_subject", "essay_prompts", ["subject"])
     op.create_index("ix_essay_prompts_topic", "essay_prompts", ["topic"])
     op.execute("CREATE INDEX ix_essay_prompts_subj_diff_id ON essay_prompts (subject, difficulty, id DESC);")
     op.execute("CREATE INDEX ix_essay_prompts_diff_id ON essay_prompts (difficulty, id DESC);")

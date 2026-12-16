@@ -6,41 +6,15 @@ from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, Float, case, cast, func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import InstrumentedAttribute, Mapped
 from sqlalchemy.orm.interfaces import ORMOption
-from sqlalchemy.sql.selectable import Subquery
 
-from app.core.base import IdBase, ScoredModel
+from app.core.base import Base, IdBase
 from app.core.database import release_transaction as release_db_transaction
 from app.core.exceptions import NotFoundError
-from app.core.schemas import normalize_optional_slug
-
-
-def build_score_stats_subquery(
-    model: type[ScoredModel],
-    user_id: int,
-    *,
-    parent_rel: InstrumentedAttribute[object],
-    parent_subject_col: Mapped[str] | InstrumentedAttribute[str],
-    subject: str | None = None,
-    prefix: str = "s",
-) -> Subquery:
-    """Return a SQLAlchemy subquery `(count, avg_pct)` for one user, optionally filtered by subject."""
-    pct_expr: ColumnElement[float] = case(
-        (model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0
-    )
-    stmt = select(
-        func.count(model.id).label(f"{prefix}_count"),
-        func.avg(pct_expr).label(f"{prefix}_avg"),
-    ).where(model.user_id == user_id)
-    clean_subject = normalize_optional_slug(subject)
-    if clean_subject is not None:
-        stmt = stmt.join(parent_rel).where(parent_subject_col == clean_subject)
-    return stmt.subquery()
 
 
 def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Callable[[T], int]) -> tuple[list[T], int | None]:
@@ -63,7 +37,7 @@ class BaseRepository[ModelT: IdBase]:
         """Close any open read transaction before long external API calls."""
         await release_db_transaction(self.session)
 
-    async def save(self, entity: ModelT) -> ModelT:
+    async def save[T: Base](self, entity: T) -> T:
         """Insert or update a row and commit."""
         self.session.add(entity)
         await self.session.commit()
@@ -94,14 +68,17 @@ class BaseRepository[ModelT: IdBase]:
         schema: type[SchemaT],
         options: Sequence[ORMOption] = (),
     ) -> Page[SchemaT]:
-        """Return a deterministically ordered page of rows matching filters."""
+        """Return a deterministically ordered page of rows matching filters in 1 SQL round-trip."""
         stmt = filters.filter(select(self.model).order_by(self.model.id.desc()))
         if options:
             stmt = stmt.options(*options)
+        inline_count: ColumnElement[int] = func.count().over()
         return await apaginate(
             self.session,
             stmt,
             params=params,
+            inline_count=inline_count,
+            subquery_count=False,
             transformer=lambda items: [schema.model_validate(item) for item in items],
         )
 

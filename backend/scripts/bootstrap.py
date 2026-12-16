@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
-from app.core.security import hash_password
+from app.core.security import hash_password_async
 from app.core.utils import chunk_text
 from app.integrations import embedding
 from app.modules.auth.models import Role, User
@@ -32,15 +32,18 @@ async def _ensure_roles_and_users(session: AsyncSession) -> int | None:
         ("admin@omnitest.com", "AdminPass123!", "OmniTest Administrator", roles["admin"]),
         ("student@omnitest.com", "StudentPass123!", "GED SAT Student", roles["student"]),
     ]
-    existing = set((await session.execute(select(User.email).where(User.email.in_([u[0] for u in users])))).scalars())
-    missing = [
-        {"email": em, "password_hash": hash_password(pw), "full_name": fn, "role_id": rid}
-        for em, pw, fn, rid in users
-        if em not in existing
-    ]
-    if missing:
-        await session.execute(pg_insert(User).values(missing).on_conflict_do_nothing(index_elements=["email"]))
-    return (await session.execute(select(User.id).where(User.email == "admin@omnitest.com"))).scalar_one_or_none()
+    rows = (await session.execute(select(User.email, User.id).where(User.email.in_([u[0] for u in users])))).all()
+    existing_ids = {email: uid for email, uid in rows}
+    missing_specs = [(em, pw, fn, rid) for em, pw, fn, rid in users if em not in existing_ids]
+    if missing_specs:
+        hashes = await asyncio.gather(*(hash_password_async(pw) for _, pw, _, _ in missing_specs))
+        vals = [
+            {"email": em, "password_hash": h, "full_name": fn, "role_id": rid}
+            for (em, _, fn, rid), h in zip(missing_specs, hashes, strict=True)
+        ]
+        ins = await session.execute(pg_insert(User).values(vals).on_conflict_do_nothing(index_elements=["email"]).returning(User.email, User.id))
+        existing_ids.update(ins.all())
+    return existing_ids.get("admin@omnitest.com")
 
 
 async def _sync_curriculum_and_collect_pending(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str, bool]]:
@@ -75,25 +78,29 @@ async def _sync_curriculum_and_collect_pending(session: AsyncSession, admin_id: 
 
     pending: list[tuple[int, str, bool]] = []
     added: list[StudyMaterial] = []
+    updates: list[dict[str, object]] = []
     seen_titles: set[str] = set()
     for item in all_docs:
-        if item["title"] in seen_titles:
+        title = item["title"]
+        if title in seen_titles:
             continue
-        seen_titles.add(item["title"])
-        existing = by_title.get(item["title"])
+        seen_titles.add(title)
+        existing = by_title.get(title)
         if existing is None:
             mat = StudyMaterial(**item, created_by=admin_id)
             session.add(mat)
             added.append(mat)
             continue
         mid, cnt, old_content = existing
-        target = md_by_title.get(item["title"], old_content) or ""
-        if item["title"] in md_by_title and old_content != target:
-            await session.execute(update(StudyMaterial).where(StudyMaterial.id == mid).values(content=target))
-            pending.append((mid, target, cnt > 0))
+        md_content = md_by_title.get(title)
+        if md_content is not None and old_content != md_content:
+            updates.append({"id": mid, "content": md_content})
+            pending.append((mid, md_content, cnt > 0))
         elif cnt == 0:
-            pending.append((mid, target, False))
+            pending.append((mid, (md_content if md_content is not None else old_content) or "", False))
 
+    if updates:
+        await session.execute(update(StudyMaterial), updates)
     if added:
         await session.flush()
         pending.extend((mat.id, mat.content, False) for mat in added)
@@ -106,26 +113,18 @@ async def _batch_embed(session: AsyncSession, pending: list[tuple[int, str, bool
     items: list[tuple[int, int, str]] = []
     stale_ids: list[int] = []
     for mid, content, has_chunks in pending:
-        chunks = chunk_text(content)
-        if not chunks:
-            continue
-        if has_chunks:
-            stale_ids.append(mid)
-        items.extend((mid, idx, text) for idx, text in enumerate(chunks))
+        if chunks := chunk_text(content):
+            if has_chunks:
+                stale_ids.append(mid)
+            items.extend((mid, idx, text) for idx, text in enumerate(chunks))
     if not items:
         return
     try:
         vectors = await embedding.embed_texts([text for _, _, text in items])
-        if len(vectors) != len(items):
-            raise ValueError("Embedding count did not match chunk count")
         if stale_ids:
             await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.material_id.in_(stale_ids)))
-        session.add_all(
-            [
-                KnowledgeChunk(material_id=mid, chunk_index=idx, content=text, embedding=vec)
-                for (mid, idx, text), vec in zip(items, vectors, strict=True)
-            ]
-        )
+        rows = [{"material_id": m, "chunk_index": i, "content": t, "embedding": v} for (m, i, t), v in zip(items, vectors, strict=True)]
+        await session.execute(pg_insert(KnowledgeChunk).values(rows))
         await session.commit()
         print(f"  [ok] Embedded {len(items)} chunk(s) across {len(pending)} guide(s) in 1 batch.")
     except Exception as exc:

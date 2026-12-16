@@ -8,7 +8,6 @@ import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-import { fetchQuizzesPage } from "@/lib/quizDraft";
 import { useAuth } from "@/state/auth";
 import { syncQuizPalette, usePaletteSync } from "@/state/commandRegistry";
 import { parsePositiveIntParam, usePagedFilters } from "@/state/filters";
@@ -23,7 +22,7 @@ export function QuizzesPage() {
   const [selectedId, setSelectedId] = createSignal<number | null>(null);
   const [createOpen, setCreateOpen] = createSignal(false);
 
-  const listPage = createMemo(async () => fetchQuizzesPage(apiQuery(8)));
+  const listPage = createMemo(async () => unwrap(api.GET("/api/v1/quizzes", { params: { query: apiQuery(8) } })));
 
   usePaletteSync(() => listPage().items, syncQuizPalette);
 

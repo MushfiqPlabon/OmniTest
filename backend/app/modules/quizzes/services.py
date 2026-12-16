@@ -69,7 +69,7 @@ class QuizService:
         quiz = await self.repo.get_with_questions_or_404(quiz_id)
         score, max_score, percentage, feedback, details = grade_quiz_attempt(quiz, data.answers)
         row = QuizAttempt(quiz_id=quiz_id, user_id=user_id, score=score, max_score=max_score, answers=data.answers)
-        attempt = await self.repo.save_attempt(row)
+        attempt = await self.repo.save(row)
         return AttemptResponse(
             id=attempt.id,
             quiz_id=attempt.quiz_id,
@@ -122,15 +122,19 @@ class QuizService:
             "correct_answer (single letter A-D for mcq), explanation, order_num (1..N)."
         )
         draft = await generate_structured(prompt, GeneratedQuizDraft)
-        questions = draft.questions
-        for item in questions:
-            if item.type == "mcq":
-                item.correct_answer = normalize_mcq_answer(item.correct_answer)
-        quiz_dto = QuizCreate(
+        questions: list[Question] = []
+        for idx, item in enumerate(draft.questions, start=1):
+            row = _to_question_row(item, idx)
+            if row.type == "mcq":
+                row.correct_answer = normalize_mcq_answer(row.correct_answer)
+            questions.append(row)
+        questions.sort(key=lambda q: q.order_num)
+        quiz = Quiz(
             title=f"AI Practice: {args.topic.title()} ({args.subject.title()})",
             subject=args.subject,
             topic=args.topic,
             difficulty=args.difficulty,
+            created_by=user_id,
             questions=questions,
         )
-        return await self.create_quiz(quiz_dto, user_id=user_id)
+        return QuizWithQuestionsResponse.model_validate(await self.repo.save(quiz))

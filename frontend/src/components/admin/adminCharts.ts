@@ -1,6 +1,6 @@
 import type { ChartConfiguration } from "chart.js";
 import type { Schemas } from "@/api/client";
-import { chartPalette } from "@/components/analytics/chartConfigs";
+import { baseChartOptions, chartPalette } from "@/components/analytics/chartConfigs";
 
 export function buildTierDoughnutConfig(tiers: Schemas["TierCounts"], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
@@ -17,8 +17,7 @@ export function buildTierDoughnutConfig(tiers: Schemas["TierCounts"], isDark: bo
       ],
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      ...baseChartOptions(c),
       plugins: { legend: { position: "bottom", labels: { color: c.tick, boxWidth: 12 } } },
     },
   };
@@ -30,8 +29,7 @@ export function buildQuizEssayScatterConfig(pts: Schemas["ScatterPoint"][], isDa
     type: "scatter",
     data: { datasets: [{ label: "Student (Quiz % vs Essay %)", data: pts, backgroundColor: c.quiz, pointRadius: 6 }] },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      ...baseChartOptions(c),
       scales: {
         x: {
           min: 0,
@@ -48,7 +46,6 @@ export function buildQuizEssayScatterConfig(pts: Schemas["ScatterPoint"][], isDa
           grid: { color: c.grid },
         },
       },
-      plugins: { legend: { labels: { color: c.tick } } },
     },
   };
 }
@@ -62,13 +59,11 @@ export function buildScoreHistogramConfig(bins: number[], isDark: boolean): Char
       datasets: [{ label: "Submissions", data: bins, backgroundColor: c.essay, borderRadius: 6 }],
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      ...baseChartOptions(c),
       scales: {
         x: { ticks: { color: c.tick }, grid: { display: false } },
         y: { beginAtZero: true, ticks: { stepSize: 1, color: c.tick }, grid: { color: c.grid } },
       },
-      plugins: { legend: { labels: { color: c.tick } } },
     },
   };
 }

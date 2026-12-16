@@ -20,7 +20,7 @@ export function AdminStudentsTable(props: {
   sortKey: StudentSortKey;
   sortDir: SortDir;
   toggling: boolean;
-  onSort: (key: StudentSortKey) => void;
+  onSort: (key: StudentSortKey, nextDir: SortDir) => void;
   onToggleActive: (userId: number, nextActive: boolean) => void;
   onInspect: (userId: number) => void;
 }) {
@@ -28,7 +28,7 @@ export function AdminStudentsTable(props: {
 
   const triggerSort = (key: StudentSortKey, label: string) => {
     const nextDir = nextSortDir(props.sortKey, props.sortDir, key);
-    props.onSort(key);
+    props.onSort(key, nextDir);
     setSortStatus(`Sorted by ${label}, ${nextDir}`);
   };
 

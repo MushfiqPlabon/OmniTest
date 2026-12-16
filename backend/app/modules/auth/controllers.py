@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import HistoryPaging
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_auth_service, require_admin
+from app.modules.auth.models import User
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, UserStatusUpdate
 from app.modules.auth.services import AuthService
 
@@ -31,9 +32,9 @@ async def login(payload: LoginRequest, service: AuthServiceDep) -> TokenResponse
 
 
 @router.get("/me", response_model=UserResponse, status_code=status.HTTP_200_OK)
-async def get_me(current_user: CurrentUser) -> UserResponse:
+async def get_me(current_user: CurrentUser) -> User:
     """Return the logged-in user's public profile from their Bearer token."""
-    return UserResponse.model_validate(current_user)
+    return current_user
 
 
 @router.get(

@@ -14,6 +14,7 @@ from functools import lru_cache
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import PwdlibError
 from pydantic import JsonValue
 
 from app.core.config import settings
@@ -41,14 +42,6 @@ def hash_password(password: str) -> str:
     return _password_hash.hash(password)
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify a plaintext password against an Argon2id hash."""
-    try:
-        return _password_hash.verify(plain_password, hashed_password)
-    except Exception:
-        return False
-
-
 async def hash_password_async(password: str) -> str:
     """Hash a password off the asyncio event loop."""
     return await asyncio.to_thread(hash_password, password)
@@ -57,7 +50,10 @@ async def hash_password_async(password: str) -> str:
 def _verify_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
     """Run Argon2id verification synchronously against the real or cached dummy hash."""
     target_hash = hashed_password if hashed_password is not None else _get_dummy_hash()
-    verified = verify_password(plain_password, target_hash)
+    try:
+        verified = _password_hash.verify(plain_password, target_hash)
+    except PwdlibError:
+        verified = False
     return hashed_password is not None and verified
 
 
@@ -73,16 +69,13 @@ def create_access_token(
 ) -> str:
     """Create a signed JWT access token with an expiration timestamp."""
     now = datetime.now(UTC)
-    delta = expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    expire = now + delta
-
-    to_encode: JsonDict = {
+    expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
+    to_encode: dict[str, JsonValue | datetime] = {
         **(extra_claims or {}),
         "sub": str(subject),
-        "iat": int(now.timestamp()),
-        "exp": int(expire.timestamp()),
+        "iat": now,
+        "exp": expire,
     }
-
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

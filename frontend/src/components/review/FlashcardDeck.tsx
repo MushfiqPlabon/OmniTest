@@ -1,5 +1,4 @@
 import { Eye, MessageSquare, Trash2 } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { type Grade, Grades } from "ts-fsrs";
 import { chatPromptUrl, INPUT_TAGS } from "@/lib/format";
@@ -10,7 +9,6 @@ export function FlashcardDeck(props: {
   onRate: (id: string, grade: Grade) => void;
   onRemove: (id: string) => void;
 }) {
-  const navigate = useNavigate();
   const [flipped, setFlipped] = createSignal(false);
   const current = () => props.cards[0];
 
@@ -28,7 +26,7 @@ export function FlashcardDeck(props: {
       if (e.code === "Space") {
         e.preventDefault();
         setFlipped((v) => !v);
-      } else if (flipped() && /^[1-4]$/.test(e.key)) {
+      } else if (flipped() && e.key.length === 1 && e.key >= "1" && e.key <= "4") {
         const pick = Grades[Number(e.key) - 1];
         if (pick) handleRate(pick);
       }
@@ -40,7 +38,7 @@ export function FlashcardDeck(props: {
   return (
     <Show when={current()} keyed>
       {(card) => {
-        const intervals = createMemo(() => previewIntervals(card.card));
+        const intervals = createMemo(() => (flipped() ? previewIntervals(card.card) : []));
         return (
           <div class="reading-surface mx-auto max-w-2xl space-y-5 rounded-2xl p-6">
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
@@ -72,13 +70,12 @@ export function FlashcardDeck(props: {
                   <Show when={card.explanation}>
                     <p class="text-xs leading-relaxed text-muted">{card.explanation}</p>
                   </Show>
-                  <button
-                    type="button"
-                    onClick={() => navigate(chatPromptUrl(`Explain this missed question: ${card.prompt}`))}
+                  <a
+                    href={chatPromptUrl(`Explain this missed question: ${card.prompt}`)}
                     class="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-xs font-medium text-brand hover:underline"
                   >
                     <MessageSquare class="h-3 w-3" /> Ask Tutor
-                  </button>
+                  </a>
                 </div>
               </Show>
             </div>

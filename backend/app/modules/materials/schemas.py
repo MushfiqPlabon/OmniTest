@@ -18,10 +18,15 @@ class StudyMaterialFilter(SearchFilterFields):
         search_model_fields = ["title", "content"]
 
 
-class MaterialCreate(CurriculumCreateBase):
-    """Request body for creating a new study material document."""
+class MaterialUploadMeta(CurriculumCreateBase):
+    """Multipart form metadata validated before uploaded file bytes are read."""
 
     title: str = Field(..., min_length=2, max_length=255)
+
+
+class MaterialCreate(MaterialUploadMeta):
+    """Request body for creating a new study material document."""
+
     content: str = Field(..., min_length=10, max_length=200_000)
     source: str | None = Field(default=None, max_length=255)
 

@@ -66,17 +66,6 @@ async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Pro
 
 export const api = createClient<paths>({ baseUrl: API_ORIGIN, fetch: resilientFetch });
 
-export const buildApiUrl = (path: string) => `${API_ORIGIN}${path}`;
-
-export function buildApiHeaders(extra?: Record<string, string>): Headers {
-  const headers = new Headers(extra);
-  const token = authTokenGetter();
-  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
-  return headers;
-}
-
-export const handleUnauthorized = () => unauthorizedHandler();
-
 api.use({
   onRequest({ request }) {
     const token = authTokenGetter();
@@ -108,15 +97,6 @@ export async function unwrap<T>(
   if (response.ok) return data as T;
   if (response.status === 401 && !skipAutoSignout) unauthorizedHandler();
   throw formatApiFailure(response.status, error, "Request failed");
-}
-
-export function uploadMaterialFile(formData: FormData): Promise<components["schemas"]["MaterialResponse"]> {
-  return unwrap(
-    api.POST("/api/v1/materials/upload", {
-      body: formData as never,
-      bodySerializer: () => formData,
-    }),
-  );
 }
 
 export type Schemas = components["schemas"];

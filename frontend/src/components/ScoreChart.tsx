@@ -19,6 +19,7 @@ import {
   Tooltip,
 } from "chart.js";
 import { createEffect, createSignal, onCleanup } from "solid-js";
+import { downloadUrl, slugify } from "@/lib/format";
 import { resolvedScheme } from "@/state/theme";
 
 Chart.register(
@@ -65,13 +66,8 @@ export function ScoreChart(props: { title: string; buildConfig: (isDark: boolean
   });
 
   const downloadPng = () => {
-    const el = canvas();
-    if (!el) return;
-    const url = el.toDataURL("image/png");
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${props.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.png`;
-    a.click();
+    const url = instance?.toBase64Image("image/png");
+    if (url) downloadUrl(url, `${slugify(props.title)}.png`);
   };
 
   return (

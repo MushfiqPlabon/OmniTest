@@ -2,15 +2,53 @@
 
 from collections.abc import Sequence
 
-from sqlalchemy import delete, select
-from sqlalchemy.orm import selectinload
+from sqlalchemy import ColumnElement, Float, case, cast, delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute, Mapped, selectinload
+from sqlalchemy.sql.selectable import Subquery
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_TURNS
 from app.core.repository import BaseRepository
 from app.core.schemas import JsonDict
 from app.modules.chat.models import ChatMessage, ChatSession
+from app.modules.essays.models import Essay, EssayPrompt
+from app.modules.quizzes.models import Quiz, QuizAttempt
 
 type MessageItem = tuple[str, str, list[JsonDict] | None]
+
+
+def _score_stats_subquery(
+    model: type[QuizAttempt] | type[Essay],
+    user_id: int,
+    *,
+    parent_rel: InstrumentedAttribute[object],
+    parent_subject_col: Mapped[str],
+    subject: str | None,
+    prefix: str,
+) -> Subquery:
+    pct_expr: ColumnElement[float] = case(
+        (model.max_score > 0, (cast(model.score, Float) / model.max_score) * 100.0), else_=0.0
+    )
+    stmt = select(func.count(model.id).label(f"{prefix}_count"), func.avg(pct_expr).label(f"{prefix}_avg")).where(
+        model.user_id == user_id
+    )
+    if subject is not None:
+        stmt = stmt.join(parent_rel).where(parent_subject_col == subject)
+    return stmt.subquery()
+
+
+async def fetch_student_progress_stats(
+    session: AsyncSession, user_id: int, subject: str | None
+) -> tuple[int, float | None, int, float | None]:
+    """Fetch quiz and essay count/average for one student in a single SQL query."""
+    q_sq = _score_stats_subquery(
+        QuizAttempt, user_id, parent_rel=QuizAttempt.quiz, parent_subject_col=Quiz.subject, subject=subject, prefix="q"
+    )
+    e_sq = _score_stats_subquery(
+        Essay, user_id, parent_rel=Essay.prompt, parent_subject_col=EssayPrompt.subject, subject=subject, prefix="e"
+    )
+    row = (await session.execute(select(q_sq.c.q_count, q_sq.c.q_avg, e_sq.c.e_count, e_sq.c.e_avg))).one()
+    return int(row[0] or 0), float(row[1]) if row[1] is not None else None, int(row[2] or 0), float(row[3]) if row[3] is not None else None
 
 
 class ChatRepository(BaseRepository[ChatSession]):

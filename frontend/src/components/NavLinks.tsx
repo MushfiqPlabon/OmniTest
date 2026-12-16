@@ -9,6 +9,7 @@ import {
   Users,
 } from "@lucide/solid";
 import { createMemo, For, Show } from "solid-js";
+import { createSelectionMap } from "@/lib/format";
 import { dueCount } from "@/lib/srsDeck";
 import { ADMIN_ROUTE_META, STUDENT_ROUTE_META } from "@/state/commandRegistry";
 
@@ -33,13 +34,13 @@ export function NavLinks(props: {
 }) {
   const items = createMemo(() => (props.isAdmin ? ADMIN_ROUTE_META : STUDENT_ROUTE_META));
   const home = createMemo(() => (props.isAdmin ? "/admin" : "/chat"));
-  const activePath = createMemo(() => (props.pathname === "/" ? home() : props.pathname));
+  const selected = createSelectionMap(() => (props.pathname === "/" ? home() : props.pathname));
 
   return (
     <For each={items()}>
       {(item) => {
         const Icon = ROUTE_ICONS[item.id as keyof typeof ROUTE_ICONS] ?? BookOpen;
-        const active = () => activePath() === item.path;
+        const active = () => Boolean(selected[item.path]);
         const activeCls = item.path.startsWith("/admin")
           ? "bg-accent text-brand-ink shadow-sm underline decoration-2 underline-offset-4"
           : "bg-brand text-brand-ink shadow-sm underline decoration-2 underline-offset-4";

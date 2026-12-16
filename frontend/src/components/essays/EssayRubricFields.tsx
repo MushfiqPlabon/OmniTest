@@ -7,11 +7,10 @@ export function EssayRubricFields(props: {
   maxScore: number;
   onMaxScore: (next: number) => void;
   criteria: Schemas["RubricCriterion"][];
-  onChangeCriteria: (updater: (prev: Schemas["RubricCriterion"][]) => Schemas["RubricCriterion"][]) => void;
+  onUpdate: <K extends keyof Schemas["RubricCriterion"]>(idx: number, field: K, val: Schemas["RubricCriterion"][K]) => void;
+  onAdd: () => void;
+  onRemove: (idx: number) => void;
 }) {
-  const updateAt = (idx: number, patch: Partial<Schemas["RubricCriterion"]>) =>
-    props.onChangeCriteria((prev) => prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
-
   return (
     <div class="space-y-2">
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -29,7 +28,7 @@ export function EssayRubricFields(props: {
         <button
           type="button"
           class="glass-btn inline-flex items-center gap-1 rounded-xl border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink"
-          onClick={() => props.onChangeCriteria((p) => [...p, { name: "", max: 4, desc: "" }])}
+          onClick={() => props.onAdd()}
         >
           <Plus class="h-3.5 w-3.5" /> Add criterion
         </button>
@@ -42,7 +41,7 @@ export function EssayRubricFields(props: {
               class={INPUT_CLS}
               placeholder="Criterion"
               value={c().name}
-              onInput={(e) => updateAt(idx, { name: e.currentTarget.value })}
+              onInput={(e) => props.onUpdate(idx, "name", e.currentTarget.value)}
             />
             <input
               type="number"
@@ -50,20 +49,20 @@ export function EssayRubricFields(props: {
               min={1}
               class={`${INPUT_CLS} text-center tabular-nums`}
               value={c().max}
-              onInput={(e) => updateAt(idx, { max: Number(e.currentTarget.value) || 1 })}
+              onInput={(e) => props.onUpdate(idx, "max", Number(e.currentTarget.value) || 1)}
             />
             <input
               aria-label={`Criterion ${idx + 1} description`}
               class={INPUT_CLS}
               placeholder="Description"
               value={c().desc}
-              onInput={(e) => updateAt(idx, { desc: e.currentTarget.value })}
+              onInput={(e) => props.onUpdate(idx, "desc", e.currentTarget.value)}
             />
             <button
               type="button"
               class="rounded-lg p-1.5 text-muted hover:text-danger"
               aria-label="Remove criterion"
-              onClick={() => props.onChangeCriteria((p) => p.filter((_, i) => i !== idx))}
+              onClick={() => props.onRemove(idx)}
             >
               <Trash2 class="h-3.5 w-3.5" />
             </button>

@@ -45,19 +45,15 @@ class IdBase(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
 
 
-class ScoredModel(IdBase):
-    """Abstract base for scored student submissions (`QuizAttempt`, `Essay`)."""
-
-    __abstract__ = True
-    user_id: Mapped[int]
-    score: Mapped[int]
-    max_score: Mapped[int]
-
-
-class TimestampMixin:
-    """Shared `created_at` and `updated_at` UTC columns for domain tables."""
+class CreatedAtMixin:
+    """Shared `created_at` UTC column for domain and append-only tables."""
 
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class TimestampMixin(CreatedAtMixin):
+    """Shared `created_at` and `updated_at` UTC columns for domain tables."""
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=utc_now,
@@ -69,7 +65,7 @@ class TimestampMixin:
 class CurriculumMixin:
     """Shared `subject`, `topic`, `difficulty`, and author FK columns."""
 
-    subject: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
+    subject: Mapped[str] = mapped_column(String(100), nullable=False)
     topic: Mapped[str] = mapped_column(String(100), nullable=False, index=True)
     difficulty: Mapped[str] = mapped_column(String(50), nullable=False, default="medium")
     created_by: Mapped[int | None] = mapped_column(

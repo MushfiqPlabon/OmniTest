@@ -1,4 +1,4 @@
-"""Curated starter GED and SAT study guides for `scripts/seed.py`."""
+"""Curated starter GED and SAT study guides for `scripts/bootstrap.py`."""
 
 MATERIALS_DATA = [
     {

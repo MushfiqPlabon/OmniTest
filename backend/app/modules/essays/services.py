@@ -78,7 +78,7 @@ class EssayService:
         await self.repo.delete_by_id(prompt_id, "Essay prompt")
 
     async def evaluate_and_submit_essay(self, prompt_id: int, user_id: int, data: EssaySubmit) -> EssayResponse:
-        """Grade a student essay against the prompt rubric via Gemini and persist the result."""
+        """Grade a student essay against the prompt rubric via AI and persist the result."""
         prompt = await self.repo.get_or_404(prompt_id, "Essay prompt")
         prompt_pk, prompt_subject = prompt.id, prompt.subject
         prompt_text, prompt_rubric = prompt.prompt_text, EssayRubric.model_validate(prompt.rubric)
@@ -90,29 +90,18 @@ class EssayService:
 
         criteria = _clamp_criteria_scores(evaluation, prompt_rubric, max_possible)
         raw_total = round(sum(criteria.values())) if criteria else int(evaluation.score)
-        essay = Essay(
-            user_id=user_id,
-            prompt_id=prompt_pk,
-            response_text=data.response_text,
-            score=max(0, min(raw_total, max_possible)),
-            max_score=max_possible,
-            criteria_scores=criteria,
-            feedback=evaluation.feedback,
+        essay = await self.repo.save(
+            Essay(
+                user_id=user_id,
+                prompt_id=prompt_pk,
+                response_text=data.response_text,
+                score=max(0, min(raw_total, max_possible)),
+                max_score=max_possible,
+                criteria_scores=criteria,
+                feedback=evaluation.feedback,
+            )
         )
-        self.repo.session.add(essay)
-        await self.repo.session.commit()
-        return EssayResponse(
-            id=essay.id,
-            user_id=essay.user_id,
-            prompt_id=essay.prompt_id,
-            subject=prompt_subject,
-            response_text=essay.response_text,
-            score=essay.score,
-            max_score=essay.max_score,
-            feedback=essay.feedback,
-            criteria_scores=essay.criteria_scores,
-            created_at=essay.created_at,
-        )
+        return EssayResponse.model_validate(essay).model_copy(update={"subject": prompt_subject})
 
     async def get_student_essays(
         self,

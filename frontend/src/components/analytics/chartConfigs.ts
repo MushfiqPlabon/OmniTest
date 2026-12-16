@@ -11,15 +11,21 @@ export function chartPalette(isDark: boolean) {
   };
 }
 
-function cartesianOptions(c: ReturnType<typeof chartPalette>, showXGrid: boolean) {
+export function baseChartOptions(c: ReturnType<typeof chartPalette>) {
   return {
     responsive: true,
     maintainAspectRatio: false,
+    plugins: { legend: { labels: { color: c.tick } } },
+  };
+}
+
+function cartesianOptions(c: ReturnType<typeof chartPalette>, showXGrid: boolean) {
+  return {
+    ...baseChartOptions(c),
     scales: {
       x: { ticks: { color: c.tick }, grid: showXGrid ? { color: c.grid } : { display: false } },
       y: { min: 0, max: 100, ticks: { color: c.tick }, grid: { color: c.grid } },
     },
-    plugins: { legend: { labels: { color: c.tick } } },
   };
 }
 
@@ -56,13 +62,21 @@ export function buildTrendConfig(
 
 export function buildSubjectConfig(subjects: Schemas["SubjectMasteryRow"][], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
+  const labels: string[] = [];
+  const quizData: (number | null)[] = [];
+  const essayData: (number | null)[] = [];
+  for (const s of subjects) {
+    labels.push(s.subject);
+    quizData.push(s.quiz_avg);
+    essayData.push(s.essay_avg);
+  }
   return {
     type: "bar",
     data: {
-      labels: subjects.map((s) => s.subject),
+      labels,
       datasets: [
-        { label: "Quiz Avg %", data: subjects.map((s) => s.quiz_avg), backgroundColor: c.quiz, borderRadius: 6 },
-        { label: "Essay Avg %", data: subjects.map((s) => s.essay_avg), backgroundColor: c.essay, borderRadius: 6 },
+        { label: "Quiz Avg %", data: quizData, backgroundColor: c.quiz, borderRadius: 6 },
+        { label: "Essay Avg %", data: essayData, backgroundColor: c.essay, borderRadius: 6 },
       ],
     },
     options: cartesianOptions(c, false),
@@ -72,22 +86,27 @@ export function buildSubjectConfig(subjects: Schemas["SubjectMasteryRow"][], isD
 export function buildSubjectRadarConfig(subjects: Schemas["SubjectMasteryRow"][], isDark: boolean): ChartConfiguration {
   const c = chartPalette(isDark);
   const active = subjects.length ? subjects : [{ subject: "general", quiz_avg: null, essay_avg: null, combined_avg: 0 }];
+  const labels: string[] = [];
+  const radarData: number[] = [];
+  for (const s of active) {
+    labels.push(s.subject);
+    radarData.push(s.combined_avg);
+  }
   return {
     type: "radar",
     data: {
-      labels: active.map((s) => s.subject),
+      labels,
       datasets: [
         {
           label: "Combined Subject Mastery %",
-          data: active.map((s) => s.combined_avg),
+          data: radarData,
           borderColor: c.quiz,
           backgroundColor: isDark ? "rgba(94, 234, 212, 0.2)" : "rgba(15, 118, 110, 0.18)",
         },
       ],
     },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      ...baseChartOptions(c),
       scales: {
         r: {
           min: 0,
@@ -97,7 +116,6 @@ export function buildSubjectRadarConfig(subjects: Schemas["SubjectMasteryRow"][]
           pointLabels: { color: c.tick },
         },
       },
-      plugins: { legend: { labels: { color: c.tick } } },
     },
   };
 }

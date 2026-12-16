@@ -73,15 +73,15 @@ class EssaySubmit(BaseModel):
 
 
 class CriterionScore(BaseModel):
-    """Single rubric criterion score returned as a list item by Gemini JSON output."""
+    """Single rubric criterion score returned as a list item by structured AI output."""
 
-    # List items avoid open `dict[str, float]` schemas that Gemini constrained decoding rejects.
+    # List items avoid open `dict[str, float]` schemas that structured-output providers may reject.
     name: str
     score: float
 
 
 class EssayEvaluationResult(BaseModel):
-    """Validated JSON structure returned by Gemini when grading a student essay."""
+    """Validated JSON structure returned by AI when grading a student essay."""
 
     score: int = Field(ge=0)
     criteria_scores: list[CriterionScore] = Field(default_factory=list)

@@ -3,6 +3,7 @@ import { Trash2 } from "@lucide/solid";
 import { For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { Pagination } from "@/components/Pagination";
+import { createSelectionMap } from "@/lib/format";
 
 export function QuizListPanel(props: {
   items: Schemas["QuizResponse"][];
@@ -15,6 +16,8 @@ export function QuizListPanel(props: {
   onDelete: (id: number) => void;
   onPageChange: (page: number) => void;
 }) {
+  const active = createSelectionMap(() => props.activeId);
+
   return (
     <div ref={(el) => autoAnimate(el)} class="space-y-3">
       <For each={props.items}>
@@ -22,7 +25,7 @@ export function QuizListPanel(props: {
           <div
             class={[
               "card-hover reading-surface flex items-start justify-between gap-2 rounded-2xl p-4",
-              props.activeId === q.id ? "border-brand ring-1 ring-brand" : "",
+              active[String(q.id)] ? "border-brand ring-1 ring-brand" : "",
             ]}
           >
             <button type="button" class="flex-1 text-left" onClick={() => props.onSelect(q.id)}>

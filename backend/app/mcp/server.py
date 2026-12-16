@@ -6,9 +6,10 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from pydantic import Field
+from sqlalchemy import select
 
 from app.core.database import AsyncSessionLocal
-from app.core.exceptions import NotFoundError, UnauthorizedError
+from app.core.exceptions import UnauthorizedError
 from app.core.schemas import DifficultyLevel, QuestionType, SlugField
 from app.core.security import extract_user_id_from_token
 from app.modules.auth.repositories import AuthRepository
@@ -17,8 +18,7 @@ from app.modules.chat.tools import (
     run_generate_practice_quiz,
     search_study_chunks,
 )
-from app.modules.materials.repositories import MaterialRepository
-from app.modules.materials.services import MaterialService
+from app.modules.materials.models import StudyMaterial
 
 
 async def _is_active_user(user_id: int) -> bool:
@@ -91,19 +91,28 @@ async def generate_practice_quiz(
 
 @mcp.resource("study-material://{material_id}")
 async def get_study_material_resource(material_id: int) -> str:
-    """Read complete study material content from PostgreSQL via `MaterialService`."""
+    """Read complete study material content directly from PostgreSQL without schema re-validation."""
     async with AsyncSessionLocal() as session:
-        try:
-            material = await MaterialService(MaterialRepository(session)).get_by_id(material_id)
-        except NotFoundError:
-            return f"Study material #{material_id} not found."
-
+        row = (
+            await session.execute(
+                select(
+                    StudyMaterial.title,
+                    StudyMaterial.subject,
+                    StudyMaterial.topic,
+                    StudyMaterial.difficulty,
+                    StudyMaterial.content,
+                ).where(StudyMaterial.id == material_id)
+            )
+        ).first()
+    if row is None:
+        return f"Study material #{material_id} not found."
+    title, subject, topic, difficulty, content = row
     return (
-        f"Title: {material.title}\n"
-        f"Subject: {material.subject}\n"
-        f"Topic: {material.topic}\n"
-        f"Difficulty: {material.difficulty}\n"
-        f"Content:\n{material.content}"
+        f"Title: {title}\n"
+        f"Subject: {subject}\n"
+        f"Topic: {topic}\n"
+        f"Difficulty: {difficulty}\n"
+        f"Content:\n{content}"
     )
 
 

@@ -1,6 +1,5 @@
 import autoAnimate from "@formkit/auto-animate";
 import { BookOpen, Sparkles } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import { createEffect, For, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { CopyButton } from "@/components/CopyButton";
@@ -26,7 +25,6 @@ export function ChatMessageList(props: {
   activeTool?: string | null;
   onPickPrompt?: (prompt: string) => void;
 }) {
-  const navigate = useNavigate();
   let listEl: HTMLDivElement | undefined;
 
   createEffect(
@@ -84,14 +82,13 @@ export function ChatMessageList(props: {
                 <div class="mt-2 flex flex-wrap gap-1.5 border-t border-edge pt-2">
                   <For each={msg.sources}>
                     {(src) => (
-                      <button
-                        type="button"
+                      <a
+                        href={`/materials?search=${encodeURIComponent(src)}`}
                         class="inline-flex items-center gap-1 rounded-full bg-brand/15 px-2.5 py-0.5 text-xs font-medium text-brand hover:underline"
-                        onClick={() => navigate(`/materials?search=${encodeURIComponent(src)}`)}
                       >
                         <BookOpen class="h-3 w-3" />
                         {src}
-                      </button>
+                      </a>
                     )}
                   </For>
                 </div>

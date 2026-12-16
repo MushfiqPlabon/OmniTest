@@ -1,8 +1,9 @@
 import { Equal } from "@lucide/solid";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, lazyModule } from "solid-js";
 import { CopyButton } from "@/components/CopyButton";
 
 const KEYS = ["7", "8", "9", "/", "4", "5", "6", "*", "1", "2", "3", "-", "0", ".", "(", ")", "+", "^", "sqrt(", "pi"];
+const loadExprEval = lazyModule(() => import("expr-eval"));
 
 export function CalculatorPad() {
   const [expr, setExpr] = createSignal("");
@@ -16,7 +17,7 @@ export function CalculatorPad() {
     if (!raw) return;
     setError("");
     try {
-      const { Parser } = await import("expr-eval");
+      const { Parser } = await loadExprEval();
       const val = String(Parser.evaluate(raw));
       setOutput(val);
       setHistory((prev) => [{ expr: raw, val }, ...prev].slice(0, 5));

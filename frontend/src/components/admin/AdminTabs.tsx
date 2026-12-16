@@ -1,4 +1,3 @@
-import { Search } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { AdminMaterialsTable } from "@/components/admin/AdminMaterialsTable";
@@ -6,8 +5,9 @@ import { AdminPromptsTable } from "@/components/admin/AdminPromptsTable";
 import { AdminQuizzesPanel } from "@/components/admin/AdminQuizzesPanel";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { EssayAdminDialog } from "@/components/essays/EssayAdminDialog";
-import { MaterialAdminDialog } from "@/components/materials/MaterialAdminDialog";
+import { MaterialAdminDialog } from "@/components/materials/MaterialForm";
 import { deleteMaterialById, useMaterialReingest } from "@/components/materials/materialSave";
+import { SearchInput } from "@/components/SearchInput";
 import { TabList } from "@/components/TabList";
 import { useFuzzyFilter } from "@/lib/useFuzzyFilter";
 import { useToast } from "@/state/toast";
@@ -53,17 +53,14 @@ export function AdminTabs(props: {
     <>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <TabList options={ADMIN_TABS} value={tab()} onChange={setTab} activeTone="accent" ariaLabel="Curriculum sections" />
-        <div class="relative w-full sm:max-w-xs">
-          <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            value={query()}
-            aria-label="Filter curriculum"
-            placeholder="Filter materials, quizzes, prompts..."
-            onInput={(e) => setQuery(e.currentTarget.value)}
-            class="w-full rounded-xl border border-edge bg-surface py-1.5 pr-3 pl-9 text-xs text-ink placeholder:text-muted"
-          />
-        </div>
+        <SearchInput
+          value={query()}
+          onInput={setQuery}
+          ariaLabel="Filter curriculum"
+          placeholder="Filter materials, quizzes, prompts..."
+          class="w-full sm:max-w-xs"
+          inputClass="py-1.5 text-xs"
+        />
       </div>
 
       <Show when={tab() === "materials"}>

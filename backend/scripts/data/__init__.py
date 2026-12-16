@@ -27,7 +27,7 @@ def load_markdown_materials() -> list[dict[str, str]]:
         content = file_path.read_text(encoding="utf-8").strip()
         if not content:
             continue
-        title = content.splitlines()[0].replace("#", "").strip() or file_path.stem
+        title = content.partition("\n")[0].replace("#", "").strip() or file_path.stem
         docs.append(
             {
                 "title": title,

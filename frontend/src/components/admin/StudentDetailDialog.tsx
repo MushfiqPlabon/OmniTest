@@ -1,5 +1,5 @@
 import { Printer } from "@lucide/solid";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { GlassDialog } from "@/components/GlassDialog";
 import { AsyncBoundary } from "@/components/States";
@@ -10,24 +10,35 @@ function StudentDetailBody(props: {
   userId: number;
   student?: Schemas["StudentRosterItem"] | null;
   toggling: boolean;
-  onToggleActive: (userId: number, nextActive: boolean) => void;
+  onToggleActive: (userId: number, nextActive: boolean) => void | Promise<void>;
 }) {
   const [tab, setTab] = createSignal<"quizzes" | "essays">("quizzes");
 
-  const detail = createMemo(async () => {
-    const [attRes, essRes, roster] = await Promise.all([
+  const submissions = createMemo(async () => {
+    const [attRes, essRes] = await Promise.all([
       unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { user_id: props.userId, limit: 100 } } })),
       unwrap(api.GET("/api/v1/essays", { params: { query: { user_id: props.userId, limit: 100 } } })),
-      props.student ? Promise.resolve(null) : unwrap(api.GET("/api/v1/analytics/students")),
     ]);
-    const info = props.student ?? roster?.find((r) => r.id === props.userId) ?? null;
-    return { info, attempts: attRes.items, essays: essRes.items };
+    return { attempts: attRes.items, essays: essRes.items };
   });
+
+  const fallbackStudent = createMemo(async () => {
+    if (props.student) return null;
+    const roster = await unwrap(api.GET("/api/v1/analytics/students"));
+    return roster.find((r) => r.id === props.userId) ?? null;
+  });
+
+  const info = () => props.student ?? fallbackStudent();
+
+  const handleToggle = async (s: Schemas["StudentRosterItem"]) => {
+    await props.onToggleActive(s.id, !s.is_active);
+    if (!props.student) void refresh(fallbackStudent);
+  };
 
   return (
     <AsyncBoundary label="Loading student submissions…" rows={3}>
       <div class="space-y-4">
-        <Show when={detail().info} keyed>
+        <Show when={info()} keyed>
           {(s) => (
             <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-edge bg-canvas p-3">
               <div>
@@ -35,11 +46,7 @@ function StudentDetailBody(props: {
                 <p class="text-[11px] text-muted">Joined {formatShortDate(s.created_at)}</p>
               </div>
               <div class="no-print flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  class="glass-btn inline-flex items-center gap-1 rounded-full border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink"
-                >
+                <button type="button" onClick={() => window.print()} class="glass-btn inline-flex items-center gap-1 rounded-full border border-edge bg-surface px-2.5 py-1 text-xs font-medium text-ink">
                   <Printer class="h-3 w-3" /> Print Report
                 </button>
                 <button
@@ -47,11 +54,8 @@ function StudentDetailBody(props: {
                   role="switch"
                   aria-checked={s.is_active ? "true" : "false"}
                   disabled={props.toggling}
-                  class={[
-                    "glass-btn rounded-full px-3 py-1 text-xs font-semibold",
-                    s.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger",
-                  ]}
-                  onClick={() => props.onToggleActive(s.id, !s.is_active)}
+                  class={["glass-btn rounded-full px-3 py-1 text-xs font-semibold", s.is_active ? "bg-ok/15 text-ok" : "bg-danger/15 text-danger"]}
+                  onClick={() => void handleToggle(s)}
                 >
                   {s.is_active ? "Active Account" : "Disabled"}
                 </button>
@@ -62,8 +66,8 @@ function StudentDetailBody(props: {
 
         <TabList
           options={[
-            { value: "quizzes" as const, label: `Quiz Attempts (${detail().attempts.length})` },
-            { value: "essays" as const, label: `Essay Submissions (${detail().essays.length})` },
+            { value: "quizzes" as const, label: `Quiz Attempts (${submissions().attempts.length})` },
+            { value: "essays" as const, label: `Essay Submissions (${submissions().essays.length})` },
           ]}
           value={tab()}
           onChange={setTab}
@@ -72,12 +76,9 @@ function StudentDetailBody(props: {
         />
 
         <Show when={tab() === "quizzes"}>
-          <Show
-            when={detail().attempts.length > 0}
-            fallback={<p class="text-xs text-muted">No quiz attempts submitted yet.</p>}
-          >
+          <Show when={submissions().attempts.length > 0} fallback={<p class="text-xs text-muted">No quiz attempts submitted yet.</p>}>
             <div class="divide-y divide-edge text-xs">
-              <For each={detail().attempts}>
+              <For each={submissions().attempts}>
                 {(a) => (
                   <div class="flex items-center justify-between py-2">
                     <div>
@@ -97,9 +98,9 @@ function StudentDetailBody(props: {
         </Show>
 
         <Show when={tab() === "essays"}>
-          <Show when={detail().essays.length > 0} fallback={<p class="text-xs text-muted">No essays submitted yet.</p>}>
+          <Show when={submissions().essays.length > 0} fallback={<p class="text-xs text-muted">No essays submitted yet.</p>}>
             <div class="space-y-2.5 text-xs">
-              <For each={detail().essays}>
+              <For each={submissions().essays}>
                 {(e) => (
                   <div class="rounded-xl border border-edge bg-canvas p-3">
                     <div class="mb-1 flex items-center justify-between">
@@ -128,7 +129,7 @@ export function StudentDetailDialog(props: {
   student?: Schemas["StudentRosterItem"] | null;
   toggling: boolean;
   onClose: () => void;
-  onToggleActive: (userId: number, nextActive: boolean) => void;
+  onToggleActive: (userId: number, nextActive: boolean) => void | Promise<void>;
 }) {
   return (
     <GlassDialog

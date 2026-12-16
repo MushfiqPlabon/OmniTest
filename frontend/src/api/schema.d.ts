@@ -391,7 +391,7 @@ export interface paths {
         put?: never;
         /**
          * Submit Essay
-         * @description Grade the student's essay submission via Gemini and store feedback & scores.
+         * @description Grade the student's essay submission via AI and store feedback & scores.
          */
         post: operations["submit_essay_api_v1_essays_prompts__prompt_id__submit_post"];
         delete?: never;
@@ -720,24 +720,12 @@ export interface components {
         };
         /** Body_upload_material_file_api_v1_materials_upload_post */
         Body_upload_material_file_api_v1_materials_upload_post: {
-            /** Title */
-            title: string;
-            /** Subject */
-            subject: string;
-            /** Topic */
-            topic: string;
             /**
              * File
              * Format: binary
              */
             file: string;
-            /**
-             * Difficulty
-             * @default medium
-             * @enum {string}
-             */
-            difficulty: "easy" | "medium" | "hard";
-        };
+        } & components["schemas"]["MaterialUploadMeta"];
         /**
          * CatalogCounts
          * @description Exact total counts of curriculum items.
@@ -1126,6 +1114,24 @@ export interface components {
             content?: string | null;
             /** Source */
             source?: string | null;
+        };
+        /**
+         * MaterialUploadMeta
+         * @description Multipart form metadata validated before uploaded file bytes are read.
+         */
+        MaterialUploadMeta: {
+            /** Subject */
+            subject: string;
+            /** Topic */
+            topic: string;
+            /**
+             * Difficulty
+             * @default medium
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
+            /** Title */
+            title: string;
         };
         /**
          * PaceForecast
@@ -2757,7 +2763,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Validation Error */

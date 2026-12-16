@@ -6,19 +6,16 @@ from typing import Annotated
 
 from pydantic import Field
 from pydantic_ai import Agent, RunContext
-from sqlalchemy import select
 
 from app.core.constants import MAX_CHAT_OUTPUT_TOKENS, MIN_RAG_SIMILARITY
 from app.core.database import AsyncSessionLocal
-from app.core.repository import build_score_stats_subquery
 from app.core.schemas import DifficultyLevel, JsonDict, QuestionType, SlugField, normalize_optional_slug
 from app.integrations.ai import get_chat_model, loop_cached
+from app.modules.chat.repositories import fetch_student_progress_stats
 from app.modules.chat.schemas import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs
-from app.modules.essays.models import Essay, EssayPrompt
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import KnowledgeChunkResponse
 from app.modules.materials.services import MaterialService
-from app.modules.quizzes.models import Quiz, QuizAttempt
 from app.modules.quizzes.repositories import QuizRepository
 from app.modules.quizzes.services import QuizService
 
@@ -71,23 +68,15 @@ async def run_search_study_materials(args: SearchMaterialsArgs) -> JsonDict:
 async def run_get_student_progress(user_id: int, args: GetProgressArgs) -> JsonDict:
     """Summarize quiz and essay analytics in a single SQL query for one student."""
     clean_subject = normalize_optional_slug(args.subject)
-    quiz_sq = build_score_stats_subquery(
-        QuizAttempt, user_id, parent_rel=QuizAttempt.quiz, parent_subject_col=Quiz.subject, subject=clean_subject, prefix="q"
-    )
-    essay_sq = build_score_stats_subquery(
-        Essay, user_id, parent_rel=Essay.prompt, parent_subject_col=EssayPrompt.subject, subject=clean_subject, prefix="e"
-    )
     async with AsyncSessionLocal() as session:
-        q_count, q_avg, e_count, e_avg = (
-            await session.execute(select(quiz_sq.c.q_count, quiz_sq.c.q_avg, essay_sq.c.e_count, essay_sq.c.e_avg))
-        ).one()
+        q_count, q_avg, e_count, e_avg = await fetch_student_progress_stats(session, user_id, clean_subject)
     return {
         "status": "success",
         "subject_filter": clean_subject,
-        "quiz_attempts": int(q_count or 0),
-        "avg_quiz_score": round(float(q_avg or 0.0), 1),
-        "essay_submissions": int(e_count or 0),
-        "avg_essay_score": round(float(e_avg or 0.0), 1),
+        "quiz_attempts": q_count,
+        "avg_quiz_score": round(q_avg or 0.0, 1),
+        "essay_submissions": e_count,
+        "avg_essay_score": round(e_avg or 0.0, 1),
     }
 
 

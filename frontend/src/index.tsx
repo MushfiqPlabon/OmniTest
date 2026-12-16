@@ -3,9 +3,10 @@ import "@/styles/glass.css";
 import "@/styles/reading.css";
 import "@/styles/print.css";
 import { GraduationCap } from "@lucide/solid";
-import { createRouter, defineRoutes } from "@solidjs/router";
+import { createRouter, defineRoutes, intentPreload } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import { Errored, isPending, Loading, lazy, createMemo, onSettled, Show } from "solid-js";
+import { AdminGuard } from "@/components/admin/AdminGuard";
 import { AppShell } from "@/components/AppShell";
 import { ErrorBanner, LoadingSkeleton } from "@/components/States";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -37,11 +38,18 @@ function HomeRoute() {
 }
 
 const AppRouter = createRouter({
+  preloadLinks: intentPreload(),
   routes: defineRoutes([
     { path: "/", component: HomeRoute },
-    { path: "/admin", component: AdminPage },
-    { path: "/admin/students", component: AdminStudentsPage },
-    { path: "/admin/curriculum", component: AdminCurriculumPage },
+    {
+      path: "/admin",
+      component: AdminGuard,
+      children: [
+        { path: "/", component: AdminPage },
+        { path: "/students", component: AdminStudentsPage },
+        { path: "/curriculum", component: AdminCurriculumPage },
+      ],
+    },
     { path: "/chat", component: ChatPage },
     { path: "/quizzes", component: QuizzesPage },
     { path: "/review", component: ReviewPage },

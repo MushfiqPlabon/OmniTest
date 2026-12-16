@@ -45,7 +45,7 @@ class EssayRepository(BaseRepository[EssayPrompt]):
             stmt = stmt.where(Essay.id < before_id)
 
         stmt = stmt.order_by(Essay.id.desc()).limit(limit + 1)
-        rows = (await self.session.execute(stmt)).all()
+        rows, next_before = slice_keyset((await self.session.execute(stmt)).all(), limit, lambda r: r[0])
         items = [
             EssayResponse(
                 id=eid,
@@ -61,4 +61,4 @@ class EssayRepository(BaseRepository[EssayPrompt]):
             )
             for eid, uid, pid, subj, text, score, max_score, feedback, crit, created_at in rows
         ]
-        return slice_keyset(items, limit, lambda item: item.id)
+        return items, next_before

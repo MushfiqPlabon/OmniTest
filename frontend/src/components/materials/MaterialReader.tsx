@@ -1,5 +1,4 @@
 import { ArrowLeft, Calculator, CheckSquare, MessageSquare, Printer } from "@lucide/solid";
-import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
@@ -18,7 +17,6 @@ interface MaterialReaderProps {
 }
 
 export function MaterialReader(props: MaterialReaderProps) {
-  const navigate = useNavigate();
   const [outline, setOutline] = createSignal<RenderedOutline>({ headings: [], wordCount: 0 });
   const [toolsOpen, setToolsOpen] = createSignal(false);
   let bodyEl: HTMLDivElement | undefined;
@@ -63,20 +61,18 @@ export function MaterialReader(props: MaterialReaderProps) {
           >
             <Calculator class="h-3.5 w-3.5" /> Formulas
           </button>
-          <button
-            type="button"
-            onClick={() => navigate(chatPromptUrl(`Quiz me on "${props.material.title}" (${props.material.subject}).`))}
+          <a
+            href={chatPromptUrl(`Quiz me on "${props.material.title}" (${props.material.subject}).`)}
             class="glass-btn inline-flex items-center gap-1 rounded-xl bg-brand px-3 py-1.5 text-xs font-medium text-brand-ink"
           >
             <MessageSquare class="h-3.5 w-3.5" /> Quiz Me on This Guide
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(`/quizzes?subject=${encodeURIComponent(props.material.subject)}`)}
+          </a>
+          <a
+            href={`/quizzes?subject=${encodeURIComponent(props.material.subject)}`}
             class="glass-btn inline-flex items-center gap-1 rounded-xl border border-edge bg-surface px-3 py-1.5 text-xs font-medium text-ink"
           >
             <CheckSquare class="h-3.5 w-3.5" /> Subject Quizzes
-          </button>
+          </a>
           <button
             type="button"
             onClick={() => window.print()}

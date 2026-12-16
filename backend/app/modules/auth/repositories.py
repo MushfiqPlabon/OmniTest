@@ -27,15 +27,19 @@ class AuthRepository(BaseRepository[User]):
         """Load one user + role for bearer verification without transferring `password_hash`."""
         return await self.get_by_id(user_id, options=(defer(User.password_hash),))
 
-    async def get_user_by_email(self, email: str) -> User | None:
-        """Look up a user case-insensitively by email, returning `None` if absent."""
-        stmt = select(User).where(User.email == email.strip().lower())
-        return (await self.session.execute(stmt)).scalars().first()
+    async def get_login_credentials(self, email: str) -> tuple[int, str, str, bool, str] | None:
+        """Fetch only the 5 columns needed for login without hydrating full ORM entities."""
+        stmt = (
+            select(User.id, User.email, Role.name, User.is_active, User.password_hash)
+            .join(User.role)
+            .where(User.email == email)
+        )
+        row = (await self.session.execute(stmt)).first()
+        return (int(row[0]), str(row[1]), str(row[2]), bool(row[3]), str(row[4])) if row else None
 
     async def get_signup_prereqs(self, email: str) -> tuple[int | None, bool]:
         """Return `(student_role_id, email_already_exists)` in one SQL round-trip."""
-        clean_email = email.strip().lower()
-        stmt = select(Role.id, exists(select(1).where(User.email == clean_email))).where(Role.name == "student")
+        stmt = select(Role.id, exists(select(1).where(User.email == email))).where(Role.name == "student")
         row = (await self.session.execute(stmt)).first()
         if row is None:
             return None, False

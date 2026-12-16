@@ -1,6 +1,9 @@
 import { Square, Volume2 } from "@lucide/solid";
 import { createSignal, onCleanup, Show } from "solid-js";
 
+const STRIP_MD_RE = /[$#*`_>]/g;
+const WS_RE = /\s+/g;
+
 export function ReadAloudButton(props: { text: string; label?: string }) {
   const supported =
     typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
@@ -22,10 +25,7 @@ export function ReadAloudButton(props: { text: string; label?: string }) {
       stop();
       return;
     }
-    const clean = props.text
-      .replace(/[$#*`_>]/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const clean = props.text.replace(STRIP_MD_RE, " ").replace(WS_RE, " ").trim();
     if (!clean) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(clean);

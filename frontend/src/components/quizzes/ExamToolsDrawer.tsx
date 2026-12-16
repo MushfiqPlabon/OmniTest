@@ -31,14 +31,12 @@ export function ExamToolsDrawer(props: { open: boolean; initialTab?: "calc" | "f
 
   return (
     <GlassDialog open={props.open} title="Exam Reference & Calculator" onClose={() => props.onClose()}>
-      <Show when={props.open}>
-        <div class="space-y-4">
-          <TabList options={TABS} value={tab()} onChange={setTab} ariaLabel="Exam tools" />
-          <Show when={tab() === "calc"} fallback={<MarkdownView content={FORMULA_MD} />}>
-            <CalculatorPad />
-          </Show>
-        </div>
-      </Show>
+      <div class="space-y-4">
+        <TabList options={TABS} value={tab()} onChange={setTab} ariaLabel="Exam tools" />
+        <Show when={tab() === "calc"} fallback={<MarkdownView content={FORMULA_MD} />}>
+          <CalculatorPad />
+        </Show>
+      </div>
     </GlassDialog>
   );
 }

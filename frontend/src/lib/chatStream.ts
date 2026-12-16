@@ -1,7 +1,7 @@
-import { ApiError, buildApiHeaders, buildApiUrl, handleUnauthorized, type Schemas } from "@/api/client";
+import { api, type Schemas, unwrap } from "@/api/client";
 import { isRecord } from "@/lib/format";
 
-export interface StreamHandlers {
+interface StreamHandlers {
   onMeta?: (sources: string[]) => void;
   onDelta: (chunk: string) => void;
   onToolStart?: (tool: string) => void;
@@ -21,10 +21,20 @@ const toToolCall = (raw: unknown): Schemas["ToolCallRecord"] | null => {
 const toStringList = (raw: unknown): string[] =>
   Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
 
+function extractDataJson(frame: string): string {
+  const trimmed = frame.trimStart();
+  if (trimmed.indexOf("\n") === -1) return trimmed.startsWith("data:") ? trimmed.slice(5).trimStart() : "";
+  const lines: string[] = [];
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("data:")) lines.push(line.slice(5).trimStart());
+  }
+  return lines.join("\n");
+}
+
 function dispatchFrame(frame: string, handlers: StreamHandlers): void {
-  const dataLines = frame.split("\n").filter((l) => l.startsWith("data:"));
-  if (dataLines.length === 0) return;
-  const parsed: unknown = JSON.parse(dataLines.map((l) => l.slice(5).trimStart()).join("\n"));
+  const jsonText = extractDataJson(frame);
+  if (!jsonText) return;
+  const parsed: unknown = JSON.parse(jsonText);
   if (!isRecord(parsed) || typeof parsed.type !== "string") return;
   if (parsed.type === "meta") handlers.onMeta?.(toStringList(parsed.sources));
   else if (parsed.type === "delta" && typeof parsed.delta === "string") handlers.onDelta(parsed.delta);
@@ -47,32 +57,51 @@ export async function streamChat(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(buildApiUrl("/api/v1/chat/stream"), {
-    method: "POST",
-    headers: buildApiHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(body),
-    ...(signal ? { signal } : {}),
-  });
-  if (!res.ok) {
-    if (res.status === 401) handleUnauthorized();
-    const errBody: unknown = await res.json().catch(() => null);
-    const msg = isRecord(errBody) && typeof errBody.message === "string" ? errBody.message : `Request failed (${res.status})`;
-    throw new ApiError(res.status, msg);
-  }
-  const reader = res.body?.getReader();
-  if (!reader) throw new Error("Streaming response body unavailable");
-  const decoder = new TextDecoder();
+  const stream = await unwrap(
+    api.POST("/api/v1/chat/stream", { body, parseAs: "stream", ...(signal ? { signal } : {}) }),
+  );
+  if (!stream) throw new Error("Streaming response body unavailable");
+  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
   let buf = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true }).replaceAll("\r\n", "\n");
-    let sep = buf.indexOf("\n\n");
-    while (sep !== -1) {
-      dispatchFrame(buf.slice(0, sep), handlers);
-      buf = buf.slice(sep + 2);
-      sep = buf.indexOf("\n\n");
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += value.includes("\r") ? value.replaceAll("\r\n", "\n") : value;
+      let offset = 0;
+      let sep = buf.indexOf("\n\n", offset);
+      while (sep !== -1) {
+        dispatchFrame(buf.slice(offset, sep), handlers);
+        offset = sep + 2;
+        sep = buf.indexOf("\n\n", offset);
+      }
+      if (offset > 0) buf = buf.slice(offset);
     }
+    if (buf.trim()) dispatchFrame(buf, handlers);
+  } finally {
+    await reader.cancel().catch(() => {});
   }
-  if (buf.trim()) dispatchFrame(buf, handlers);
+}
+
+export function createDeltaBatcher(onFlush: (chunk: string) => void) {
+  let rafId = 0;
+  const pending: string[] = [];
+  const flush = () => {
+    rafId = 0;
+    if (pending.length === 0) return;
+    const chunk = pending.join("");
+    pending.length = 0;
+    onFlush(chunk);
+  };
+  return {
+    push(delta: string) {
+      pending.push(delta);
+      if (!rafId) rafId = requestAnimationFrame(flush);
+    },
+    cancel() {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+      pending.length = 0;
+    },
+  };
 }

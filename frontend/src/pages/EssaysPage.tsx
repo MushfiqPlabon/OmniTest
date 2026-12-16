@@ -33,6 +33,9 @@ export function EssaysPage() {
       : { items: [], next_before_id: null as number | null },
   );
   const nextCursor = () => (olderEssays().cursor !== undefined ? olderEssays().cursor : (history().next_before_id ?? null));
+  const mergedHistory = createMemo(() =>
+    olderEssays().items.length ? [...history().items, ...olderEssays().items] : history().items,
+  );
   const resetHistory = () => {
     setOlderEssays({ items: [] });
     void refresh(history);
@@ -97,7 +100,7 @@ export function EssaysPage() {
             when={!viewHistory()}
             fallback={
               <EssayHistoryList
-                items={() => [...history().items, ...olderEssays().items]}
+                items={mergedHistory}
                 hasMore={() => nextCursor() !== null}
                 onLoadMore={() => void loadMoreHistory()}
                 onRetry={resetHistory}

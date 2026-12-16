@@ -21,12 +21,6 @@ class QuizRepository(BaseRepository[Quiz]):
         """Load one quiz with its ordered questions in one query batch, or raise 404."""
         return await self.get_or_404(quiz_id, "Quiz", options=(selectinload(Quiz.questions),))
 
-    async def save_attempt(self, attempt: QuizAttempt) -> QuizAttempt:
-        """Persist a graded quiz attempt and return the committed row."""
-        self.session.add(attempt)
-        await self.session.commit()
-        return attempt
-
     async def get_user_attempts(
         self,
         *,
@@ -56,7 +50,7 @@ class QuizRepository(BaseRepository[Quiz]):
             stmt = stmt.where(QuizAttempt.id < before_id)
 
         stmt = stmt.order_by(QuizAttempt.id.desc()).limit(limit + 1)
-        rows = (await self.session.execute(stmt)).all()
+        rows, next_before = slice_keyset((await self.session.execute(stmt)).all(), limit, lambda r: r[0])
         items = [
             UserAttemptSummaryResponse(
                 id=aid,
@@ -71,7 +65,7 @@ class QuizRepository(BaseRepository[Quiz]):
             )
             for aid, uid, qid, score, max_score, completed_at, qtitle, qsubj in rows
         ]
-        return slice_keyset(items, limit, lambda item: item.id)
+        return items, next_before
 
     async def get_quiz_attempts(
         self,
@@ -81,7 +75,7 @@ class QuizRepository(BaseRepository[Quiz]):
         limit: int = DEFAULT_HISTORY_LIMIT,
         before_id: int | None = None,
     ) -> tuple[list[AttemptSummaryResponse], int | None]:
-        """Fetch attempts for one quiz with student identity in a single `LEFT JOIN users`."""
+        """Fetch attempts for one quiz with student identity in a single `JOIN users`."""
         stmt = (
             select(
                 QuizAttempt.id,
@@ -92,7 +86,7 @@ class QuizRepository(BaseRepository[Quiz]):
                 QuizAttempt.max_score,
                 QuizAttempt.completed_at,
             )
-            .outerjoin(User, QuizAttempt.user_id == User.id)
+            .join(User, QuizAttempt.user_id == User.id)
             .where(QuizAttempt.quiz_id == quiz_id)
         )
         if user_id is not None:
@@ -101,7 +95,7 @@ class QuizRepository(BaseRepository[Quiz]):
             stmt = stmt.where(QuizAttempt.id < before_id)
 
         stmt = stmt.order_by(QuizAttempt.id.desc()).limit(limit + 1)
-        rows = (await self.session.execute(stmt)).all()
+        rows, next_before = slice_keyset((await self.session.execute(stmt)).all(), limit, lambda r: r[0])
         items = [
             AttemptSummaryResponse(
                 id=aid,
@@ -114,4 +108,4 @@ class QuizRepository(BaseRepository[Quiz]):
             )
             for aid, uid, sname, semail, score, max_score, completed_at in rows
         ]
-        return slice_keyset(items, limit, lambda item: item.id)
+        return items, next_before

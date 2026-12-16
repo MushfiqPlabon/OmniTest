@@ -38,12 +38,8 @@ class AuthService:
 
     async def login(self, req: LoginRequest) -> TokenResponse:
         """Authenticate email + password in constant time and issue a Bearer token."""
-        user = await self.repo.get_user_by_email(req.email)
-        user_id = user.id if user else 0
-        email = user.email if user else ""
-        role_name = user.role_name if user else "student"
-        is_active = user.is_active if user else False
-        stored_hash = user.password_hash if user else None
+        creds = await self.repo.get_login_credentials(req.email)
+        user_id, email, role_name, is_active, stored_hash = creds if creds else (0, "", "student", False, None)
         await self.repo.release_transaction()
 
         is_valid = await verify_password_async(req.password, stored_hash)

@@ -3,7 +3,7 @@
 What it provides:
 1. `engine`: manages PostgreSQL connections using `asyncpg`.
 2. `AsyncSessionLocal`: opens fresh async sessions for requests and background tools.
-3. `release_transaction()`: ends read transactions before slow Gemini API network calls.
+3. `release_transaction()`: ends read transactions before slow AI API network calls.
 4. `get_db_session()`: FastAPI `Depends` helper supplying one request-scoped session.
 """
 
@@ -25,7 +25,7 @@ AsyncSessionLocal = async_sessionmaker(bind=engine, expire_on_commit=False, auto
 
 
 async def release_transaction(session: AsyncSession) -> None:
-    """Close any open read transaction before waiting on a slow Gemini API call."""
+    """Close any open read transaction before waiting on a slow AI API call."""
     if session.in_transaction():
         await session.rollback()
 

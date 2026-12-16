@@ -1,12 +1,10 @@
 """SQLAlchemy ORM tables for study guides (`study_materials`) and RAG chunks (`knowledge_chunks`)."""
 
-from datetime import datetime
-
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.base import CurriculumMixin, IdBase, TimestampMixin, utc_now
+from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin
 from app.core.constants import EMBEDDING_DIM
 
 
@@ -31,8 +29,8 @@ class StudyMaterial(IdBase, CurriculumMixin, TimestampMixin):
     source: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
 
-class KnowledgeChunk(IdBase):
-    """Text segment (~500 chars) + 384-d Gemini embedding vector used for pgvector RAG."""
+class KnowledgeChunk(IdBase, CreatedAtMixin):
+    """Text segment (~500 chars) + 384-d embedding vector used for Hybrid RAG."""
 
     __tablename__ = "knowledge_chunks"
     __table_args__ = (
@@ -42,6 +40,11 @@ class KnowledgeChunk(IdBase):
             postgresql_using="hnsw",
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index(
+            "ix_knowledge_chunks_content_fts",
+            text("to_tsvector('english', content)"),
+            postgresql_using="gin",
+        ),
     )
 
     material_id: Mapped[int] = mapped_column(
@@ -50,4 +53,3 @@ class KnowledgeChunk(IdBase):
     content: Mapped[str] = mapped_column(Text, nullable=False)
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)

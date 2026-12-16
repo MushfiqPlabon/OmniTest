@@ -1,6 +1,7 @@
 import type { JSX } from "@solidjs/web";
+import { For } from "solid-js";
 
-export interface TabOption<T extends string> {
+interface TabOption<T extends string> {
   value: T;
   label: string;
   icon?: JSX.Element;
@@ -30,32 +31,35 @@ export function TabList<T extends string>(props: {
 
   return (
     <div class={wrapCls()} role="tablist" aria-label={props.ariaLabel}>
-      {props.options.map((opt) => {
-        const selected = () => props.value === opt.value;
-        const btnCls = () => {
-          if (props.variant === "underline") {
-            return "border-b-2 border-transparent pb-2 font-medium text-muted aria-selected:border-accent aria-selected:text-ink";
-          }
-          const pad = props.variant === "grid" ? "rounded-lg py-2 text-sm font-medium" : "rounded-lg px-3 py-1.5 font-medium";
-          return [
-            "inline-flex items-center justify-center gap-1.5 transition-colors",
-            pad,
-            selected() ? activeCls() : "text-muted hover:text-ink",
-          ].join(" ");
-        };
-        return (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={selected() ? "true" : "false"}
-            class={btnCls()}
-            onClick={() => props.onChange(opt.value)}
-          >
-            {opt.icon}
-            {opt.label}
-          </button>
-        );
-      })}
+      <For each={props.options} keyed={(o) => o.value}>
+        {(opt) => {
+          const o = opt();
+          const selected = () => props.value === o.value;
+          const btnCls = () => {
+            if (props.variant === "underline") {
+              return "border-b-2 border-transparent pb-2 font-medium text-muted aria-selected:border-accent aria-selected:text-ink";
+            }
+            const pad = props.variant === "grid" ? "rounded-lg py-2 text-sm font-medium" : "rounded-lg px-3 py-1.5 font-medium";
+            return [
+              "inline-flex items-center justify-center gap-1.5 transition-colors",
+              pad,
+              selected() ? activeCls() : "text-muted hover:text-ink",
+            ].join(" ");
+          };
+          return (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={selected() ? "true" : "false"}
+              class={btnCls()}
+              onClick={() => props.onChange(o.value)}
+            >
+              {o.icon}
+              {o.label}
+            </button>
+          );
+        }}
+      </For>
     </div>
   );
 }

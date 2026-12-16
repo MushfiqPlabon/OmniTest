@@ -2,6 +2,7 @@ import { Plus, Trash2 } from "@lucide/solid";
 import { type Accessor, For } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { AsyncBoundary } from "@/components/States";
+import { createSelectionMap } from "@/lib/format";
 
 interface SidebarProps {
   sessions: Accessor<Schemas["SessionResponse"][]>;
@@ -13,6 +14,8 @@ interface SidebarProps {
 }
 
 export function ChatSessionSidebar(props: SidebarProps) {
+  const active = createSelectionMap(() => props.activeId);
+
   return (
     <aside class="reading-surface flex h-fit flex-col gap-3 rounded-2xl p-4 lg:max-h-[75dvh]">
       <div class="flex items-center justify-between">
@@ -36,7 +39,7 @@ export function ChatSessionSidebar(props: SidebarProps) {
                   type="button"
                   class={[
                     "min-w-0 flex-1 truncate rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors",
-                    props.activeId === s.id ? "bg-brand text-brand-ink" : "text-ink hover:bg-canvas",
+                    active[String(s.id)] ? "bg-brand text-brand-ink" : "text-ink hover:bg-canvas",
                   ]}
                   onClick={() => props.onSelect(s.id)}
                 >

@@ -9,15 +9,14 @@ import logging
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
+from pydantic import ValidationError as PydanticValidationError
 from pydantic_ai.exceptions import ModelHTTPError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.schemas import ErrorResponse, JsonDict, format_validation_errors
 
 logger = logging.getLogger("omnitest.errors")
-
-_HTTP_ERROR_TYPES = {401: "unauthorized", 403: "forbidden", 404: "not_found", 409: "conflict", 422: "validation_error"}
 
 
 class AppException(Exception):
@@ -70,35 +69,38 @@ class ValidationError(AppException):
     error_type = "validation_error"
 
 
+_HTTP_ERROR_TYPES = {cls.status_code: cls.error_type for cls in AppException.__subclasses__()}
+
+
 def _error_response(
     status_code: int,
     error: str,
     message: str,
     details: JsonDict | None = None,
     headers: Mapping[str, str] | None = None,
-) -> JSONResponse:
-    """Build a uniform JSON-safe `ErrorResponse` HTTP payload."""
-    body = ErrorResponse(error=error, message=message, details=details or {}).model_dump(mode="json", fallback=str)
-    return JSONResponse(status_code=status_code, content=body, headers=headers)
+) -> Response:
+    """Build a uniform JSON-safe `ErrorResponse` HTTP payload in a single Rust JSON pass."""
+    content = ErrorResponse(error=error, message=message, details=details or {}).model_dump_json(fallback=str)
+    return Response(content=content, status_code=status_code, media_type="application/json", headers=headers)
 
 
-async def app_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def app_exception_handler(request: Request, exc: Exception) -> Response:
     """Convert any `AppException` subclass into a uniform `ErrorResponse` JSON response."""
     if not isinstance(exc, AppException):
         raise exc
     return _error_response(exc.status_code, exc.error_type, exc.message, exc.details, exc.headers)
 
 
-async def validation_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Convert FastAPI request validation errors into a uniform 422 `ErrorResponse`."""
-    if not isinstance(exc, RequestValidationError):
+async def validation_exception_handler(request: Request, exc: Exception) -> Response:
+    """Convert request or Pydantic schema validation errors into a uniform 422 `ErrorResponse`."""
+    if not isinstance(exc, (RequestValidationError, PydanticValidationError)):
         raise exc
     return _error_response(
         422, "validation_error", "Invalid request parameters or payload", {"errors": format_validation_errors(exc.errors())}
     )
 
 
-async def http_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def http_exception_handler(request: Request, exc: Exception) -> Response:
     """Convert Starlette/FastAPI HTTP exceptions while preserving status and response headers."""
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -106,7 +108,7 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     return _error_response(exc.status_code, error_type, str(exc.detail), headers=exc.headers)
 
 
-def _map_ai_status(upstream_code: int) -> tuple[int, str, str]:
+def map_ai_status(upstream_code: int) -> tuple[int, str, str]:
     """Map an upstream AI HTTP status code into a safe status, error slug, and message."""
     if upstream_code == 429:
         return 429, "ai_rate_limited", "AI service rate limit exceeded. Please try again shortly."
@@ -115,7 +117,7 @@ def _map_ai_status(upstream_code: int) -> tuple[int, str, str]:
     return 502, "ai_upstream_error", "AI service request failed. Check AI provider configuration."
 
 
-async def ai_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def ai_exception_handler(request: Request, exc: Exception) -> Response:
     """Map upstream AI provider failures into sanitized 429/503/502 `ErrorResponse` payloads."""
     if not isinstance(exc, ModelHTTPError):
         raise exc
@@ -127,11 +129,11 @@ async def ai_exception_handler(request: Request, exc: Exception) -> JSONResponse
         request.url.path,
         exc.model_name,
     )
-    status_code, error_type, message = _map_ai_status(upstream_code)
+    status_code, error_type, message = map_ai_status(upstream_code)
     return _error_response(status_code, error_type, message, {"upstream_status": upstream_code})
 
 
-async def generic_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+async def generic_exception_handler(request: Request, exc: Exception) -> Response:
     """Log unexpected server errors privately and return a sanitized 500 JSON payload."""
     logger.exception("Unhandled exception on %s %s", request.method, request.url.path, exc_info=exc)
     return _error_response(500, "internal_server_error", "An unexpected error occurred. Please try again later.")
@@ -141,6 +143,7 @@ def register_exception_handlers(app: FastAPI) -> None:
     """Register all global FastAPI exception mappers in one place."""
     app.add_exception_handler(AppException, app_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
+    app.add_exception_handler(PydanticValidationError, validation_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(ModelHTTPError, ai_exception_handler)
     app.add_exception_handler(Exception, generic_exception_handler)

@@ -28,7 +28,7 @@ function buildCoverage(
   for (const m of materials) touch(m.subject).materials += 1;
   for (const q of quizzes) touch(q.subject).quizzes += 1;
   for (const p of prompts) touch(p.subject).prompts += 1;
-  return Array.from(map.values()).toSorted((a, b) => textCollator.compare(a.subject, b.subject));
+  return Array.from(map.values()).sort((a, b) => textCollator.compare(a.subject, b.subject));
 }
 
 export function CurriculumCoverageCard(props: {

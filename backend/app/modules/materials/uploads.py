@@ -3,21 +3,13 @@
 from pathlib import Path
 
 from fastapi import UploadFile
-from pydantic import ValidationError as PydanticValidationError
 
 from app.core.constants import ALLOWED_UPLOAD_EXTENSIONS, MAX_UPLOAD_BYTES
 from app.core.exceptions import ValidationError
-from app.core.schemas import DifficultyLevel, format_validation_errors
-from app.modules.materials.schemas import MaterialCreate
+from app.modules.materials.schemas import MaterialCreate, MaterialUploadMeta
 
 
-async def parse_uploaded_material(
-    file: UploadFile,
-    title: str,
-    subject: str,
-    topic: str,
-    difficulty: DifficultyLevel,
-) -> MaterialCreate:
+async def parse_uploaded_material(file: UploadFile, meta: MaterialUploadMeta) -> MaterialCreate:
     """Validate uploaded extension, 2 MB size cap, UTF-8 text, and DTO fields."""
     raw_name = Path(file.filename or "upload.txt").name
     if Path(raw_name).suffix.lower() not in ALLOWED_UPLOAD_EXTENSIONS:
@@ -31,17 +23,11 @@ async def parse_uploaded_material(
         content_text = content_bytes.decode("utf-8").strip()
     except UnicodeDecodeError:
         raise ValidationError("Uploaded file must be valid UTF-8 text") from None
-    try:
-        return MaterialCreate(
-            title=title,
-            subject=subject,
-            topic=topic,
-            difficulty=difficulty,
-            content=content_text,
-            source=raw_name[:255],
-        )
-    except PydanticValidationError as exc:
-        raise ValidationError(
-            "Invalid uploaded study material fields",
-            details={"errors": format_validation_errors(exc.errors())},
-        ) from None
+    return MaterialCreate(
+        title=meta.title,
+        subject=meta.subject,
+        topic=meta.topic,
+        difficulty=meta.difficulty,
+        content=content_text,
+        source=raw_name[:255],
+    )

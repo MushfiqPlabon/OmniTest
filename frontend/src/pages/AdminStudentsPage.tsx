@@ -1,14 +1,13 @@
 import { useSearchParams } from "@solidjs/router";
 import { action, createMemo, createOptimistic, createSignal, isPending, onSettled, refresh } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
-import { AdminGuard } from "@/components/admin/AdminGuard";
 import { AdminStudentsHeader } from "@/components/admin/AdminStudentsHeader";
 import { AdminStudentsTable, type SortDir, type StudentSortKey } from "@/components/admin/AdminStudentsTable";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
-import { buildStudentCsvRows, type FilterMode, sortStudents } from "@/components/admin/studentRoster";
+import { buildStudentCsvRows, type FilterMode, setStudentActive, sortStudents } from "@/components/admin/studentRoster";
 import { AsyncBoundary } from "@/components/States";
 import { downloadCsv } from "@/lib/exportCsv";
-import { errorMessage, nextSortDir } from "@/lib/format";
+import { errorMessage } from "@/lib/format";
 import { useFuzzyFilter } from "@/lib/useFuzzyFilter";
 import { registerPaletteAction, syncStudentPalette, unregisterPaletteAction, usePaletteSync } from "@/state/commandRegistry";
 import { useToast } from "@/state/toast";
@@ -31,12 +30,7 @@ export function AdminStudentsPage() {
     setBusy(true);
     setOptimisticActive((prev) => ({ ...prev, [userId]: nextActive }));
     try {
-      yield unwrap(
-        api.PATCH("/api/v1/auth/users/{user_id}", {
-          params: { path: { user_id: userId } },
-          body: { is_active: nextActive },
-        }),
-      );
+      yield setStudentActive(userId, nextActive);
       toast.push(nextActive ? "Student enabled" : "Student disabled", "info");
       yield refresh(roster);
     } catch (err) {
@@ -44,24 +38,31 @@ export function AdminStudentsPage() {
     }
   });
 
-  const effectiveRoster = createMemo<Schemas["StudentRosterItem"][]>(() => {
+  const searched = useFuzzyFilter(roster, ["full_name", "email"], query);
+  const effectiveSearched = createMemo(() => {
     const opt = optimisticActive();
-    return roster().map((s) => {
-      const next = opt[s.id];
-      return next !== undefined ? { ...s, is_active: next } : s;
-    });
+    const base = searched();
+    if (Object.keys(opt).length === 0) return base;
+    return base.map((s) => (opt[s.id] !== undefined ? { ...s, is_active: opt[s.id]! } : s));
   });
-  const searched = useFuzzyFilter(effectiveRoster, ["full_name", "email"], query);
-  const visibleRows = createMemo(() => sortStudents(searched(), mode(), sortKey(), sortDir()));
-  const studentById = createMemo(() => new Map(effectiveRoster().map((s) => [s.id, s])));
+  const visibleRows = createMemo(() => sortStudents(effectiveSearched(), mode(), sortKey(), sortDir()));
+  const studentById = createMemo(() => {
+    const opt = optimisticActive();
+    const map = new Map<number, Schemas["StudentRosterItem"]>();
+    for (const s of roster()) {
+      const next = opt[s.id];
+      map.set(s.id, next !== undefined ? { ...s, is_active: next } : s);
+    }
+    return map;
+  });
 
   const selectedStudent = createMemo(() => {
     const id = selectedId();
     return id === null ? null : (studentById().get(id) ?? null);
   });
 
-  const handleSort = (key: StudentSortKey) => {
-    setSortDir(nextSortDir(sortKey(), sortDir(), key));
+  const handleSort = (key: StudentSortKey, nextDir: SortDir) => {
+    setSortDir(nextDir);
     setSortKey(key);
   };
 
@@ -89,37 +90,35 @@ export function AdminStudentsPage() {
   });
 
   return (
-    <AdminGuard>
-      <div class="space-y-6">
-        <AdminStudentsHeader
-          query={query()}
-          mode={mode()}
-          onQueryChange={handleQueryChange}
-          onModeChange={setMode}
-          onExportCsv={exportCsv}
-        />
+    <div class="space-y-6">
+      <AdminStudentsHeader
+        query={query()}
+        mode={mode()}
+        onQueryChange={handleQueryChange}
+        onModeChange={setMode}
+        onExportCsv={exportCsv}
+      />
 
-        <AsyncBoundary label="Loading student directory..." rows={4} onRetry={() => void refresh(roster)}>
-          <div class={isPending(() => roster()) ? "opacity-60 transition-opacity" : "transition-opacity"}>
-            <AdminStudentsTable
-              items={visibleRows()}
-              sortKey={sortKey()}
-              sortDir={sortDir()}
-              onSort={handleSort}
-              toggling={busy()}
-              onToggleActive={(uid, next) => void toggleStatus(uid, next)}
-              onInspect={(uid) => setSelectedId(uid)}
-            />
-          </div>
-          <StudentDetailDialog
-            userId={selectedId()}
-            student={selectedStudent()}
+      <AsyncBoundary label="Loading student directory..." rows={4} onRetry={() => void refresh(roster)}>
+        <div class={isPending(() => roster()) ? "opacity-60 transition-opacity" : "transition-opacity"}>
+          <AdminStudentsTable
+            items={visibleRows()}
+            sortKey={sortKey()}
+            sortDir={sortDir()}
+            onSort={handleSort}
             toggling={busy()}
-            onClose={() => setSelectedId(null)}
             onToggleActive={(uid, next) => void toggleStatus(uid, next)}
+            onInspect={(uid) => setSelectedId(uid)}
           />
-        </AsyncBoundary>
-      </div>
-    </AdminGuard>
+        </div>
+        <StudentDetailDialog
+          userId={selectedId()}
+          student={selectedStudent()}
+          toggling={busy()}
+          onClose={() => setSelectedId(null)}
+          onToggleActive={(uid, next) => void toggleStatus(uid, next)}
+        />
+      </AsyncBoundary>
+    </div>
   );
 }

@@ -9,24 +9,23 @@ from app.core.database import get_db_session
 from app.modules.analytics.admin_schemas import AdminAnalyticsResponse, StudentRosterItem
 from app.modules.analytics.repositories import AnalyticsRepository
 from app.modules.analytics.schemas import StudentAnalyticsResponse
-from app.modules.analytics.services import AnalyticsService
 from app.modules.auth.dependencies import CurrentUser, require_admin
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
 
 
-def get_analytics_service(session: AsyncSession = Depends(get_db_session)) -> AnalyticsService:
-    """Create a per-request `AnalyticsService` backed by `AnalyticsRepository`."""
-    return AnalyticsService(AnalyticsRepository(session))
+def get_analytics_repo(session: AsyncSession = Depends(get_db_session)) -> AnalyticsRepository:
+    """Create a per-request `AnalyticsRepository`."""
+    return AnalyticsRepository(session)
 
 
-AnalyticsServiceDep = Annotated[AnalyticsService, Depends(get_analytics_service)]
+AnalyticsRepoDep = Annotated[AnalyticsRepository, Depends(get_analytics_repo)]
 
 
 @router.get("/me", response_model=StudentAnalyticsResponse, status_code=status.HTTP_200_OK)
-async def get_my_analytics(current_user: CurrentUser, service: AnalyticsServiceDep) -> StudentAnalyticsResponse:
+async def get_my_analytics(current_user: CurrentUser, repo: AnalyticsRepoDep) -> StudentAnalyticsResponse:
     """Return SQL-computed readiness analytics for the logged-in user."""
-    return await service.get_student_analytics(current_user.id)
+    return await repo.get_student_analytics(current_user.id)
 
 
 @router.get(
@@ -35,9 +34,9 @@ async def get_my_analytics(current_user: CurrentUser, service: AnalyticsServiceD
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_admin)],
 )
-async def get_admin_analytics(service: AnalyticsServiceDep) -> AdminAnalyticsResponse:
+async def get_admin_analytics(repo: AnalyticsRepoDep) -> AdminAnalyticsResponse:
     """Return uncapped institutional cohort analytics (admin only)."""
-    return await service.get_admin_analytics()
+    return await repo.get_admin_analytics()
 
 
 @router.get(
@@ -46,6 +45,6 @@ async def get_admin_analytics(service: AnalyticsServiceDep) -> AdminAnalyticsRes
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_admin)],
 )
-async def get_student_roster(service: AnalyticsServiceDep) -> list[StudentRosterItem]:
+async def get_student_roster(repo: AnalyticsRepoDep) -> list[StudentRosterItem]:
     """Return full student directory with SQL window z-scores (admin only)."""
-    return await service.get_student_roster()
+    return await repo.get_roster()

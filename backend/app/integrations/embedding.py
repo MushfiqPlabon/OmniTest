@@ -1,5 +1,6 @@
 """Provider-agnostic OpenAI-compatible embedding helper backed by `pydantic-ai` `Embedder`."""
 
+import asyncio
 from collections.abc import Sequence
 from itertools import batched
 
@@ -26,16 +27,22 @@ def get_embedder() -> Embedder:
 
 
 async def embed_texts(texts: Sequence[str], *, is_query: bool = False) -> list[list[float]]:
-    """Embed text chunks in stdlib `batched()` slices into normalized `EMBEDDING_DIM`-d vectors."""
+    """Embed text chunks in concurrent `batched()` slices into normalized `EMBEDDING_DIM`-d vectors."""
     if not texts:
         return []
     embedder = get_embedder()
-    results: list[list[float]] = []
-    for chunk_slice in batched(texts, EMBEDDING_BATCH_SIZE):
-        batch = list(chunk_slice)
-        resp = await (embedder.embed_query(batch) if is_query else embedder.embed_documents(batch))
-        results.extend(normalize_vector(list(vec)) for vec in resp.embeddings)
-    return results
+    batches = [list(chunk_slice) for chunk_slice in batched(texts, EMBEDDING_BATCH_SIZE)]
+    sem = asyncio.Semaphore(4)
+
+    async def _embed_one(batch: list[str]) -> list[list[float]]:
+        async with sem:
+            resp = await (embedder.embed_query(batch) if is_query else embedder.embed_documents(batch))
+            return [normalize_vector(vec) for vec in resp.embeddings]
+
+    if len(batches) == 1:
+        return await _embed_one(batches[0])
+    groups = await asyncio.gather(*(_embed_one(b) for b in batches))
+    return [vec for group in groups for vec in group]
 
 
 async def embed_query(query: str) -> list[float]:

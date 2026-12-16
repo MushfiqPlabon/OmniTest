@@ -10,8 +10,6 @@ export function MaterialToc(props: { outline: RenderedOutline }) {
     () => props.outline,
     (outline) => {
       if (!navEl || typeof window === "undefined" || outline.headings.length === 0) return;
-      const links = [...navEl.querySelectorAll<HTMLAnchorElement>("a")];
-      if (links.length === 0) return;
 
       let activeLink: HTMLAnchorElement | undefined;
       const setActive = (next: HTMLAnchorElement | undefined) => {
@@ -34,6 +32,8 @@ export function MaterialToc(props: { outline: RenderedOutline }) {
         return () => document.removeEventListener("scrollend", sync);
       }
 
+      const links = navEl.querySelectorAll<HTMLAnchorElement>("a");
+      if (links.length === 0) return;
       const linkById = new Map<string, HTMLAnchorElement>();
       for (const a of links) {
         const href = a.getAttribute("href");

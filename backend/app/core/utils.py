@@ -10,8 +10,9 @@ def normalize_vector(raw_values: Sequence[float]) -> list[float]:
     """L2-normalize an embedding vector in O(d) time and check `EMBEDDING_DIM`."""
     if len(raw_values) != EMBEDDING_DIM:
         raise ValueError(f"Expected {EMBEDDING_DIM}-dimensional embedding vector, got {len(raw_values)}")
-    norm = math.hypot(*raw_values) or 1.0
-    return [float(x) / norm for x in raw_values]
+    norm = math.hypot(*raw_values)
+    inv = 1.0 / norm if norm else 1.0
+    return [x * inv for x in raw_values]
 
 
 def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHUNK_OVERLAP) -> list[str]:
@@ -25,7 +26,8 @@ def chunk_text(text: str, chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHU
     while start < n:
         end = min(start + chunk_size, n)
         if end < n:
-            split_at = max(text.rfind(" ", start, end), text.rfind("\n", start, end))
+            sp = text.rfind(" ", start, end)
+            split_at = max(sp, text.rfind("\n", max(sp, start), end))
             if split_at > start + overlap:
                 end = split_at
         chunk = text[start:end].strip()

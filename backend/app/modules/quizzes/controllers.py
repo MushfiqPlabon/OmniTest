@@ -5,11 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import get_db_session
 from app.core.dependencies import KeysetPaging, PageParams
 from app.core.schemas import KeysetPage
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
-from app.modules.quizzes.dependencies import get_quiz_service
+from app.modules.quizzes.repositories import QuizRepository
 from app.modules.quizzes.schemas import (
     AttemptCreate,
     AttemptResponse,
@@ -24,6 +26,13 @@ from app.modules.quizzes.schemas import (
 from app.modules.quizzes.services import QuizService
 
 router = APIRouter(prefix="/quizzes", tags=["Quizzes"])
+
+
+def get_quiz_service(session: AsyncSession = Depends(get_db_session)) -> QuizService:
+    """Provide a `QuizService` instance wired with `QuizRepository`."""
+    return QuizService(QuizRepository(session))
+
+
 QuizServiceDep = Annotated[QuizService, Depends(get_quiz_service)]
 
 

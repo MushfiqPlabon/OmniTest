@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { api, type Schemas, unwrap, uploadMaterialFile } from "@/api/client";
+import { api, type Schemas, unwrap } from "@/api/client";
 import { type Difficulty, errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
 
@@ -39,18 +39,11 @@ export async function saveMaterialSubmission(opts: {
     fd.append("topic", payload.topic);
     fd.append("difficulty", payload.difficulty);
     fd.append("file", opts.file);
-    await uploadMaterialFile(fd);
+    await unwrap(api.POST("/api/v1/materials/upload", { body: fd as never, bodySerializer: () => fd }));
     return "Material uploaded & ingested";
   }
   await unwrap(api.POST("/api/v1/materials", { body: payload }));
   return "Study material created";
-}
-
-export async function reingestMaterialById(id: number): Promise<number> {
-  const res = await unwrap(
-    api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }),
-  );
-  return res.chunks_created;
 }
 
 export async function deleteMaterialById(id: number) {
@@ -64,7 +57,8 @@ export function useMaterialReingest() {
   const reingest = async (id: number) => {
     setIngestingId(id);
     try {
-      toast.push(`Re-ingested (${await reingestMaterialById(id)} chunks indexed)`, "success");
+      const res = await unwrap(api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }));
+      toast.push(`Re-ingested (${res.chunks_created} chunks indexed)`, "success");
     } catch (err) {
       toast.push(errorMessage(err, "Re-ingest failed"), "error");
     } finally {

@@ -1,6 +1,7 @@
-import { Download, Search, Users } from "@lucide/solid";
+import { Download, Users } from "@lucide/solid";
 import { AdminPageBanner } from "@/components/admin/AdminBanner";
 import type { FilterMode } from "@/components/admin/studentRoster";
+import { SearchInput } from "@/components/SearchInput";
 
 const MODES: readonly [FilterMode, string][] = [
   ["all", "All"],
@@ -35,17 +36,13 @@ export function AdminStudentsHeader(props: {
       />
 
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="relative min-w-[16rem] flex-1 sm:max-w-xs">
-          <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-          <input
-            type="search"
-            value={props.query}
-            aria-label="Search students by name or email"
-            placeholder="Fuzzy search name or email..."
-            onInput={(e) => props.onQueryChange(e.currentTarget.value)}
-            class="w-full rounded-xl border border-edge bg-surface py-2 pr-3 pl-9 text-sm text-ink placeholder:text-muted"
-          />
-        </div>
+        <SearchInput
+          value={props.query}
+          onInput={(q) => props.onQueryChange(q)}
+          ariaLabel="Search students by name or email"
+          placeholder="Fuzzy search name or email..."
+          class="min-w-[16rem] flex-1 sm:max-w-xs"
+        />
         <div class="flex flex-wrap gap-1.5 text-xs">
           {MODES.map(([key, label]) => (
             <button

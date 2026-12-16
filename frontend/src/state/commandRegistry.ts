@@ -68,14 +68,12 @@ export function clearPaletteRegistry() {
 }
 
 export function collectPaletteEntries(isAdmin: boolean): PaletteEntry[] {
-  const base = isAdmin ? ADMIN_NAV : STUDENT_NAV;
-  const entities = Object.values(entityGroups()).flat();
-  return [
-    ...base,
-    ...BUILT_IN_ACTIONS,
-    ...extraActions().filter((a) => !a.adminOnly || isAdmin),
-    ...entities.filter((e) => !e.adminOnly || isAdmin),
-  ];
+  const out: PaletteEntry[] = [...(isAdmin ? ADMIN_NAV : STUDENT_NAV), ...BUILT_IN_ACTIONS];
+  for (const a of extraActions()) if (!a.adminOnly || isAdmin) out.push(a);
+  for (const group of Object.values(entityGroups())) {
+    for (const e of group) if (!e.adminOnly || isAdmin) out.push(e);
+  }
+  return out;
 }
 
 export function usePaletteSync<T>(readReady: () => T, sync: (val: NonNullable<T>) => void) {

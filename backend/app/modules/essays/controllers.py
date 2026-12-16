@@ -5,11 +5,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from fastapi_filter import FilterDepends
 from fastapi_pagination import Page
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import get_db_session
 from app.core.dependencies import KeysetPaging, PageParams
 from app.core.schemas import KeysetPage
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
-from app.modules.essays.dependencies import get_essay_service
+from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.schemas import (
     EssayPromptFilter,
     EssayResponse,
@@ -21,6 +23,13 @@ from app.modules.essays.schemas import (
 from app.modules.essays.services import EssayService
 
 router = APIRouter(prefix="/essays", tags=["Essay Practice & Evaluation"])
+
+
+def get_essay_service(session: AsyncSession = Depends(get_db_session)) -> EssayService:
+    """Create a per-request `EssayService` backed by `EssayRepository`."""
+    return EssayService(EssayRepository(session))
+
+
 EssayServiceDep = Annotated[EssayService, Depends(get_essay_service)]
 
 
@@ -88,7 +97,7 @@ async def submit_essay(
     current_user: CurrentUser,
     service: EssayServiceDep,
 ) -> EssayResponse:
-    """Grade the student's essay submission via Gemini and store feedback & scores."""
+    """Grade the student's essay submission via AI and store feedback & scores."""
     return await service.evaluate_and_submit_essay(prompt_id, current_user.id, payload)
 
 

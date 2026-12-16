@@ -57,11 +57,11 @@ class MaterialService:
     async def update_material(self, material_id: int, data: MaterialUpdate) -> MaterialResponse:
         """Partially update fields sent by the caller and re-embed chunks only if content changed."""
         update_dict = data.model_dump(exclude_unset=True)
-        content_changed = False
         if "content" in update_dict:
-            existing = await self.repo.get_or_404(material_id, "Study material")
-            content_changed = update_dict["content"] != existing.content
-        updated = await self.repo.update_by_id(material_id, update_dict, "Study material")
+            updated, content_changed = await self.repo.update_with_content_flag(material_id, update_dict)
+        else:
+            updated = await self.repo.update_by_id(material_id, update_dict, "Study material")
+            content_changed = False
         response = MaterialResponse.model_validate(updated)
 
         if content_changed:
@@ -107,10 +107,10 @@ class MaterialService:
         limit: int = 5,
         min_similarity: float = 0.0,
     ) -> list[KnowledgeChunkResponse]:
-        """Embed a query, run pgvector cosine similarity search, and return matching chunks."""
+        """Embed a query, run Hybrid RRF search, and return matching chunks."""
         await self.repo.release_transaction()
         query_vec = await embedding.embed_query(query)
-        rows = await self.repo.search_similar_chunks(query_vec, query_text=query, limit=limit)
+        rows = await self.repo.search_similar_chunks(query_vec, query_text=query, limit=limit, min_similarity=min_similarity)
         return [
             KnowledgeChunkResponse(
                 id=chunk_id,
@@ -121,5 +121,4 @@ class MaterialService:
                 similarity=round(similarity, 4),
             )
             for chunk_id, material_id, content, chunk_index, material_title, similarity in rows
-            if similarity >= min_similarity
         ]

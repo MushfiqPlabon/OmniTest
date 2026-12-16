@@ -9,8 +9,7 @@ import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
 import { KpiCard } from "@/components/KpiCard";
 import { ScoreChart } from "@/components/ScoreChart";
 import { AsyncBoundary, EmptyState } from "@/components/States";
-
-const pctLabel = (v: number | null) => (v !== null ? `${v}%` : "—");
+import { pctLabel } from "@/lib/format";
 
 export function AnalyticsPage() {
   const analytics = createMemo(async () => unwrap(api.GET("/api/v1/analytics/me")));

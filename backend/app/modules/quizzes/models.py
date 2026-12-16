@@ -6,7 +6,7 @@ from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import CurriculumMixin, IdBase, ScoredModel, TimestampMixin, utc_now
+from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin, utc_now
 from app.modules.auth.models import User
 
 
@@ -46,7 +46,7 @@ class Question(IdBase):
     order_num: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
 
 
-class QuizAttempt(ScoredModel):
+class QuizAttempt(IdBase):
     """Recorded student submission and graded score for a quiz."""
 
     __tablename__ = "quiz_attempts"

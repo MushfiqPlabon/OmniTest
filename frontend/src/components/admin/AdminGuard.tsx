@@ -3,7 +3,7 @@ import { Show } from "solid-js";
 import { EmptyState } from "@/components/States";
 import { useAuth } from "@/state/auth";
 
-export function AdminGuard(props: { children: JSX.Element }) {
+export function AdminGuard(props: { children?: JSX.Element }) {
   const auth = useAuth();
   return (
     <Show

@@ -13,9 +13,9 @@ import app.mcp.server as mcp_server
 from app.mcp.server import JWTAuth
 from app.modules.auth.dependencies import get_auth_service, get_current_user, require_admin
 from app.modules.auth.services import AuthService
-from app.modules.chat.dependencies import get_chat_service
-from app.modules.essays.dependencies import get_essay_service
-from app.modules.quizzes.dependencies import get_quiz_service
+from app.modules.chat.controllers import get_chat_service
+from app.modules.essays.controllers import get_essay_service
+from app.modules.quizzes.controllers import get_quiz_service
 
 
 @pytest.mark.asyncio

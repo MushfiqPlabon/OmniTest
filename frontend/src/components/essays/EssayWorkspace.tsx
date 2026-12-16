@@ -4,10 +4,10 @@ import { api, type Schemas, unwrap } from "@/api/client";
 import { EssayFeedback } from "@/components/essays/EssayFeedback";
 import { EssayRubricChecklist } from "@/components/essays/EssayRubricChecklist";
 import { ReadAloudButton } from "@/components/ReadAloudButton";
-import { loadEssayDraft, saveEssayDraft } from "@/lib/essayDraft";
-import { errorMessage } from "@/lib/format";
 import { analyzeReadability } from "@/lib/readability";
+import { loadEssayDraft, saveEssayDraft } from "@/lib/storage";
 import { useToast } from "@/state/toast";
+import { useAsyncAction } from "@/state/useAsyncAction";
 
 interface EssayWorkspaceProps {
   prompt: Schemas["PromptResponse"];
@@ -18,7 +18,8 @@ interface EssayWorkspaceProps {
 export function EssayWorkspace(props: EssayWorkspaceProps) {
   const toast = useToast();
   const [draft, setDraft] = createSignal(untrack(() => loadEssayDraft(props.prompt.id)));
-  const [submitting, setSubmitting] = createSignal(false);
+  const submitAction = useAsyncAction("Failed to grade essay");
+  const submitting = submitAction.busy;
   const [graded, setGraded] = createSignal<Schemas["EssayResponse"] | null>(null);
   let draftTimer: ReturnType<typeof setTimeout> | undefined;
   const saveNow = (val: string) => {
@@ -39,11 +40,10 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
   const metrics = createMemo(() => analyzeReadability(deferredDraft()));
   const wordCount = () => metrics().words;
 
-  const submitEssay = async (e: SubmitEvent) => {
+  const submitEssay = (e: SubmitEvent) => {
     e.preventDefault();
     if (!draft().trim()) return;
-    setSubmitting(true);
-    try {
+    void submitAction.run(async () => {
       const res = await unwrap(
         api.POST("/api/v1/essays/prompts/{prompt_id}/submit", {
           params: { path: { prompt_id: props.prompt.id } },
@@ -54,11 +54,7 @@ export function EssayWorkspace(props: EssayWorkspaceProps) {
       setGraded(res);
       props.onGraded();
       toast.push("Essay graded", "success");
-    } catch (err) {
-      toast.push(errorMessage(err, "Failed to grade essay"), "error");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   return (

@@ -1,5 +1,6 @@
-import { Search, X } from "@lucide/solid";
+import { X } from "@lucide/solid";
 import { createSignal, onCleanup, Show } from "solid-js";
+import { SearchInput } from "@/components/SearchInput";
 import { DIFFICULTIES, SUBJECT_SUGGESTIONS } from "@/lib/format";
 
 export interface FilterState {
@@ -32,17 +33,14 @@ export function FilterBar(props: {
 
   return (
     <div class="reading-surface flex flex-wrap items-center gap-3 rounded-2xl p-3">
-      <div class="relative min-w-[14rem] flex-1">
-        <Search class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
-        <input
-          type="search"
-          aria-label="Search by keyword"
-          placeholder="Search topic, title, or keyword..."
-          value={searchDraft()}
-          onInput={(e) => queueSearch(e.currentTarget.value)}
-          class="w-full rounded-xl border border-edge bg-canvas py-2 pr-3 pl-9 text-sm text-ink placeholder:text-muted"
-        />
-      </div>
+      <SearchInput
+        value={searchDraft()}
+        onInput={queueSearch}
+        ariaLabel="Search by keyword"
+        placeholder="Search topic, title, or keyword..."
+        class="min-w-[14rem] flex-1"
+        inputClass="bg-canvas"
+      />
 
       <select
         aria-label="Filter by subject"

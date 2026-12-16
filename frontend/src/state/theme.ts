@@ -1,4 +1,5 @@
 import { createMemo, createSignal, onSettled, untrack } from "solid-js";
+import { readStorage, writeStorage } from "@/lib/storage";
 
 type ColorSchemePref = "light dark" | "light" | "dark";
 
@@ -12,14 +13,6 @@ const NEXT_SCHEME: Record<ColorSchemePref, ColorSchemePref> = {
 const parseScheme = (raw: string | null): ColorSchemePref =>
   raw === "light" || raw === "dark" ? raw : "light dark";
 
-function readStoredScheme(): ColorSchemePref {
-  try {
-    return parseScheme(localStorage.getItem(STORAGE_KEY));
-  } catch {
-    return "light dark";
-  }
-}
-
 function writeMetaScheme(pref: ColorSchemePref): void {
   const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
   if (meta) meta.content = pref;
@@ -28,7 +21,7 @@ function writeMetaScheme(pref: ColorSchemePref): void {
 const initialSystemDark =
   typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : false;
 
-const [schemePref, setSchemePref] = createSignal<ColorSchemePref>(readStoredScheme());
+const [schemePref, setSchemePref] = createSignal<ColorSchemePref>(parseScheme(readStorage(STORAGE_KEY)));
 const [systemIsDark, setSystemIsDark] = createSignal<boolean>(initialSystemDark);
 
 export const resolvedScheme = createMemo<"light" | "dark">(() => {
@@ -40,12 +33,7 @@ export const resolvedScheme = createMemo<"light" | "dark">(() => {
 function setColorScheme(next: ColorSchemePref): void {
   setSchemePref(next);
   writeMetaScheme(next);
-  try {
-    if (next === "light dark") localStorage.removeItem(STORAGE_KEY);
-    else localStorage.setItem(STORAGE_KEY, next);
-  } catch {
-    // Ignore storage failures.
-  }
+  writeStorage(STORAGE_KEY, next === "light dark" ? null : next);
 }
 
 export function cycleColorScheme(): void {

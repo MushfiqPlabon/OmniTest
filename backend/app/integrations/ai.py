@@ -1,12 +1,11 @@
 """Provider-agnostic OpenAI-compatible AI factory (`pydantic-ai`), message adapters, and structured output."""
 
 import asyncio
-import json
 import os
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 
-from pydantic import BaseModel, Field, JsonValue
+from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
     ModelMessage,
@@ -21,9 +20,10 @@ from pydantic_ai.models import Model
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_core import to_jsonable_python
 
 from app.core.config import settings
-from app.core.constants import MAX_HISTORY_TURNS, MAX_STRUCTURED_OUTPUT_TOKENS
+from app.core.constants import MAX_HISTORY_TURNS
 from app.core.schemas import JsonDict
 
 os.environ.setdefault("PYDANTIC_AI_NO_BANNER", "1")
@@ -38,28 +38,9 @@ class ToolCallRecord(BaseModel):
     result: JsonDict | None = None
 
 
-def _as_json_value(value: object) -> JsonValue:
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, list):
-        return [_as_json_value(item) for item in value]
-    if isinstance(value, dict):
-        return {str(k): _as_json_value(v) for k, v in value.items()}
-    return str(value)
-
-
-def _to_json_dict(raw: object) -> JsonDict:
-    if isinstance(raw, dict):
-        return {str(k): _as_json_value(v) for k, v in raw.items()}
-    if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-            if isinstance(parsed, dict):
-                return {str(k): _as_json_value(v) for k, v in parsed.items()}
-        except ValueError:
-            pass
-        return {"text": raw}
-    return {} if raw is None else {"value": str(raw)}
+def _as_json_dict(raw: object) -> JsonDict:
+    data = to_jsonable_python(raw, fallback=str)
+    return data if isinstance(data, dict) else {}
 
 
 def build_openai_chat_model(model_name: str, base_url: str | None, api_key: str) -> OpenAIChatModel:
@@ -116,18 +97,18 @@ def extract_tool_calls(messages: Sequence[ModelMessage]) -> list[ToolCallRecord]
     for msg in messages:
         for part in msg.parts:
             if isinstance(part, ToolCallPart):
-                calls.append((part.tool_name, _to_json_dict(part.args), part.tool_call_id))
+                calls.append((part.tool_name, _as_json_dict(part.args_as_dict()), part.tool_call_id))
             elif isinstance(part, ToolReturnPart):
-                returns[part.tool_call_id] = _to_json_dict(part.content)
+                returns[part.tool_call_id] = _as_json_dict(part.model_response_object())
     return [ToolCallRecord(tool=name, arguments=args, result=returns.get(cid)) for name, args, cid in calls]
+
+
+@loop_cached
+def _get_structured_agent() -> Agent[None, str]:
+    return Agent(get_chat_model(), model_settings={"temperature": 0.2})
 
 
 async def generate_structured[T: BaseModel](prompt: str, response_type: type[T], *, model: Model | None = None) -> T:
     """Run one typed structured generation call returning a validated `BaseModel` instance."""
-    agent = Agent(
-        model or get_chat_model(),
-        output_type=response_type,
-        model_settings={"temperature": 0.2, "max_tokens": MAX_STRUCTURED_OUTPUT_TOKENS},
-    )
-    result = await agent.run(prompt)
+    result = await _get_structured_agent().run(prompt, output_type=response_type, model=model)
     return result.output
