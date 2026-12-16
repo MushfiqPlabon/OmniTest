@@ -1,8 +1,11 @@
 """Live integration tests for AI Tutor Chat, RAG grounding, and DB tool calling."""
 
+import json
+
+from httpx import ASGITransport, AsyncClient
 import pytest
 
-from tests.integration.helpers import api
+from tests.integration.helpers import LIVE_API_URL, api
 
 pytestmark = pytest.mark.integration
 
@@ -113,3 +116,35 @@ async def test_29_chat_multiturn_session_persisted(student_headers):
         assert r_del.status_code == 204
         r_gone = await api("get", f"/api/v1/chat/sessions/{session_id}", headers=student_headers)
         assert r_gone.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_29b_chat_stream_sse_tokens_and_persistence(student_headers):
+    """POST /chat/stream emits meta, delta, and done SSE frames and persists thread."""
+    events: list[dict[str, object]] = []
+    if LIVE_API_URL:
+        client = AsyncClient(base_url=LIVE_API_URL, timeout=60.0)
+    else:
+        from app.main import app
+
+        client = AsyncClient(transport=ASGITransport(app=app), base_url="http://test", timeout=60.0)
+    async with (
+        client,
+        client.stream(
+            "POST",
+            "/api/v1/chat/stream",
+            headers=student_headers,
+            json={"message": "What is the slope formula? Reply in one sentence.", "history": []},
+        ) as resp,
+    ):
+        assert resp.status_code == 200
+        async for line in resp.aiter_lines():
+            if line.startswith("data:"):
+                events.append(json.loads(line[5:].strip()))
+    kinds = [ev.get("type") for ev in events]
+    assert "meta" in kinds and "delta" in kinds and kinds[-1] == "done"
+    done = events[-1]
+    sid = done.get("session_id")
+    assert sid
+    r_del = await api("delete", f"/api/v1/chat/sessions/{sid}", headers=student_headers)
+    assert r_del.status_code == 204

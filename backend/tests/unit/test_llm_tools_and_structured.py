@@ -2,112 +2,99 @@
 
 import json
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
-from google.genai import types
-from google.genai.errors import APIError as GeminiAPIError
+from pydantic_ai.exceptions import ModelHTTPError
+from pydantic_ai.messages import ModelRequest, ModelResponse, ToolCallPart, ToolReturnPart
+from pydantic_ai.models.test import TestModel
 from starlette.requests import Request
 
-from app.core.exceptions import NotFoundError, gemini_exception_handler
+from app.core.exceptions import NotFoundError, ai_exception_handler
 from app.core.security import verify_password_async
 from app.core.utils import calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
-from app.integrations.llm.chat import _build_contents, _execute_tool_calls
-from app.integrations.llm.structured import strip_markdown_fences
-from app.integrations.llm.tools import ToolSpec, build_function_declaration
+from app.integrations.ai import extract_tool_calls, to_model_messages
 from app.modules.chat import tools as chat_tools
 from app.modules.chat.schemas import ChatMessageSchema, ChatRequest, GenerateQuizArgs, SearchMaterialsArgs
 from app.modules.chat.services import ChatService, format_tutor_prompt
+from app.modules.chat.tools import get_tutor_agent
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult, EssayRubric, RubricCriterion
 from app.modules.essays.services import _clamp_criteria_scores
 
 
-def test_function_declaration_exposes_only_safe_args():
-    async def _noop(args: GenerateQuizArgs) -> dict[str, Any]:
-        return {}
-
-    spec = ToolSpec(
-        name="generate_practice_quiz",
-        description="Create quiz",
-        args_schema=GenerateQuizArgs,
-        handler=_noop,
-    )
-    decl = build_function_declaration(spec)
-    props = decl.parameters_json_schema["properties"]
+def test_agent_tool_schemas_never_expose_user_id():
+    agent = get_tutor_agent()
+    quiz_tool = agent._function_toolset.tools["generate_practice_quiz"]
+    props = quiz_tool.function_schema.json_schema["properties"]
     assert set(props.keys()) == {"subject", "topic", "difficulty", "num_questions", "question_type"}
     assert "user_id" not in props
-    assert "quiz_service" not in props
+    assert "ctx" not in props
 
 
 @pytest.mark.asyncio
-async def test_execute_tool_calls_blocks_user_override_and_sanitizes_errors():
-    bound_user_id = 99
+async def test_tutor_agent_uses_bound_deps_and_sanitizes_tool_errors(monkeypatch):
+    bound_ids: list[int] = []
 
-    async def _handler(args: GenerateQuizArgs) -> dict[str, Any]:
-        return {"user_id": bound_user_id, "num_questions": args.num_questions}
+    async def _fake_quiz(user_id: int, args: GenerateQuizArgs):
+        bound_ids.append(user_id)
+        if args.topic == "boom":
+            raise RuntimeError("SECRET_SQL_ERROR: password=leaked")
+        return {"status": "success", "quiz_id": 77, "title": "Quiz", "questions_count": args.num_questions}
 
-    async def _failing(args: GenerateQuizArgs) -> dict[str, Any]:
-        raise RuntimeError("SECRET_SQL_ERROR: password=leaked")
+    monkeypatch.setattr(chat_tools, "run_generate_practice_quiz", _fake_quiz)
+    res = await get_tutor_agent().run(
+        "Create a quiz",
+        deps=99,
+        model=TestModel(call_tools=["generate_practice_quiz"]),
+    )
+    calls = extract_tool_calls(res.new_messages())
+    assert bound_ids == [99]
+    assert calls[0].tool == "generate_practice_quiz"
+    assert calls[0].result == {"status": "success", "quiz_id": 77, "title": "Quiz", "questions_count": 5}
 
-    tool_map = {
-        "generate_practice_quiz": ToolSpec("generate_practice_quiz", "Create", GenerateQuizArgs, _handler),
-        "broken_tool": ToolSpec("broken_tool", "Broken", GenerateQuizArgs, _failing),
-    }
-
-    class _FakeFC:
-        def __init__(self, name: str, args: dict[str, Any]):
-            self.name = name
-            self.args = args
-
-    calls = [
-        # Even if prompt-injected args include `user_id=1`, `extra="ignore"` + closure preserve `99`
-        _FakeFC("generate_practice_quiz", {"subject": "math", "topic": "algebra", "num_questions": "3", "user_id": 1}),
-        _FakeFC("broken_tool", {"subject": "math", "topic": "algebra"}),
-    ]
-    executed, _ = await _execute_tool_calls(calls, tool_map)
-    assert executed[0].result == {"user_id": 99, "num_questions": 3}
-    assert executed[1].result == {"status": "error", "message": "Tool execution failed."}
-    assert "SECRET_SQL_ERROR" not in str(executed[1])
+    err = await chat_tools._safe_tool("generate_practice_quiz", _fake_quiz(99, GenerateQuizArgs(subject="math", topic="boom")))
+    assert err == {"status": "error", "message": "Tool execution failed."}
+    assert "SECRET_SQL_ERROR" not in str(err)
 
 
-def test_strip_markdown_fences_and_percentage_helpers():
-    fenced = '```json\n{"score": 10}\n```'
-    assert strip_markdown_fences(fenced) == '{"score": 10}'
+def test_extract_tool_calls_and_history_conversion():
+    msgs = to_model_messages([{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}])
+    assert isinstance(msgs[0], ModelRequest) and isinstance(msgs[1], ModelResponse)
+    pairs = extract_tool_calls([
+        ModelResponse(parts=[ToolCallPart(tool_name="t1", args='{"a": 1}', tool_call_id="c1")]),
+        ModelRequest(parts=[ToolReturnPart(tool_name="t1", content={"ok": True}, tool_call_id="c1")]),
+    ])
+    assert len(pairs) == 1 and pairs[0].tool == "t1" and pairs[0].arguments == {"a": 1} and pairs[0].result == {"ok": True}
     assert calculate_percentage(3, 4) == 75.0
     assert calculate_percentage(1, 0) == 0.0
 
 
 def test_build_contents_signals_missing_rag_context():
-    contents = _build_contents([], format_tutor_prompt("What is tungsten?", rag_context=None))
-    assert "No relevant study materials were found" in contents[-1].parts[0].text
+    prompt = format_tutor_prompt("What is tungsten?", rag_context=None)
+    assert "No relevant study materials were found" in prompt
 
 
 @pytest.mark.asyncio
-async def test_embedding_service_wraps_chunks_in_content_and_normalizes(monkeypatch):
-    calls: list[tuple[Any, Any]] = []
+async def test_embedding_service_batches_and_normalizes(monkeypatch):
+    calls: list[tuple[str, list[str]]] = []
 
-    class _FakeModels:
-        async def embed_content(self, *, model: str, contents: Any, config: Any) -> Any:
-            calls.append((contents, config))
-            vec = [3.0, 4.0] + [0.0] * 382
-            return SimpleNamespace(embeddings=[SimpleNamespace(values=vec) for _ in contents])
+    class _FakeEmbedder:
+        async def embed_documents(self, docs):
+            calls.append(("docs", list(docs)))
+            return SimpleNamespace(embeddings=[[3.0, 4.0] + [0.0] * 382 for _ in docs])
 
-    fake_client = SimpleNamespace(aio=SimpleNamespace(models=_FakeModels()))
-    monkeypatch.setattr(embedding_mod, "get_gemini_client", lambda: fake_client)
+        async def embed_query(self, q):
+            calls.append(("query", list(q)))
+            return SimpleNamespace(embeddings=[[3.0, 4.0] + [0.0] * 382])
 
+    monkeypatch.setattr(embedding_mod, "get_embedder", lambda: _FakeEmbedder())
     vecs = await embedding_mod.embed_texts(["chunk one", "chunk two"])
-    assert len(vecs) == 2
-    assert len(vecs[0]) == 384
+    assert len(vecs) == 2 and len(vecs[0]) == 384
     assert vecs[0][:3] == pytest.approx([0.6, 0.8, 0.0])
-    assert len(calls[0][0]) == 2
-    assert all(isinstance(item, types.Content) for item in calls[0][0])
-    assert calls[0][1].task_type == "RETRIEVAL_DOCUMENT"
+    assert calls[0] == ("docs", ["chunk one", "chunk two"])
 
     qvec = await embedding_mod.embed_query("search question")
-    assert len(qvec) == 384
-    assert qvec[:3] == pytest.approx([0.6, 0.8, 0.0])
-    assert calls[1][1].task_type == "RETRIEVAL_QUERY"
+    assert len(qvec) == 384 and calls[1] == ("query", ["search question"])
 
 
 def test_chunk_text_overlap_large_input_and_vector_dimension_validation():
@@ -227,7 +214,7 @@ def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():
 
 
 @pytest.mark.asyncio
-async def test_gemini_exception_handler_maps_status_codes_safely():
+async def test_ai_exception_handler_maps_status_codes_safely():
     req = Request({"type": "http", "method": "POST", "path": "/api/v1/chat", "headers": []})
     cases = [
         (429, 429, "ai_rate_limited"),
@@ -235,8 +222,8 @@ async def test_gemini_exception_handler_maps_status_codes_safely():
         (404, 502, "ai_upstream_error"),
     ]
     for upstream, expected_status, expected_slug in cases:
-        exc = GeminiAPIError(upstream, {"error": {"status": "ERR", "message": "secret-upstream-detail"}})
-        resp = await gemini_exception_handler(req, exc)
+        exc = ModelHTTPError(upstream, "openai:gpt-4o-mini", {"message": "secret-upstream-detail"})
+        resp = await ai_exception_handler(req, exc)
         payload = json.loads(bytes(resp.body))
         assert resp.status_code == expected_status
         assert payload["error"] == expected_slug

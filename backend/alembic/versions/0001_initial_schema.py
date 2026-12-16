@@ -79,6 +79,10 @@ def upgrade() -> None:
         "CREATE INDEX IF NOT EXISTS ix_knowledge_chunks_embedding_hnsw "
         "ON knowledge_chunks USING hnsw (embedding vector_cosine_ops);"
     )
+    op.execute(
+        "CREATE INDEX IF NOT EXISTS ix_knowledge_chunks_content_fts "
+        "ON knowledge_chunks USING gin (to_tsvector('english', content));"
+    )
 
     op.create_table(
         "quizzes",

@@ -23,13 +23,14 @@ const STARTER_PROMPTS = [
 export function ChatMessageList(props: {
   messages: DisplayMsg[];
   sending: boolean;
+  activeTool?: string | null;
   onPickPrompt?: (prompt: string) => void;
 }) {
   const navigate = useNavigate();
   let listEl: HTMLDivElement | undefined;
 
   createEffect(
-    () => [props.messages.length, props.sending] as const,
+    () => [props.messages.length, props.messages.at(-1)?.content.length ?? 0, props.sending, props.activeTool] as const,
     () => {
       if (listEl) listEl.scrollTop = listEl.scrollHeight;
     },
@@ -102,9 +103,9 @@ export function ChatMessageList(props: {
         )}
       </For>
 
-      <Show when={props.sending}>
+      <Show when={props.sending && (!props.messages.at(-1)?.content || props.activeTool)}>
         <div class="reading-surface inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs text-muted">
-          Thinking & checking study guides...
+          {props.activeTool ? `Running ${props.activeTool}...` : "Thinking & checking study guides..."}
         </div>
       </Show>
     </div>

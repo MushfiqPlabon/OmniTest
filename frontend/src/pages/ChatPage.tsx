@@ -1,10 +1,11 @@
 import { useSearchParams } from "@solidjs/router";
-import { createMemo, createSignal, onSettled, refresh } from "solid-js";
+import { createMemo, createSignal, onCleanup, onSettled, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChatComposer } from "@/components/chat/ChatComposer";
 import { ChatMessageList, type DisplayMsg } from "@/components/chat/ChatMessageList";
 import { ChatSessionSidebar } from "@/components/chat/ChatSessionSidebar";
+import { streamChat } from "@/lib/chatStream";
 import { errorMessage } from "@/lib/format";
 import { useToast } from "@/state/toast";
 import { useConfirmDelete } from "@/state/useConfirmDelete";
@@ -16,7 +17,10 @@ export function ChatPage() {
   const [messages, setMessages] = createSignal<DisplayMsg[]>([]);
   const [draft, setDraft] = createSignal("");
   const [sending, setSending] = createSignal(false);
+  const [activeTool, setActiveTool] = createSignal<string | null>(null);
   let loadSeq = 0;
+  let activeAbort: AbortController | null = null;
+  onCleanup(() => activeAbort?.abort());
 
   onSettled(() => {
     const qPrompt = typeof searchParams.prompt === "string" ? searchParams.prompt : "";
@@ -29,12 +33,14 @@ export function ChatPage() {
   const sessions = createMemo(async () => unwrap(api.GET("/api/v1/chat/sessions")));
 
   const resetThread = () => {
+    activeAbort?.abort();
     loadSeq += 1;
     setSessionId(null);
     setMessages([]);
   };
 
   const openSession = async (id: number) => {
+    activeAbort?.abort();
     const seq = ++loadSeq;
     try {
       const detail = await unwrap(
@@ -66,32 +72,42 @@ export function ChatPage() {
     const text = rawDraft.trim();
     if (!text || sending()) return;
     const activeSessionId = sessionId();
-    const priorHistory =
-      activeSessionId !== null
-        ? []
-        : messages()
-            .slice(-40)
-            .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }));
-    const msgIdx = messages().length;
+    const priorHistory = activeSessionId !== null ? [] : messages().slice(-40).map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }));
+    const userIdx = messages().length;
     setDraft("");
-    setMessages((prev) => [...prev, { role: "user", content: text }]);
+    setMessages((prev) => [...prev, { role: "user", content: text }, { role: "assistant", content: "" }]);
     setSending(true);
+    setActiveTool(null);
+    const abort = new AbortController();
+    activeAbort = abort;
+    const patchReply = (patch: Partial<DisplayMsg> | ((m: DisplayMsg) => DisplayMsg)) =>
+      setMessages((prev) => prev.map((m, i) => (i === userIdx + 1 ? (typeof patch === "function" ? patch(m) : { ...m, ...patch }) : m)));
     try {
-      const res = await unwrap(
-        api.POST("/api/v1/chat", { body: { message: text, history: priorHistory, session_id: activeSessionId } }),
+      await streamChat(
+        { message: text, history: priorHistory, session_id: activeSessionId },
+        {
+          onMeta: (sources) => patchReply({ sources }),
+          onDelta: (delta) => patchReply((m) => ({ ...m, content: m.content + delta })),
+          onToolStart: (tool) => setActiveTool(tool),
+          onToolEnd: () => setActiveTool(null),
+          onDone: (res) => {
+            setSessionId(res.session_id);
+            patchReply({ content: res.message, sources: res.sources, tool_calls: res.tool_calls });
+          },
+        },
+        abort.signal,
       );
-      setSessionId(res.session_id);
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: res.message, sources: res.sources, tool_calls: res.tool_calls },
-      ]);
       void refresh(sessions);
     } catch (err) {
-      setMessages((prev) => prev.filter((_, idx) => idx !== msgIdx));
-      if (!draft().trim()) setDraft(rawDraft);
-      void refresh(sessions);
-      toast.push(errorMessage(err, "Tutor request failed"), "error");
+      if (!abort.signal.aborted) {
+        setMessages((prev) => prev.slice(0, userIdx));
+        if (!draft().trim()) setDraft(rawDraft);
+        void refresh(sessions);
+        toast.push(errorMessage(err, "Tutor request failed"), "error");
+      }
     } finally {
+      if (activeAbort === abort) activeAbort = null;
+      setActiveTool(null);
       setSending(false);
     }
   };
@@ -108,26 +124,18 @@ export function ChatPage() {
       />
 
       <section class="glass-surface flex min-h-[72dvh] flex-col rounded-3xl p-4 sm:p-5">
-        <div class="mb-3 flex items-center justify-between border-b border-edge pb-3">
-          <div>
-            <h1 id="page-heading" tabindex="-1" class="text-lg font-bold text-ink">
-              AI Tutor Chat
-            </h1>
-            <p class="text-xs text-muted">Answers cite your curriculum library and generate quizzes on demand.</p>
-          </div>
+        <div class="mb-3 border-b border-edge pb-3">
+          <h1 id="page-heading" tabindex="-1" class="text-lg font-bold text-ink">AI Tutor Chat</h1>
+          <p class="text-xs text-muted">Answers cite your curriculum library and generate quizzes on demand.</p>
         </div>
-
         <ChatMessageList
           messages={messages()}
           sending={sending()}
-          onPickPrompt={(p) => {
-            setDraft(p);
-            void sendMessage();
-          }}
+          activeTool={activeTool()}
+          onPickPrompt={(p) => { setDraft(p); void sendMessage(); }}
         />
         <ChatComposer draft={draft()} sending={sending()} onDraft={setDraft} onSend={(e) => void sendMessage(e)} />
       </section>
-
       <ConfirmDialog
         open={del.targetId() !== null}
         title="Delete Conversation?"

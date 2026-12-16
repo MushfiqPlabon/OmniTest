@@ -10,7 +10,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from google.genai.errors import APIError as GeminiAPIError
+from pydantic_ai.exceptions import ModelHTTPError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.schemas import ErrorResponse, JsonDict, format_validation_errors
@@ -106,8 +106,8 @@ async def http_exception_handler(request: Request, exc: Exception) -> JSONRespon
     return _error_response(exc.status_code, error_type, str(exc.detail), headers=exc.headers)
 
 
-def _map_gemini_status(upstream_code: int) -> tuple[int, str, str]:
-    """Map a Google GenAI status code into a safe HTTP status, error slug, and message."""
+def _map_ai_status(upstream_code: int) -> tuple[int, str, str]:
+    """Map an upstream AI HTTP status code into a safe status, error slug, and message."""
     if upstream_code == 429:
         return 429, "ai_rate_limited", "AI service rate limit exceeded. Please try again shortly."
     if upstream_code >= 500:
@@ -115,20 +115,19 @@ def _map_gemini_status(upstream_code: int) -> tuple[int, str, str]:
     return 502, "ai_upstream_error", "AI service request failed. Check AI provider configuration."
 
 
-async def gemini_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Map upstream Gemini API failures into sanitized 429/503/502 `ErrorResponse` payloads."""
-    if not isinstance(exc, GeminiAPIError):
+async def ai_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Map upstream AI provider failures into sanitized 429/503/502 `ErrorResponse` payloads."""
+    if not isinstance(exc, ModelHTTPError):
         raise exc
-    upstream_code = int(exc.code or 502)
+    upstream_code = int(exc.status_code or 502)
     logger.warning(
-        "Gemini API error %s on %s %s (%s): %s",
+        "AI provider error %s on %s %s (%s)",
         upstream_code,
         request.method,
         request.url.path,
-        exc.status or "ERROR",
-        getattr(exc, "message", "") or "No upstream detail",
+        exc.model_name,
     )
-    status_code, error_type, message = _map_gemini_status(upstream_code)
+    status_code, error_type, message = _map_ai_status(upstream_code)
     return _error_response(status_code, error_type, message, {"upstream_status": upstream_code})
 
 
@@ -143,5 +142,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppException, app_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
-    app.add_exception_handler(GeminiAPIError, gemini_exception_handler)
+    app.add_exception_handler(ModelHTTPError, ai_exception_handler)
     app.add_exception_handler(Exception, generic_exception_handler)

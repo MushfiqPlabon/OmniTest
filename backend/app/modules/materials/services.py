@@ -110,7 +110,7 @@ class MaterialService:
         """Embed a query, run pgvector cosine similarity search, and return matching chunks."""
         await self.repo.release_transaction()
         query_vec = await embedding.embed_query(query)
-        rows = await self.repo.search_similar_chunks(query_vec, limit=limit)
+        rows = await self.repo.search_similar_chunks(query_vec, query_text=query, limit=limit)
         return [
             KnowledgeChunkResponse(
                 id=chunk_id,

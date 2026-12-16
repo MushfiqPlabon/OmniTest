@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.schemas import DifficultyLevel, QuestionType, SlugField
-from app.integrations.llm.tools import ToolCallRecord
+from app.integrations.ai import ToolCallRecord
 
 
 class GenerateQuizArgs(BaseModel):

@@ -1,42 +1,46 @@
-"""Gemini text embedding helpers for RAG chunk indexing and semantic search."""
+"""Provider-agnostic OpenAI-compatible embedding helper backed by `pydantic-ai` `Embedder`."""
 
 from collections.abc import Sequence
 from itertools import batched
-from typing import cast
 
-from google.genai import types
+from pydantic_ai import Embedder
+from pydantic_ai.embeddings.openai import OpenAIEmbeddingModel
+from pydantic_ai.providers.openai import OpenAIProvider
 
 from app.core.config import settings
-from app.core.constants import EMBEDDING_DIM, GEMINI_BATCH_SIZE
+from app.core.constants import EMBEDDING_BATCH_SIZE, EMBEDDING_DIM
 from app.core.utils import normalize_vector
-from app.integrations.llm.client import get_gemini_client
+from app.integrations.ai import loop_cached
 
 
-async def embed_texts(texts: Sequence[str], *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[list[float]]:
-    """Embed text chunks in stdlib `batched()` slices using per-chunk `Content` wrappers."""
+@loop_cached
+def get_embedder() -> Embedder:
+    """Return a cached `Embedder` pointing at the configured OpenAI-compatible endpoint."""
+    base_url = settings.EMBEDDING_BASE_URL or settings.LLM_BASE_URL
+    api_key = settings.EMBEDDING_API_KEY or settings.LLM_API_KEY
+    model = OpenAIEmbeddingModel(
+        settings.EMBEDDING_MODEL,
+        provider=OpenAIProvider(base_url=base_url or None, api_key=api_key),
+    )
+    return Embedder(model, settings={"dimensions": EMBEDDING_DIM})
+
+
+async def embed_texts(texts: Sequence[str], *, is_query: bool = False) -> list[list[float]]:
+    """Embed text chunks in stdlib `batched()` slices into normalized `EMBEDDING_DIM`-d vectors."""
     if not texts:
         return []
-
-    client = get_gemini_client()
-    config = types.EmbedContentConfig(output_dimensionality=EMBEDDING_DIM, task_type=task_type)
+    embedder = get_embedder()
     results: list[list[float]] = []
-
-    for chunk_slice in batched(texts, GEMINI_BATCH_SIZE):
-        batch = [types.Content(parts=[types.Part.from_text(text=item)]) for item in chunk_slice]
-        resp = await client.aio.models.embed_content(
-            model=settings.GEMINI_EMBEDDING_MODEL,
-            contents=cast(types.ContentListUnion, batch),
-            config=config,
-        )
-        for emb in resp.embeddings or []:
-            if emb.values is not None:
-                results.append(normalize_vector(emb.values))
+    for chunk_slice in batched(texts, EMBEDDING_BATCH_SIZE):
+        batch = list(chunk_slice)
+        resp = await (embedder.embed_query(batch) if is_query else embedder.embed_documents(batch))
+        results.extend(normalize_vector(list(vec)) for vec in resp.embeddings)
     return results
 
 
 async def embed_query(query: str) -> list[float]:
-    """Embed a single search query string into a 384-d unit vector."""
-    vectors = await embed_texts([query], task_type="RETRIEVAL_QUERY")
+    """Embed a single search query string into a normalized `EMBEDDING_DIM`-d unit vector."""
+    vectors = await embed_texts([query], is_query=True)
     if not vectors:
-        raise ValueError("Gemini returned no embedding vector for query")
+        raise ValueError("Embedding provider returned no vector for query")
     return vectors[0]

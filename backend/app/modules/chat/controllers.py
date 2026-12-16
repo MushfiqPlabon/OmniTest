@@ -8,6 +8,7 @@ How & why: Validates chat messages with Pydantic, verifies authentication with
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
+from fastapi.responses import StreamingResponse
 
 from app.core.dependencies import HistoryPaging
 from app.modules.auth.dependencies import CurrentUser
@@ -21,8 +22,18 @@ ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
 
 @router.post("", response_model=ChatResponse, status_code=status.HTTP_200_OK)
 async def chat(payload: ChatRequest, current_user: CurrentUser, service: ChatServiceDep) -> ChatResponse:
-    """Multi-turn AI tutor chat with pgvector RAG retrieval and database tool calling."""
+    """Multi-turn AI tutor chat with hybrid RAG retrieval and database tool calling."""
     return await service.chat(current_user.id, payload)
+
+
+@router.post("/stream", status_code=status.HTTP_200_OK)
+async def stream_chat(payload: ChatRequest, current_user: CurrentUser, service: ChatServiceDep) -> StreamingResponse:
+    """Stream AI tutor token deltas, tool status, and completion metadata as Server-Sent Events."""
+    return StreamingResponse(
+        await service.start_stream(current_user.id, payload),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("/sessions", response_model=list[SessionResponse], status_code=status.HTTP_200_OK)

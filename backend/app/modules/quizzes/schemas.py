@@ -55,6 +55,12 @@ class QuizCreate(CurriculumCreateBase):
     questions: list[QuestionCreate] = Field(..., min_length=1)
 
 
+class GeneratedQuizDraft(BaseModel):
+    """Structured AI output wrapper holding generated questions."""
+
+    questions: list[QuestionCreate] = Field(..., min_length=1)
+
+
 class QuizUpdate(CurriculumUpdateBase):
     """Partial `PATCH` payload for updating quiz metadata."""
 

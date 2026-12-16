@@ -4,7 +4,7 @@ from fastapi_pagination import Page, Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.schemas import KeysetPage
-from app.integrations.llm.structured import generate_structured_list
+from app.integrations.ai import generate_structured
 from app.modules.auth.models import User
 from app.modules.chat.schemas import GenerateQuizArgs
 from app.modules.quizzes.grading import grade_quiz_attempt, normalize_mcq_answer
@@ -14,6 +14,7 @@ from app.modules.quizzes.schemas import (
     AttemptCreate,
     AttemptResponse,
     AttemptSummaryResponse,
+    GeneratedQuizDraft,
     QuestionCreate,
     QuizCreate,
     QuizFilter,
@@ -111,19 +112,17 @@ class QuizService:
         return KeysetPage(items=items, next_before_id=next_cursor)
 
     async def generate_ai_practice_quiz(self, user_id: int, args: GenerateQuizArgs) -> QuizWithQuestionsResponse:
-        """Generate practice questions via Gemini from validated `GenerateQuizArgs` and persist."""
+        """Generate practice questions via AI from validated `GenerateQuizArgs` and persist."""
         await self.repo.release_transaction()
         prompt = (
             f"Generate {args.num_questions} {args.difficulty} {args.question_type} questions "
             f"about {args.topic} ({args.subject}).\n"
-            "Return ONLY a JSON array of question objects. Each object must have: "
-            "type (mcq|fill_blank|short_answer), prompt (string), options (array|null), "
-            "correct_answer (string), explanation (string), order_num (int). "
-            "For mcq, provide 4 options labeled A-D and set correct_answer to a single letter A-D."
+            'Return a JSON object {"questions": [...]} matching the schema. Each question must have: '
+            "type (mcq|fill_blank|short_answer), prompt, options (4 options A-D for mcq, or null), "
+            "correct_answer (single letter A-D for mcq), explanation, order_num (1..N)."
         )
-        questions = await generate_structured_list(prompt, QuestionCreate)
-        if not questions:
-            raise ValueError("Gemini generated no practice questions")
+        draft = await generate_structured(prompt, GeneratedQuizDraft)
+        questions = draft.questions
         for item in questions:
             if item.type == "mcq":
                 item.correct_answer = normalize_mcq_answer(item.correct_answer)

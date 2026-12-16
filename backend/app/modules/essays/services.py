@@ -4,7 +4,7 @@ from fastapi_pagination import Page, Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.schemas import KeysetPage
-from app.integrations.llm.structured import generate_structured
+from app.integrations.ai import generate_structured
 from app.modules.essays.models import Essay, EssayPrompt
 from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.schemas import (

@@ -62,6 +62,20 @@ def test_production_requires_32_char_secret_key():
         Settings(
             _env_file=None,
             SECRET_KEY="too-short-for-prod-16",
-            GEMINI_API_KEY="dummy",
+            LLM_API_KEY="dummy",
             ENVIRONMENT="production",
         )
+
+
+def test_blank_optional_ai_env_vars_normalize_to_none():
+    cfg = Settings(
+        SECRET_KEY="x" * 32,
+        LLM_API_KEY="k",
+        LLM_BASE_URL="https://example.com/v1",
+        EMBEDDING_BASE_URL="  ",
+        LLM_FALLBACK_MODEL="",
+        LLM_FALLBACK_BASE_URL="",
+    )
+    assert cfg.EMBEDDING_BASE_URL is None
+    assert cfg.LLM_FALLBACK_MODEL is None
+    assert cfg.LLM_FALLBACK_BASE_URL is None

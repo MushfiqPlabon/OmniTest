@@ -66,6 +66,17 @@ async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Pro
 
 export const api = createClient<paths>({ baseUrl: API_ORIGIN, fetch: resilientFetch });
 
+export const buildApiUrl = (path: string) => `${API_ORIGIN}${path}`;
+
+export function buildApiHeaders(extra?: Record<string, string>): Headers {
+  const headers = new Headers(extra);
+  const token = authTokenGetter();
+  if (token && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${token}`);
+  return headers;
+}
+
+export const handleUnauthorized = () => unauthorizedHandler();
+
 api.use({
   onRequest({ request }) {
     const token = authTokenGetter();

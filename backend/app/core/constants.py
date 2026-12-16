@@ -4,8 +4,8 @@
 EMBEDDING_DIM = 384
 CHUNK_SIZE = 500
 CHUNK_OVERLAP = 50
-GEMINI_BATCH_SIZE = 100
-# Gemini 384-d cosine similarity floor: unrelated text scores ~0.55-0.67; relevant matches >= 0.71.
+EMBEDDING_BATCH_SIZE = 100
+# Normalized 384-d cosine similarity floor: unrelated text scores ~0.55-0.67; relevant matches >= 0.71.
 MIN_RAG_SIMILARITY = 0.70
 
 # Chat & LLM limits
