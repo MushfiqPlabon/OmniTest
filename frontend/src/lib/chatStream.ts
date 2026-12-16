@@ -1,3 +1,4 @@
+import { EventSourceParserStream } from "eventsource-parser/stream";
 import { api, type Schemas, unwrap } from "@/api/client";
 import { isRecord } from "@/lib/format";
 
@@ -21,35 +22,39 @@ const toToolCall = (raw: unknown): Schemas["ToolCallRecord"] | null => {
 const toStringList = (raw: unknown): string[] =>
   Array.isArray(raw) ? raw.filter((v): v is string => typeof v === "string") : [];
 
-function extractDataJson(frame: string): string {
-  const trimmed = frame.trimStart();
-  if (trimmed.indexOf("\n") === -1) return trimmed.startsWith("data:") ? trimmed.slice(5).trimStart() : "";
-  const lines: string[] = [];
-  for (const line of frame.split("\n")) {
-    if (line.startsWith("data:")) lines.push(line.slice(5).trimStart());
-  }
-  return lines.join("\n");
+function handleDoneFrame(parsed: Record<string, unknown>, handlers: StreamHandlers): void {
+  if (typeof parsed.session_id !== "number" || typeof parsed.message !== "string") return;
+  const calls = Array.isArray(parsed.tool_calls) ? parsed.tool_calls.map(toToolCall).filter((c) => c !== null) : [];
+  handlers.onDone({
+    session_id: parsed.session_id,
+    message: parsed.message,
+    sources: toStringList(parsed.sources),
+    tool_calls: calls,
+  });
 }
 
-function dispatchFrame(frame: string, handlers: StreamHandlers): void {
-  const jsonText = extractDataJson(frame);
+const FRAME_HANDLERS: Record<string, (p: Record<string, unknown>, h: StreamHandlers) => void> = {
+  meta: (p, h) => h.onMeta?.(toStringList(p.sources)),
+  delta: (p, h) => {
+    if (typeof p.delta === "string") h.onDelta(p.delta);
+  },
+  tool_start: (p, h) => {
+    if (typeof p.tool === "string") h.onToolStart?.(p.tool);
+  },
+  tool_end: (p, h) => {
+    if (typeof p.tool === "string") h.onToolEnd?.(p.tool);
+  },
+  error: (p) => {
+    throw new Error(typeof p.message === "string" ? p.message : "Tutor error");
+  },
+  done: handleDoneFrame,
+};
+
+function dispatchFrame(jsonText: string, handlers: StreamHandlers): void {
   if (!jsonText) return;
   const parsed: unknown = JSON.parse(jsonText);
   if (!isRecord(parsed) || typeof parsed.type !== "string") return;
-  if (parsed.type === "meta") handlers.onMeta?.(toStringList(parsed.sources));
-  else if (parsed.type === "delta" && typeof parsed.delta === "string") handlers.onDelta(parsed.delta);
-  else if (parsed.type === "tool_start" && typeof parsed.tool === "string") handlers.onToolStart?.(parsed.tool);
-  else if (parsed.type === "tool_end" && typeof parsed.tool === "string") handlers.onToolEnd?.(parsed.tool);
-  else if (parsed.type === "error") throw new Error(typeof parsed.message === "string" ? parsed.message : "Tutor error");
-  else if (parsed.type === "done" && typeof parsed.session_id === "number" && typeof parsed.message === "string") {
-    const calls = Array.isArray(parsed.tool_calls) ? parsed.tool_calls.map(toToolCall).filter((c) => c !== null) : [];
-    handlers.onDone({
-      session_id: parsed.session_id,
-      message: parsed.message,
-      sources: toStringList(parsed.sources),
-      tool_calls: calls,
-    });
-  }
+  FRAME_HANDLERS[parsed.type]?.(parsed, handlers);
 }
 
 export async function streamChat(
@@ -61,23 +66,13 @@ export async function streamChat(
     api.POST("/api/v1/chat/stream", { body, parseAs: "stream", ...(signal ? { signal } : {}) }),
   );
   if (!stream) throw new Error("Streaming response body unavailable");
-  const reader = stream.pipeThrough(new TextDecoderStream()).getReader();
-  let buf = "";
+  const reader = stream.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream()).getReader();
   try {
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      buf += value.includes("\r") ? value.replaceAll("\r\n", "\n") : value;
-      let offset = 0;
-      let sep = buf.indexOf("\n\n", offset);
-      while (sep !== -1) {
-        dispatchFrame(buf.slice(offset, sep), handlers);
-        offset = sep + 2;
-        sep = buf.indexOf("\n\n", offset);
-      }
-      if (offset > 0) buf = buf.slice(offset);
+      dispatchFrame(value.data, handlers);
     }
-    if (buf.trim()) dispatchFrame(buf, handlers);
   } finally {
     await reader.cancel().catch(() => {});
   }

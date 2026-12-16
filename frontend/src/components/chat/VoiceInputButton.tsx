@@ -3,7 +3,6 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import type { SpeechRecLike } from "@/types/dom";
 
 function getSpeechCtor(): (new () => SpeechRecLike) | null {
-  if (typeof window === "undefined") return null;
   return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
 }
 

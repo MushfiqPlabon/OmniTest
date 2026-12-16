@@ -2,21 +2,20 @@
 
 import logging
 from collections.abc import Awaitable
-from typing import Annotated
 
-from pydantic import Field
 from pydantic_ai import Agent, RunContext
 
 from app.core.constants import MAX_CHAT_OUTPUT_TOKENS, MIN_RAG_SIMILARITY
 from app.core.database import AsyncSessionLocal
-from app.core.schemas import DifficultyLevel, JsonDict, QuestionType, SlugField, normalize_optional_slug
+from app.core.schemas import JsonDict, normalize_optional_slug
 from app.integrations.ai import get_chat_model, loop_cached
-from app.modules.chat.repositories import fetch_student_progress_stats
-from app.modules.chat.schemas import GenerateQuizArgs, GetProgressArgs, SearchMaterialsArgs
+from app.modules.analytics.repositories import fetch_student_progress_stats
+from app.modules.chat.schemas import SearchMaterialsArgs
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import KnowledgeChunkResponse
 from app.modules.materials.services import MaterialService
 from app.modules.quizzes.repositories import QuizRepository
+from app.modules.quizzes.schemas import GenerateQuizArgs
 from app.modules.quizzes.services import QuizService
 
 logger = logging.getLogger("omnitest.chat.tools")
@@ -65,9 +64,9 @@ async def run_search_study_materials(args: SearchMaterialsArgs) -> JsonDict:
     }
 
 
-async def run_get_student_progress(user_id: int, args: GetProgressArgs) -> JsonDict:
+async def run_get_student_progress(user_id: int, subject: str | None = None) -> JsonDict:
     """Summarize quiz and essay analytics in a single SQL query for one student."""
-    clean_subject = normalize_optional_slug(args.subject)
+    clean_subject = normalize_optional_slug(subject)
     async with AsyncSessionLocal() as session:
         q_count, q_avg, e_count, e_avg = await fetch_student_progress_stats(session, user_id, clean_subject)
     return {
@@ -100,33 +99,18 @@ def get_tutor_agent() -> Agent[int, str]:
     )
 
     @agent.tool
-    async def generate_practice_quiz(
-        ctx: RunContext[int],
-        subject: SlugField,
-        topic: SlugField,
-        difficulty: DifficultyLevel = "medium",
-        num_questions: Annotated[int, Field(ge=1, le=10)] = 5,
-        question_type: QuestionType = "mcq",
-    ) -> JsonDict:
+    async def generate_practice_quiz(ctx: RunContext[int], args: GenerateQuizArgs) -> JsonDict:
         """Generate and save a practice quiz for the logged-in student."""
-        args = GenerateQuizArgs(
-            subject=subject, topic=topic, difficulty=difficulty, num_questions=num_questions, question_type=question_type
-        )
         return await _safe_tool("generate_practice_quiz", run_generate_practice_quiz(ctx.deps, args))
 
     @agent.tool
     async def get_student_progress(ctx: RunContext[int], subject: str | None = None) -> JsonDict:
         """Get the current student's quiz and essay progress analytics."""
-        return await _safe_tool("get_student_progress", run_get_student_progress(ctx.deps, GetProgressArgs(subject=subject)))
+        return await _safe_tool("get_student_progress", run_get_student_progress(ctx.deps, subject))
 
     @agent.tool_plain
-    async def search_study_materials(
-        query: Annotated[str, Field(min_length=1, max_length=500)],
-        limit: Annotated[int, Field(ge=1, le=20)] = 5,
-    ) -> JsonDict:
+    async def search_study_materials(args: SearchMaterialsArgs) -> JsonDict:
         """Search curriculum study materials by semantic meaning and keywords."""
-        return await _safe_tool(
-            "search_study_materials", run_search_study_materials(SearchMaterialsArgs(query=query, limit=limit))
-        )
+        return await _safe_tool("search_study_materials", run_search_study_materials(args))
 
     return agent

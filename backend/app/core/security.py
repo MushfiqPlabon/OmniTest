@@ -1,14 +1,13 @@
-"""Password hashing (Argon2id) and JWT authentication utilities.
+"""Password hashing (Argon2id), JWT authentication, and security audit logging.
 
 Security properties:
 - `verify_password_async` runs Argon2id against a lazily cached dummy hash when
   the account does not exist, preventing timing-based email enumeration.
-- `validate_password_byte_length` caps passwords at 72 UTF-8 bytes to block hashing DoS.
 - `extract_user_id_from_token` provides one shared JWT decode path for REST and MCP.
 """
 
 import asyncio
-from collections.abc import Mapping
+import logging
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 
@@ -22,6 +21,13 @@ from app.core.exceptions import UnauthorizedError
 from app.core.schemas import JsonDict
 
 _password_hash = PasswordHash.recommended()
+audit_log = logging.getLogger("omnitest.audit")
+
+
+def log_security_event(event: str, **fields: object) -> None:
+    """Emit structured security audit events without logging credentials or tokens."""
+    pairs = " ".join(f"{k}={v!r}" for k, v in fields.items())
+    audit_log.info("SECURITY_EVENT event=%s %s", event, pairs)
 
 
 @lru_cache(maxsize=1)
@@ -30,21 +36,9 @@ def _get_dummy_hash() -> str:
     return _password_hash.hash("omnitest-dummy-timing-guard")
 
 
-def validate_password_byte_length(password: str) -> str:
-    """Enforce a 72 UTF-8 byte ceiling on passwords so hashing cannot be DoS-abused."""
-    if len(password.encode("utf-8")) > 72:
-        raise ValueError("Password must be at most 72 bytes in UTF-8")
-    return password
-
-
-def hash_password(password: str) -> str:
-    """Hash a plaintext password using Argon2id."""
-    return _password_hash.hash(password)
-
-
 async def hash_password_async(password: str) -> str:
-    """Hash a password off the asyncio event loop."""
-    return await asyncio.to_thread(hash_password, password)
+    """Hash a plaintext password using Argon2id off the asyncio event loop."""
+    return await asyncio.to_thread(_password_hash.hash, password)
 
 
 def _verify_or_dummy(plain_password: str, hashed_password: str | None) -> bool:
@@ -62,20 +56,11 @@ async def verify_password_async(plain_password: str, hashed_password: str | None
     return await asyncio.to_thread(_verify_or_dummy, plain_password, hashed_password)
 
 
-def create_access_token(
-    subject: str | int,
-    extra_claims: Mapping[str, JsonValue] | None = None,
-    expires_delta: timedelta | None = None,
-) -> str:
-    """Create a signed JWT access token with an expiration timestamp."""
+def create_access_token(subject: str | int, expires_delta: timedelta | None = None) -> str:
+    """Create a signed JWT access token with minimal subject and expiry claims."""
     now = datetime.now(UTC)
     expire = now + (expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES))
-    to_encode: dict[str, JsonValue | datetime] = {
-        **(extra_claims or {}),
-        "sub": str(subject),
-        "iat": now,
-        "exp": expire,
-    }
+    to_encode: dict[str, JsonValue | datetime] = {"sub": str(subject), "iat": now, "exp": expire}
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 

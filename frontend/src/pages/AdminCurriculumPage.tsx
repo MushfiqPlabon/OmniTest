@@ -1,4 +1,4 @@
-import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { AdminHeader, AdminKpiStrip } from "@/components/admin/AdminBanner";
 import { AdminTabs } from "@/components/admin/AdminTabs";
@@ -34,9 +34,7 @@ export function AdminCurriculumPage() {
       />
 
       <AsyncBoundary label="Loading curriculum catalog..." rows={4} onRetry={reloadCatalog}>
-        <div
-          class={isPending(() => catalog()) ? "space-y-6 opacity-60 transition-opacity" : "space-y-6 transition-opacity"}
-        >
+        <div class="space-y-6 transition-opacity">
           <AdminKpiStrip
             materials={catalog().materials.total}
             quizzes={catalog().quizzes.total}

@@ -2,12 +2,13 @@
 
 from collections.abc import Sequence
 from datetime import datetime
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, StringConstraints, ValidationInfo, field_validator
+from pydantic import MISSING, BaseModel, ConfigDict, Field, JsonValue, StringConstraints
 from pydantic_core import ErrorDetails
 
 type JsonDict = dict[str, JsonValue]
+type PatchField[T] = T | MISSING
 
 
 def format_validation_errors(errors: Sequence[ErrorDetails]) -> list[JsonValue]:
@@ -32,19 +33,6 @@ def normalize_optional_slug(value: object) -> str | None:
     return clean or None
 
 
-class PatchModel(BaseModel):
-    """Base schema for PATCH payloads: omitted fields stay unset, explicit JSON nulls fail 422."""
-
-    nullable_fields: ClassVar[frozenset[str]] = frozenset()
-
-    @field_validator("*", mode="before")
-    @classmethod
-    def _reject_null_values(cls, value: object, info: ValidationInfo) -> object:
-        if value is None and info.field_name not in cls.nullable_fields:
-            raise ValueError("Field cannot be null")
-        return value
-
-
 class CurriculumCreateBase(BaseModel):
     """Shared creation fields for curriculum items (materials, quizzes, prompts)."""
 
@@ -53,12 +41,12 @@ class CurriculumCreateBase(BaseModel):
     difficulty: DifficultyLevel = "medium"
 
 
-class CurriculumUpdateBase(PatchModel):
-    """Shared PATCH fields for curriculum items."""
+class CurriculumUpdateBase(BaseModel):
+    """Shared PATCH fields for curriculum items (`MISSING` omits fields cleanly and rejects explicit nulls)."""
 
-    subject: SlugField | None = None
-    topic: SlugField | None = None
-    difficulty: DifficultyLevel | None = None
+    subject: PatchField[SlugField] = MISSING
+    topic: PatchField[SlugField] = MISSING
+    difficulty: PatchField[DifficultyLevel] = MISSING
 
 
 class CurriculumResponseBase(BaseModel):

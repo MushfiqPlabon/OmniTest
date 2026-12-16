@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { type Difficulty, DIFFICULTIES, INPUT_CLS, SUBJECT_SUGGESTIONS } from "@/lib/format";
+import { DIFFICULTIES, type Difficulty, INPUT_CLS, SUBJECT_SUGGESTIONS } from "@/lib/uiConstants";
 
 export function CurriculumMetaFields(props: {
   listId: string;

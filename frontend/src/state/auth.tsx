@@ -34,7 +34,7 @@ export function AuthProvider(props: { children: JSX.Element }) {
   };
 
   const resetHomeUrl = () => {
-    if (typeof window !== "undefined" && window.location.pathname !== "/") {
+    if (window.location.pathname !== "/") {
       window.history.replaceState(null, "", "/");
     }
   };

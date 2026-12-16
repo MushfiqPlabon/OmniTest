@@ -36,24 +36,24 @@
   --danger-light: oklch(54% 0.19 25);
   --danger-dark: oklch(70% 0.18 25);
 
-  --ui-canvas: var(--canvas-light);
-  --ui-surface: var(--surface-light);
-  --ui-glass: var(--glass-light);
-  --ui-edge: var(--edge-light);
-  --ui-ink: var(--ink-light);
-  --ui-muted: var(--muted-light);
-  --ui-brand: var(--brand-light);
-  --ui-brand-ink: var(--brand-ink-light);
-  --ui-accent: var(--accent-light);
-  --ui-ok: var(--ok-light);
-  --ui-danger: var(--danger-light);
+  --ui-canvas: light-dark(var(--canvas-light), var(--canvas-dark));
+  --ui-surface: light-dark(var(--surface-light), var(--surface-dark));
+  --ui-glass: light-dark(var(--glass-light), var(--glass-dark));
+  --ui-edge: light-dark(var(--edge-light), var(--edge-dark));
+  --ui-ink: light-dark(var(--ink-light), var(--ink-dark));
+  --ui-muted: light-dark(var(--muted-light), var(--muted-dark));
+  --ui-brand: light-dark(var(--brand-light), var(--brand-dark));
+  --ui-brand-ink: light-dark(var(--brand-ink-light), var(--brand-ink-dark));
+  --ui-accent: light-dark(var(--accent-light), var(--accent-dark));
+  --ui-ok: light-dark(var(--ok-light), var(--ok-dark));
+  --ui-danger: light-dark(var(--danger-light), var(--danger-dark));
 
   --sb-track-light: #e6eef0;
   --sb-track-dark: #182328;
   --sb-thumb-light: #7b8f94;
   --sb-thumb-dark: #688088;
-  --sb-track: var(--sb-track-light);
-  --sb-thumb: var(--sb-thumb-light);
+  --sb-track: light-dark(var(--sb-track-light), var(--sb-track-dark));
+  --sb-thumb: light-dark(var(--sb-thumb-light), var(--sb-thumb-dark));
 
   &:has(> head > meta[name="color-scheme"][content="dark"]) {
     color-scheme: dark;
@@ -61,42 +61,6 @@
 
   &:has(> head > meta[name="color-scheme"][content="light"]) {
     color-scheme: light;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not(:has(> head > meta[name="color-scheme"][content="light"])) {
-    --ui-canvas: var(--canvas-dark);
-    --ui-surface: var(--surface-dark);
-    --ui-glass: var(--glass-dark);
-    --ui-edge: var(--edge-dark);
-    --ui-ink: var(--ink-dark);
-    --ui-muted: var(--muted-dark);
-    --ui-brand: var(--brand-dark);
-    --ui-brand-ink: var(--brand-ink-dark);
-    --ui-accent: var(--accent-dark);
-    --ui-ok: var(--ok-dark);
-    --ui-danger: var(--danger-dark);
-    --sb-track: var(--sb-track-dark);
-    --sb-thumb: var(--sb-thumb-dark);
-  }
-}
-
-@supports (color: light-dark(white, black)) {
-  :root {
-    --ui-canvas: light-dark(var(--canvas-light), var(--canvas-dark));
-    --ui-surface: light-dark(var(--surface-light), var(--surface-dark));
-    --ui-glass: light-dark(var(--glass-light), var(--glass-dark));
-    --ui-edge: light-dark(var(--edge-light), var(--edge-dark));
-    --ui-ink: light-dark(var(--ink-light), var(--ink-dark));
-    --ui-muted: light-dark(var(--muted-light), var(--muted-dark));
-    --ui-brand: light-dark(var(--brand-light), var(--brand-dark));
-    --ui-brand-ink: light-dark(var(--brand-ink-light), var(--brand-ink-dark));
-    --ui-accent: light-dark(var(--accent-light), var(--accent-dark));
-    --ui-ok: light-dark(var(--ok-light), var(--ok-dark));
-    --ui-danger: light-dark(var(--danger-light), var(--danger-dark));
-    --sb-track: light-dark(var(--sb-track-light), var(--sb-track-dark));
-    --sb-thumb: light-dark(var(--sb-thumb-light), var(--sb-thumb-dark));
   }
 }
 
@@ -120,18 +84,4 @@
 html {
   accent-color: var(--ui-brand);
   scrollbar-color: var(--sb-thumb) var(--sb-track);
-}
-
-@supports not (scrollbar-color: auto) {
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--sb-thumb);
-    border-radius: 999px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--sb-track);
-  }
 }

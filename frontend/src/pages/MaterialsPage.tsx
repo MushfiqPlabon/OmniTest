@@ -1,20 +1,37 @@
+import { Plus } from "@lucide/solid";
 import { useSearchParams } from "@solidjs/router";
-import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, refresh, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
 import { MaterialAdminActions } from "@/components/materials/MaterialAdminActions";
 import { MaterialAdminDialog } from "@/components/materials/MaterialForm";
-import { MaterialListGrid, MaterialsHeader } from "@/components/materials/MaterialListGrid";
+import { MaterialListGrid } from "@/components/materials/MaterialListGrid";
 import { MaterialReader } from "@/components/materials/MaterialReader";
 import { deleteMaterialById, useMaterialReingest } from "@/components/materials/materialSave";
+import { PageHeader } from "@/components/PageHeader";
 import { AsyncBoundary } from "@/components/States";
+import { createSelectionMap } from "@/lib/format";
 import { fetchMaterialById, fetchMaterialsPage } from "@/lib/offlineGuides";
 import { useAuth } from "@/state/auth";
 import { syncMaterialPalette, usePaletteSync } from "@/state/commandRegistry";
 import { parsePositiveIntParam, usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 import { useConfirmDelete } from "@/state/useConfirmDelete";
+
+function AddMaterialBtn(props: { show: boolean; onAdd: () => void }) {
+  return (
+    <Show when={props.show}>
+      <button
+        type="button"
+        class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink"
+        onClick={() => props.onAdd()}
+      >
+        <Plus class="h-4 w-4" /> Add Material
+      </button>
+    </Show>
+  );
+}
 
 export function MaterialsPage() {
   const { isAdmin } = useAuth();
@@ -25,6 +42,7 @@ export function MaterialsPage() {
   const [dialogOpen, setDialogOpen] = createSignal(false);
   const [editingId, setEditingId] = createSignal<number | null>(null);
   const { ingestingId, reingest } = useMaterialReingest();
+  const isIngesting = createSelectionMap(ingestingId);
 
   const activeId = createMemo(() => parsePositiveIntParam(searchParams.materialId) ?? selectedId());
   const activeMaterial = createMemo(async () => {
@@ -49,7 +67,7 @@ export function MaterialsPage() {
   const actionsFor = (item: Schemas["MaterialSummaryResponse"]) => (
     <Show when={isAdmin()}>
       <MaterialAdminActions
-        busy={ingestingId() === item.id}
+        busy={Boolean(isIngesting[String(item.id)])}
         onEdit={() => {
           setEditingId(item.id);
           setDialogOpen(true);
@@ -62,12 +80,10 @@ export function MaterialsPage() {
 
   return (
     <div class="space-y-5">
-      <MaterialsHeader
-        isAdmin={isAdmin()}
-        onAdd={() => {
-          setEditingId(null);
-          setDialogOpen(true);
-        }}
+      <PageHeader
+        title="Study Library"
+        subtitle="Browse curated reference guides with Markdown and LaTeX notation."
+        actions={<AddMaterialBtn show={isAdmin()} onAdd={() => { setEditingId(null); setDialogOpen(true); }} />}
       />
       <Show
         when={activeId() !== null}
@@ -77,7 +93,6 @@ export function MaterialsPage() {
             <AsyncBoundary label="Loading study guides…" rows={6} onRetry={refreshList}>
               <MaterialListGrid
                 data={materials()}
-                pending={isPending(() => materials())}
                 onRead={(m) => setSelectedId(m.id)}
                 actionsFor={actionsFor}
                 onPageChange={setPage}

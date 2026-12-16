@@ -11,7 +11,7 @@ import {
 import { createMemo, For, Show } from "solid-js";
 import { createSelectionMap } from "@/lib/format";
 import { dueCount } from "@/lib/srsDeck";
-import { ADMIN_ROUTE_META, STUDENT_ROUTE_META } from "@/state/commandRegistry";
+import { ADMIN_ROUTE_META, STUDENT_ROUTE_META } from "@/state/routes";
 
 const ROUTE_ICONS = {
   "nav-chat": MessageSquare,

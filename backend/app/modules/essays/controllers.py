@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db_session
 from app.core.dependencies import KeysetPaging, PageParams
 from app.core.schemas import KeysetPage
+from app.core.security import log_security_event
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
 from app.modules.essays.repositories import EssayRepository
 from app.modules.essays.schemas import (
@@ -83,11 +84,11 @@ async def update_prompt(prompt_id: int, payload: PromptUpdate, service: EssaySer
 @router.delete(
     "/prompts/{prompt_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_admin)],
 )
-async def delete_prompt(prompt_id: int, service: EssayServiceDep) -> None:
+async def delete_prompt(prompt_id: int, current_user: AdminUser, service: EssayServiceDep) -> None:
     """Delete an essay prompt and all student essays written for it (admin only)."""
     await service.delete_prompt(prompt_id)
+    log_security_event("essay_prompt_deleted", prompt_id=prompt_id, admin_id=current_user.id)
 
 
 @router.post("/prompts/{prompt_id}/submit", response_model=EssayResponse, status_code=status.HTTP_201_CREATED)

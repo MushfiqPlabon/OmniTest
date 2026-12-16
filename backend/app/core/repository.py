@@ -1,32 +1,26 @@
 """Shared async CRUD base repository and SQL aggregation helpers."""
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 from fastapi_filter.contrib.sqlalchemy import Filter
 from fastapi_pagination import Page, Params
 from fastapi_pagination.ext.sqlalchemy import apaginate
 from pydantic import BaseModel
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import update as sa_update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import InstrumentedAttribute
 from sqlalchemy.orm.interfaces import ORMOption
 
 from app.core.base import Base, IdBase
 from app.core.database import release_transaction as release_db_transaction
 from app.core.exceptions import NotFoundError
-
-
-def slice_keyset[T](rows: Sequence[T], limit: int, get_id: Callable[[T], int]) -> tuple[list[T], int | None]:
-    """Slice `limit + 1` rows into `(page_items, next_before_id)` for O(log N) keyset pagination."""
-    has_more = len(rows) > limit
-    items = list(rows[:limit])
-    next_before = int(get_id(items[-1])) if has_more and items else None
-    return items, next_before
+from app.core.schemas import KeysetPage
 
 
 class BaseRepository[ModelT: IdBase]:
-    """Shared async persistence, filtering, pagination, and existence checks."""
+    """Shared async persistence, filtering, pagination, and keyset queries."""
 
     model: type[ModelT]
 
@@ -81,6 +75,24 @@ class BaseRepository[ModelT: IdBase]:
             subquery_count=False,
             transformer=lambda items: [schema.model_validate(item) for item in items],
         )
+
+    async def keyset_page[*Ts, SchemaT: BaseModel](
+        self,
+        stmt: Select[*Ts],
+        id_col: InstrumentedAttribute[int],
+        *,
+        limit: int,
+        before_id: int | None,
+        schema: type[SchemaT],
+    ) -> KeysetPage[SchemaT]:
+        """Execute an O(log N) keyset query (`id_col < before_id`) and validate rows into `KeysetPage`."""
+        if before_id is not None:
+            stmt = stmt.where(id_col < before_id)
+        rows = (await self.session.execute(stmt.order_by(id_col.desc()).limit(limit + 1))).mappings().all()
+        has_more = len(rows) > limit
+        items = [schema.model_validate(r) for r in rows[:limit]]
+        next_before = int(rows[limit - 1]["id"]) if has_more and rows else None
+        return KeysetPage(items=items, next_before_id=next_before)
 
     async def update_by_id(self, entity_id: int, update_data: Mapping[str, object], label: str = "Resource") -> ModelT:
         """Apply partial updates in a single `UPDATE ... RETURNING` query or raise `NotFoundError`."""

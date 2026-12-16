@@ -1,18 +1,16 @@
 @media (prefers-reduced-motion: no-preference) {
-  @supports (animation-timeline: scroll()) {
-    @keyframes grow-reading-progress {
-      from {
-        transform: scaleX(0);
-      }
-      to {
-        transform: scaleX(1);
-      }
+  @keyframes grow-reading-progress {
+    from {
+      transform: scaleX(0);
     }
+    to {
+      transform: scaleX(1);
+    }
+  }
 
-    .reading-progress-bar {
-      animation: grow-reading-progress auto linear;
-      animation-timeline: scroll();
-    }
+  .reading-progress-bar {
+    animation: grow-reading-progress auto linear;
+    animation-timeline: scroll();
   }
 }
 
@@ -32,7 +30,7 @@
   scroll-target-group: auto;
 }
 
-.toc-nav a:is(:target-current, .target-current) {
+.toc-nav a:target-current {
   color: var(--ui-brand);
   border-inline-start-color: var(--ui-brand);
   font-weight: 600;

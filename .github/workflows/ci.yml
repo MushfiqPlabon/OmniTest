@@ -13,15 +13,19 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
         working-directory: backend
+      - run: uv run ruff check app scripts
+        working-directory: backend
       - run: uv run ty check
         working-directory: backend
       - run: uv run python -m compileall -q app scripts
         working-directory: backend
-      - run: uv run pytest -v
+      - run: uv run pytest --cov=app --cov-branch --cov-fail-under=75 -v
         working-directory: backend
         env:
           SECRET_KEY: ci-dummy-secret-key-at-least-32-chars-long
           LLM_API_KEY: ci-dummy-llm-key
+      - run: uv run pip-audit --local --skip-editable
+        working-directory: backend
 
   frontend-and-openapi:
     runs-on: ubuntu-latest
@@ -37,8 +41,16 @@ jobs:
         env:
           SECRET_KEY: ci-dummy-secret-key-at-least-32-chars-long
           LLM_API_KEY: ci-dummy-llm-key
-      - run: bun install --frozen-lockfile && bun run build
+      - run: bun install --frozen-lockfile && bun run lint && bun run build
         working-directory: frontend
+      - run: bun audit --audit-level=high
+        working-directory: frontend
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: omnitest-sbom.cdx.json
       - name: Check OpenAPI schema.d.ts drift
         run: |
           mkdir -p /tmp/oat && cd /tmp/oat

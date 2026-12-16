@@ -19,7 +19,6 @@
     border-color: #cbd5e1;
     box-shadow: none;
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
     break-inside: avoid;
   }
   dialog.glass-dialog[open] {

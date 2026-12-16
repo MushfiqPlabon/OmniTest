@@ -10,11 +10,12 @@ from pydantic_ai.models.test import TestModel
 from app.integrations.ai import ToolCallRecord
 from app.modules.chat import services as chat_svc_mod
 from app.modules.chat import tools as chat_tools
-from app.modules.chat.schemas import ChatRequest, GenerateQuizArgs
+from app.modules.chat.schemas import ChatRequest
 from app.modules.chat.services import ChatService, format_tutor_prompt
 from app.modules.chat.tools import get_tutor_agent
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult, EssayRubric, RubricCriterion
 from app.modules.essays.services import _build_grading_prompt, _clamp_criteria_scores
+from app.modules.quizzes.schemas import GenerateQuizArgs
 
 
 def test_eval_prompt_injection_cannot_override_user_id():
@@ -46,7 +47,7 @@ async def test_eval_essay_rubric_clamping_and_injection_fence():
         criteria_scores=[CriterionScore(name="Thesis", score=10.0), CriterionScore(name="Fake", score=4.0)],
         feedback="Needs work.",
     )
-    assert _clamp_criteria_scores(ev, rubric, 12) == {"Thesis": 4.0, "Evidence": 0.0}
+    assert _clamp_criteria_scores(ev, rubric) == {"Thesis": 4.0, "Evidence": 0.0}
 
 
 @pytest.mark.asyncio
@@ -104,7 +105,7 @@ async def test_eval_sse_stream_sequence_and_persistence(monkeypatch):
     from types import SimpleNamespace
 
     svc = ChatService(_FakeRepo(), _FakeMatSvc())  # type: ignore[arg-type]
-    prepared = await svc.prepare_stream(12, ChatRequest(message="Make a slope quiz", history=[]))
+    prepared = await svc.prepare_turn(12, ChatRequest(message="Make a slope quiz"))
     frames = [ev.data async for ev in svc.iter_stream(12, prepared) if isinstance(ev.data, dict)]
 
     types_seen = [f["type"] for f in frames]

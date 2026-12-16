@@ -1,12 +1,12 @@
 """Pydantic schemas and filter definitions for study materials and RAG chunks."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi_filter.contrib.sqlalchemy import Filter
-from pydantic import BaseModel, Field
+from pydantic import MISSING, BaseModel, Field
 
 from app.core.filters import SearchFilterFields
-from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase
+from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase, PatchField
 from app.modules.materials.models import StudyMaterial
 
 
@@ -15,7 +15,7 @@ class StudyMaterialFilter(SearchFilterFields):
 
     class Constants(Filter.Constants):
         model = StudyMaterial
-        search_model_fields = ["title", "content"]
+        search_model_fields = ["title", "content"]  # noqa: RUF012 (fastapi-filter Constants contract requires class list)
 
 
 class MaterialUploadMeta(CurriculumCreateBase):
@@ -34,11 +34,9 @@ class MaterialCreate(MaterialUploadMeta):
 class MaterialUpdate(CurriculumUpdateBase):
     """Partial update payload (`PATCH`); omitted fields stay unchanged, `source: null` clears source."""
 
-    nullable_fields = frozenset({"source"})
-
-    title: str | None = Field(default=None, min_length=2, max_length=255)
-    content: str | None = Field(default=None, min_length=10, max_length=200_000)
-    source: str | None = Field(default=None, max_length=255)
+    title: PatchField[Annotated[str, Field(min_length=2, max_length=255)]] = MISSING
+    content: PatchField[Annotated[str, Field(min_length=10, max_length=200_000)]] = MISSING
+    source: PatchField[Annotated[str | None, Field(max_length=255)]] = MISSING
 
 
 class MaterialSummaryResponse(CurriculumResponseBase):

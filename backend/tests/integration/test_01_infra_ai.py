@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from app.core.config import settings
 from app.integrations.ai import extract_tool_calls, get_chat_model, to_model_messages
 from app.integrations.embedding import embed_texts
-from app.modules.chat.schemas import GenerateQuizArgs
+from app.modules.quizzes.schemas import GenerateQuizArgs
 from tests.integration.helpers import api
 
 pytestmark = pytest.mark.integration

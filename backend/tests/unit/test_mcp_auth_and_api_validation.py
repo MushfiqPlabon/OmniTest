@@ -6,7 +6,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.core.database import get_db_session
-from app.core.exceptions import ValidationError
+from app.core.exceptions import NotFoundError, ValidationError
 from app.core.security import create_access_token
 from app.main import app, lifespan
 import app.mcp.server as mcp_server
@@ -37,7 +37,7 @@ async def test_mcp_rejects_missing_and_invalid_tokens():
 @pytest.mark.asyncio
 async def test_mcp_jwt_verifier_and_authenticated_http_call(monkeypatch):
     verifier = JWTAuth()
-    token = create_access_token(subject=77, extra_claims={"role": "student"})
+    token = create_access_token(subject=77)
 
     async def _active(_uid: int) -> bool:
         return True
@@ -168,8 +168,10 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
     }
 
     class _FakeAuthSvc:
-        async def list_users(self, **_kwargs):
-            return [sample_user]
+        async def get_user_by_id(self, user_id: int):
+            if user_id == 999:
+                raise NotFoundError("User not found")
+            return {**sample_user, "id": user_id}
 
         async def set_user_active(self, user_id: int, is_active: bool, acting_admin_id: int):
             return {**sample_user, "id": user_id, "is_active": is_active}
@@ -185,7 +187,7 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
     app.dependency_overrides[get_current_user] = lambda: fake_student
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            assert (await client.get("/api/v1/auth/users")).status_code == 403
+            assert (await client.get("/api/v1/auth/users/2")).status_code == 403
             assert (await client.patch("/api/v1/auth/users/2", json={"is_active": False})).status_code == 403
             assert (await client.get("/api/v1/quizzes/attempts")).status_code == 403
             assert (await client.get("/api/v1/essays")).status_code == 403
@@ -196,8 +198,9 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
         app.dependency_overrides[get_essay_service] = lambda: _FakeEssaySvc()
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            r_users = await client.get("/api/v1/auth/users")
-            assert r_users.status_code == 200 and r_users.json()[0]["email"] == "student@omnitest.com"
+            r_user = await client.get("/api/v1/auth/users/2")
+            assert r_user.status_code == 200 and r_user.json()["email"] == "student@omnitest.com"
+            assert (await client.get("/api/v1/auth/users/999")).status_code == 404
             r_patch = await client.patch("/api/v1/auth/users/2", json={"is_active": False})
             assert r_patch.status_code == 200 and r_patch.json()["is_active"] is False
             assert (await client.get("/api/v1/quizzes/attempts")).json()["items"] == []
@@ -209,15 +212,8 @@ async def test_admin_oversight_endpoints_rbac_and_self_lock_guard():
         await AuthService(SimpleNamespace()).set_user_active(1, False, acting_admin_id=1)
 
 
-def test_slice_keyset_and_slug_field():
+def test_slug_field_normalization():
     from pydantic import TypeAdapter
-    from app.core.repository import slice_keyset
     from app.core.schemas import SlugField
 
-    items, next_cursor = slice_keyset([10, 9, 8], 2, lambda x: x)
-    assert items == [10, 9]
-    assert next_cursor == 9
-    items2, next_cursor2 = slice_keyset([10, 9], 2, lambda x: x)
-    assert items2 == [10, 9]
-    assert next_cursor2 is None
     assert TypeAdapter(SlugField).validate_python("  ALGEBRA ") == "algebra"

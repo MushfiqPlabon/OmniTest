@@ -7,12 +7,12 @@ from pydantic import ValidationError
 
 from app.core.base import normalize_async_database_url
 from app.core.config import Settings
+from app.core.constants import DEFAULT_PASSWORD_MAX_LEN
 from app.core.exceptions import UnauthorizedError
 from app.core.security import (
     create_access_token,
     decode_access_token,
     hash_password_async,
-    validate_password_byte_length,
     verify_password_async,
 )
 from app.modules.auth.schemas import LoginRequest, RegisterRequest
@@ -28,10 +28,8 @@ async def test_argon2_hash_and_constant_time_missing_user():
     assert await verify_password_async("AnyPass!", None) is False
 
 
-def test_password_72_byte_cap_on_register_and_login():
-    long_pw = "a" * 73
-    with pytest.raises(ValueError, match="72 bytes"):
-        validate_password_byte_length(long_pw)
+def test_password_max_len_cap_on_register_and_login():
+    long_pw = "a" * (DEFAULT_PASSWORD_MAX_LEN + 1)
 
     with pytest.raises(ValidationError):
         RegisterRequest(email="u@example.com", password=long_pw, full_name="Test User")
@@ -41,10 +39,10 @@ def test_password_72_byte_cap_on_register_and_login():
 
 
 def test_jwt_create_decode_and_expiry():
-    token = create_access_token(subject=42, extra_claims={"role": "student"})
+    token = create_access_token(subject=42)
     payload = decode_access_token(token)
     assert payload["sub"] == "42"
-    assert payload["role"] == "student"
+    assert "role" not in payload
 
     expired = create_access_token(subject=42, expires_delta=timedelta(seconds=-5))
     with pytest.raises(UnauthorizedError, match="expired"):

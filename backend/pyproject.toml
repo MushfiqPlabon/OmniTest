@@ -34,9 +34,12 @@ include = ["app*"]
 [dependency-groups]
 dev = [
     "httpx>=0.28.0",
+    "pip-audit>=2.10.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
     "python-dotenv>=1.2.4",
+    "ruff>=0.17.7",
     "ty>=1.4.0",
 ]
 
@@ -53,17 +56,36 @@ target-version = "py315"
 line-length = 120
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B", "SIM"]
+select = ["E", "F", "I", "UP", "B", "SIM", "C901", "S", "PLR", "ARG", "RET", "PT", "RUF"]
 ignore = [
     "B008",   # FastAPI Depends() in default arguments
     "E501",   # Line length handled by formatter
-    "SIM108", # Use ternary operator instead of if-else-block
+    "SIM108", # Ternary operator vs if-else readability
 ]
 
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-branches = 10
+max-args = 5
+max-statements = 35
+max-returns = 6
+
 [tool.ruff.lint.per-file-ignores]
-"alembic/*" = ["F401"]
+"alembic/*" = ["F401", "S608"]
+"app/modules/analytics/queries*.py" = ["S608"]
 "__init__.py" = ["F401"]
-"tests/*" = ["F401", "B018", "SIM115", "E402"]
+"tests/*" = ["F401", "B018", "SIM115", "E402", "S101", "S105", "S106", "PLR2004", "ARG"]
+"scripts/*" = ["S105", "S106", "PLR2004"]
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+omit = ["app/main.py"]
+show_missing = true
 
 [tool.ty.environment]
 python-version = "3.15"

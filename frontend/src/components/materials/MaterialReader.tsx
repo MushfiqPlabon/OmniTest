@@ -1,6 +1,6 @@
 import { ArrowLeft, Calculator, CheckSquare, MessageSquare, Printer } from "@lucide/solid";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import type { Schemas } from "@/api/client";
 import { MarkdownView, type RenderedOutline } from "@/components/MarkdownView";
 import { MaterialToc } from "@/components/materials/MaterialToc";
@@ -20,7 +20,6 @@ export function MaterialReader(props: MaterialReaderProps) {
   const [outline, setOutline] = createSignal<RenderedOutline>({ headings: [], wordCount: 0 });
   const [toolsOpen, setToolsOpen] = createSignal(false);
   let bodyEl: HTMLDivElement | undefined;
-  let progressEl: HTMLDivElement | undefined;
 
   createEffect(
     () => props.material,
@@ -29,21 +28,9 @@ export function MaterialReader(props: MaterialReaderProps) {
     },
   );
 
-  onSettled(() => {
-    if (typeof window === "undefined" || CSS.supports("animation-timeline", "scroll()")) return;
-    const syncProgress = () => {
-      if (!progressEl) return;
-      const total = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const ratio = Math.min(1, Math.max(0, window.scrollY / total));
-      progressEl.style.transform = `scaleX(${ratio})`;
-    };
-    window.addEventListener("scroll", syncProgress, { passive: true });
-    return () => window.removeEventListener("scroll", syncProgress);
-  });
-
   return (
     <article class="space-y-4">
-      <div ref={progressEl} class="reading-progress-bar no-print" />
+      <div class="reading-progress-bar no-print" />
       <div class="no-print flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
@@ -86,7 +73,12 @@ export function MaterialReader(props: MaterialReaderProps) {
 
       <div class="grid gap-5 lg:grid-cols-[15rem_1fr]">
         <MaterialToc outline={outline()} />
-        <div ref={bodyEl} class="reading-surface space-y-5 rounded-2xl p-6 sm:p-8">
+        <div
+          ref={(el) => {
+            bodyEl = el;
+          }}
+          class="reading-surface space-y-5 rounded-2xl p-6 sm:p-8"
+        >
           <header class="space-y-2 border-b border-edge pb-4">
             <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
               <span class="rounded-full bg-brand/15 px-2.5 py-0.5 font-medium text-brand">

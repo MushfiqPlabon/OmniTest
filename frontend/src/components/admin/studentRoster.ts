@@ -5,6 +5,15 @@ import { textCollator } from "@/lib/format";
 export type FilterMode = "all" | "active" | "disabled" | "at_risk";
 export type StudentRosterItem = Schemas["StudentRosterItem"];
 
+export function nextSortDir<K extends string>(
+  curKey: K,
+  curDir: SortDir,
+  nextKey: K,
+): SortDir {
+  if (curKey === nextKey) return curDir === "ascending" ? "descending" : "ascending";
+  return nextKey === "name" ? "ascending" : "descending";
+}
+
 const COMPARATORS: Record<StudentSortKey, (a: StudentRosterItem, b: StudentRosterItem) => number> = {
   name: (a, b) => textCollator.compare(a.full_name, b.full_name),
   quizzes: (a, b) => a.quiz_count - b.quiz_count,

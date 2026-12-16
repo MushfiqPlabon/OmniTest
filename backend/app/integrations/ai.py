@@ -5,6 +5,8 @@ import os
 import weakref
 from collections.abc import Callable, Mapping, Sequence
 
+import httpx2
+from openai import AsyncOpenAI
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent
 from pydantic_ai.messages import (
@@ -19,7 +21,9 @@ from pydantic_ai.messages import (
 from pydantic_ai.models import Model
 from pydantic_ai.models.fallback import FallbackModel
 from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers import Provider
 from pydantic_ai.providers.openai import OpenAIProvider
+from pydantic_ai.providers.openai_compatible import OpenAICompatibleProvider
 from pydantic_core import to_jsonable_python
 
 from app.core.config import settings
@@ -43,9 +47,20 @@ def _as_json_dict(raw: object) -> JsonDict:
     return data if isinstance(data, dict) else {}
 
 
+_AI_TIMEOUT = httpx2.Timeout(60.0, connect=10.0)
+
+
+def build_openai_provider(base_url: str | None, api_key: str) -> Provider[AsyncOpenAI]:
+    """Build an OpenAI or OpenAI-compatible provider with bounded HTTP timeouts."""
+    http = httpx2.AsyncClient(timeout=_AI_TIMEOUT)
+    if base_url:
+        return OpenAICompatibleProvider("openai-compatible", base_url=base_url, api_key=api_key, http_client=http)
+    return OpenAIProvider(api_key=api_key, http_client=http)
+
+
 def build_openai_chat_model(model_name: str, base_url: str | None, api_key: str) -> OpenAIChatModel:
     """Create an OpenAI-compatible chat model pointing at OpenAI, Gemini, Ollama, or OpenRouter."""
-    return OpenAIChatModel(model_name, provider=OpenAIProvider(base_url=base_url or None, api_key=api_key))
+    return OpenAIChatModel(model_name, provider=build_openai_provider(base_url, api_key))
 
 
 def loop_cached[T](factory: Callable[[], T]) -> Callable[[], T]:
@@ -108,7 +123,7 @@ def _get_structured_agent() -> Agent[None, str]:
     return Agent(get_chat_model(), model_settings={"temperature": 0.2})
 
 
-async def generate_structured[T: BaseModel](prompt: str, response_type: type[T], *, model: Model | None = None) -> T:
+async def generate_structured[T: BaseModel](prompt: str, response_type: type[T]) -> T:
     """Run one typed structured generation call returning a validated `BaseModel` instance."""
-    result = await _get_structured_agent().run(prompt, output_type=response_type, model=model)
+    result = await _get_structured_agent().run(prompt, output_type=response_type)
     return result.output

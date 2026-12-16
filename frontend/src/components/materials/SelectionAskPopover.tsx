@@ -4,6 +4,20 @@ import { chatPromptUrl } from "@/lib/format";
 
 const MULTI_WS_RE = /\s+/g;
 
+const readSelectedQuote = (root?: HTMLElement): { text: string; left: number; top: number } | null => {
+  const sel = window.getSelection();
+  if (!root || !sel || sel.isCollapsed || !sel.anchorNode || !root.contains(sel.anchorNode)) return null;
+  const text = sel.toString().replace(MULTI_WS_RE, " ").trim();
+  if (text.length < 8 || text.length > 300) return null;
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+  return {
+    text,
+    left: Math.max(16, Math.min(window.innerWidth - 200, rect.left + rect.width / 2 - 80)),
+    top: Math.max(64, rect.top - 42),
+  };
+};
+
 export function SelectionAskPopover(props: { container: () => HTMLElement | undefined; materialTitle: string }) {
   const [quote, setQuote] = createSignal("");
   const [pos, setPos] = createSignal<{ left: number; top: number } | null>(null);
@@ -12,27 +26,13 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
   onSettled(() => {
     const inspectSelection = (ev?: Event) => {
       if (ev?.target instanceof Node && btnEl?.contains(ev.target)) return;
-      const root = props.container();
-      const sel = window.getSelection();
-      if (!root || !sel || sel.isCollapsed || !sel.anchorNode || !root.contains(sel.anchorNode)) {
+      const next = readSelectedQuote(props.container());
+      if (!next) {
         setPos(null);
         return;
       }
-      const text = sel.toString().replace(MULTI_WS_RE, " ").trim();
-      if (text.length < 8 || text.length > 300) {
-        setPos(null);
-        return;
-      }
-      const rect = sel.getRangeAt(0).getBoundingClientRect();
-      if (rect.width === 0 && rect.height === 0) {
-        setPos(null);
-        return;
-      }
-      setQuote(text);
-      setPos({
-        left: Math.max(16, Math.min(window.innerWidth - 200, rect.left + rect.width / 2 - 80)),
-        top: Math.max(64, rect.top - 42),
-      });
+      setQuote(next.text);
+      setPos({ left: next.left, top: next.top });
     };
 
     const hide = () => setPos(null);
@@ -50,7 +50,9 @@ export function SelectionAskPopover(props: { container: () => HTMLElement | unde
     <Show when={pos()} keyed>
       {(p) => (
         <a
-          ref={btnEl}
+          ref={(el) => {
+            btnEl = el;
+          }}
           href={chatPromptUrl(`Explain this concept from "${props.materialTitle}": "${quote()}"`)}
           style={{ left: `${p.left}px`, top: `${p.top}px` }}
           onMouseDown={(e) => e.preventDefault()}

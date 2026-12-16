@@ -1,19 +1,19 @@
 import { Printer } from "@lucide/solid";
-import { createMemo, createSignal, For, refresh, Show } from "solid-js";
+import { createMemo, refresh, Show } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
+import { StudentSubmissionTabs } from "@/components/admin/StudentSubmissionTabs";
 import { GlassDialog } from "@/components/GlassDialog";
 import { AsyncBoundary } from "@/components/States";
-import { TabList } from "@/components/TabList";
-import { formatShortDate, toPercent } from "@/lib/format";
+import { formatShortDate } from "@/lib/format";
+
+type StudentSummary = Pick<Schemas["UserResponse"], "id" | "full_name" | "email" | "created_at" | "is_active">;
 
 function StudentDetailBody(props: {
   userId: number;
-  student?: Schemas["StudentRosterItem"] | null;
+  student?: StudentSummary | null;
   toggling: boolean;
   onToggleActive: (userId: number, nextActive: boolean) => void | Promise<void>;
 }) {
-  const [tab, setTab] = createSignal<"quizzes" | "essays">("quizzes");
-
   const submissions = createMemo(async () => {
     const [attRes, essRes] = await Promise.all([
       unwrap(api.GET("/api/v1/quizzes/attempts", { params: { query: { user_id: props.userId, limit: 100 } } })),
@@ -24,13 +24,11 @@ function StudentDetailBody(props: {
 
   const fallbackStudent = createMemo(async () => {
     if (props.student) return null;
-    const roster = await unwrap(api.GET("/api/v1/analytics/students"));
-    return roster.find((r) => r.id === props.userId) ?? null;
+    return await unwrap(api.GET("/api/v1/auth/users/{user_id}", { params: { path: { user_id: props.userId } } }));
   });
 
   const info = () => props.student ?? fallbackStudent();
-
-  const handleToggle = async (s: Schemas["StudentRosterItem"]) => {
+  const handleToggle = async (s: StudentSummary) => {
     await props.onToggleActive(s.id, !s.is_active);
     if (!props.student) void refresh(fallbackStudent);
   };
@@ -63,62 +61,7 @@ function StudentDetailBody(props: {
             </div>
           )}
         </Show>
-
-        <TabList
-          options={[
-            { value: "quizzes" as const, label: `Quiz Attempts (${submissions().attempts.length})` },
-            { value: "essays" as const, label: `Essay Submissions (${submissions().essays.length})` },
-          ]}
-          value={tab()}
-          onChange={setTab}
-          variant="underline"
-          ariaLabel="Student work tabs"
-        />
-
-        <Show when={tab() === "quizzes"}>
-          <Show when={submissions().attempts.length > 0} fallback={<p class="text-xs text-muted">No quiz attempts submitted yet.</p>}>
-            <div class="divide-y divide-edge text-xs">
-              <For each={submissions().attempts}>
-                {(a) => (
-                  <div class="flex items-center justify-between py-2">
-                    <div>
-                      <p class="font-medium text-ink">{a.quiz_title ?? `Quiz #${a.quiz_id}`}</p>
-                      <p class="text-[11px] text-muted">
-                        {a.quiz_subject ?? "general"} · {formatShortDate(a.completed_at)}
-                      </p>
-                    </div>
-                    <span class="font-mono font-semibold text-brand tabular-nums">
-                      {a.score}/{a.max_score} ({Math.round(a.percentage)}%)
-                    </span>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Show>
-
-        <Show when={tab() === "essays"}>
-          <Show when={submissions().essays.length > 0} fallback={<p class="text-xs text-muted">No essays submitted yet.</p>}>
-            <div class="space-y-2.5 text-xs">
-              <For each={submissions().essays}>
-                {(e) => (
-                  <div class="rounded-xl border border-edge bg-canvas p-3">
-                    <div class="mb-1 flex items-center justify-between">
-                      <span class="font-semibold text-ink">
-                        Prompt #{e.prompt_id} ({e.subject ?? "writing"})
-                      </span>
-                      <span class="font-mono font-semibold text-brand tabular-nums">
-                        {e.score}/{e.max_score} ({toPercent(e.score, e.max_score)}%)
-                      </span>
-                    </div>
-                    <p class="line-clamp-2 text-[11px] text-ink">{e.response_text}</p>
-                    <p class="mt-1.5 text-[11px] text-muted">AI Feedback: {e.feedback}</p>
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Show>
+        <StudentSubmissionTabs attempts={submissions().attempts} essays={submissions().essays} />
       </div>
     </AsyncBoundary>
   );
@@ -126,7 +69,7 @@ function StudentDetailBody(props: {
 
 export function StudentDetailDialog(props: {
   userId: number | null;
-  student?: Schemas["StudentRosterItem"] | null;
+  student?: StudentSummary | null;
   toggling: boolean;
   onClose: () => void;
   onToggleActive: (userId: number, nextActive: boolean) => void | Promise<void>;

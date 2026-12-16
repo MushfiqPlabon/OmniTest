@@ -8,7 +8,7 @@ export function useFuzzyFilter<T>(
   opts: { threshold?: number; limit?: number; enabled?: () => boolean } = {},
 ): () => T[] {
   const active = () => opts.enabled?.() ?? true;
-  const fuse = createMemo(() => new Fuse(items(), { keys, threshold: opts.threshold ?? 0.35 }));
+  const fuse = createMemo(() => new Fuse(items(), { keys, threshold: opts.threshold ?? 0.35 }), { lazy: true });
   return createMemo(() => {
     const list = items();
     if (!active()) return list;

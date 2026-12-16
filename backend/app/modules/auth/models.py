@@ -1,6 +1,6 @@
 """SQLAlchemy ORM tables for user roles and accounts (`roles` and `users`)."""
 
-from sqlalchemy import Boolean, ForeignKey, Index, Integer, String
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, desc
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import IdBase, TimestampMixin
@@ -19,10 +19,7 @@ class User(IdBase, TimestampMixin):
     """Registered user account storing Argon2id password hashes and role link."""
 
     __tablename__ = "users"
-    __table_args__ = (
-        Index("ix_users_role_id_id_desc", "role_id", "id"),
-        Index("ix_users_created_at_desc", "created_at"),
-    )
+    __table_args__ = (Index("ix_users_role_id_id_desc", "role_id", desc("id")),)
 
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)

@@ -4,10 +4,11 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from fastapi_pagination import add_pagination
+from starlette.middleware.base import RequestResponseEndpoint
 from starlette.routing import Route
 
 from app.core.config import settings
@@ -57,6 +58,18 @@ app.add_middleware(
 
 register_exception_handlers(app)
 add_pagination(app)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Attach DoD/OWASP baseline HTTP security headers on every API response."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith("/api/v1/auth"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 api_v1_router = APIRouter(prefix="/api/v1")
 api_v1_router.include_router(auth_router)

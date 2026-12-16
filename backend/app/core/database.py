@@ -30,7 +30,7 @@ async def release_transaction(session: AsyncSession) -> None:
         await session.rollback()
 
 
-async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_db_session() -> AsyncGenerator[AsyncSession]:
     """Yield one async database session per HTTP request and roll back on errors."""
     async with AsyncSessionLocal() as session:
         try:

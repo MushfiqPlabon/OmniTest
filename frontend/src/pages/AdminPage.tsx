@@ -1,5 +1,5 @@
 import { Activity } from "@lucide/solid";
-import { createMemo, createSignal, isPending, refresh } from "solid-js";
+import { createMemo, createSignal, refresh } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { AdminOverviewBanner, CohortKpiStrip } from "@/components/admin/AdminBanner";
 import { AdminRecentActivity } from "@/components/admin/AdminRecentActivity";
@@ -42,7 +42,7 @@ export function AdminPage() {
     <div class="space-y-6">
       <AdminOverviewBanner />
         <AsyncBoundary label="Loading institutional cohort data…" rows={4} onRetry={() => void refresh(overview)}>
-          <div class={["space-y-6", isPending(() => overview()) ? "opacity-70 transition-opacity" : ""]}>
+          <div class="space-y-6">
             <CohortKpiStrip kpis={overview().analytics.kpis} catalog={overview().analytics.catalog} />
             <div class="grid gap-5 lg:grid-cols-2">
               <ScoreChart

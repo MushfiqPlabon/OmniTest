@@ -64,26 +64,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/users": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * List Users
-         * @description List registered user accounts with optional role filter (admin only).
-         */
-        get: operations["list_users_api_v1_auth_users_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/users/{user_id}": {
         parameters: {
             query?: never;
@@ -91,7 +71,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get User
+         * @description Fetch a single user account profile by ID in O(1) (admin only).
+         */
+        get: operations["get_user_api_v1_auth_users__user_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -440,26 +424,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/chat": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Chat
-         * @description Multi-turn AI tutor chat with hybrid RAG retrieval and database tool calling.
-         */
-        post: operations["chat_api_v1_chat_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/chat/stream": {
         parameters: {
             query?: never;
@@ -489,7 +453,7 @@ export interface paths {
         };
         /**
          * List Chat Sessions
-         * @description List saved chat sessions belonging strictly to the logged-in user.
+         * @description List saved chat sessions belonging strictly to the logged-in user via keyset cursor.
          */
         get: operations["list_chat_sessions_api_v1_chat_sessions_get"];
         put?: never;
@@ -739,21 +703,8 @@ export interface components {
             prompts: number;
         };
         /**
-         * ChatMessageSchema
-         * @description Single incoming message turn in `ChatRequest.history` (bounded at 8,000 chars).
-         */
-        ChatMessageSchema: {
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "user" | "assistant";
-            /** Content */
-            content: string;
-        };
-        /**
          * ChatRequest
-         * @description Incoming student question with optional recent turns and persistent `session_id`.
+         * @description Incoming student question with optional persistent `session_id`.
          */
         ChatRequest: {
             /**
@@ -761,11 +712,6 @@ export interface components {
              * @description Student's chat message
              */
             message: string;
-            /**
-             * History
-             * @description Previous conversation turns for multi-turn chat
-             */
-            history?: components["schemas"]["ChatMessageSchema"][];
             /**
              * Session Id
              * @description Optional chat session ID for persistence
@@ -987,6 +933,13 @@ export interface components {
             /** Next Before Id */
             next_before_id?: number | null;
         };
+        /** KeysetPage[SessionResponse] */
+        KeysetPage_SessionResponse_: {
+            /** Items */
+            items: components["schemas"]["SessionResponse"][];
+            /** Next Before Id */
+            next_before_id?: number | null;
+        };
         /** KeysetPage[UserAttemptSummaryResponse] */
         KeysetPage_UserAttemptSummaryResponse_: {
             /** Items */
@@ -1102,18 +1055,12 @@ export interface components {
          * @description Partial update payload (`PATCH`); omitted fields stay unchanged, `source: null` clears source.
          */
         MaterialUpdate: {
-            /** Subject */
-            subject?: string | null;
-            /** Topic */
-            topic?: string | null;
-            /** Difficulty */
-            difficulty?: ("easy" | "medium" | "hard") | null;
-            /** Title */
-            title?: string | null;
-            /** Content */
-            content?: string | null;
-            /** Source */
-            source?: string | null;
+            subject?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            topic?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            difficulty?: components["schemas"]["PatchField_Literal__easy____medium____hard___"];
+            title?: components["schemas"]["PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_2___MaxLen_max_length_255_____"];
+            content?: components["schemas"]["PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_10___MaxLen_max_length_200000_____"];
+            source?: components["schemas"]["PatchField_Annotated_Union_str__NoneType___FieldInfo_annotation_NoneType__required_True__metadata__MaxLen_max_length_255_____"];
         };
         /**
          * MaterialUploadMeta
@@ -1184,6 +1131,14 @@ export interface components {
             /** Pages */
             pages: number;
         };
+        PatchField_Annotated_Union_str__NoneType___FieldInfo_annotation_NoneType__required_True__metadata__MaxLen_max_length_255_____: string | null;
+        PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_10___MaxLen_max_length_200000_____: string;
+        PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_10_____: string;
+        PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_2___MaxLen_max_length_255_____: string;
+        PatchField_Annotated_str__StringConstraints__: string;
+        PatchField_EssayRubric_: components["schemas"]["EssayRubric"];
+        /** @enum {string} */
+        PatchField_Literal__easy____medium____hard___: "easy" | "medium" | "hard";
         /**
          * PromptCreate
          * @description Request body for creating a new essay prompt.
@@ -1240,15 +1195,11 @@ export interface components {
          * @description Partial `PATCH` payload for editing an existing essay prompt.
          */
         PromptUpdate: {
-            /** Subject */
-            subject?: string | null;
-            /** Topic */
-            topic?: string | null;
-            /** Difficulty */
-            difficulty?: ("easy" | "medium" | "hard") | null;
-            /** Prompt Text */
-            prompt_text?: string | null;
-            rubric?: components["schemas"]["EssayRubric"] | null;
+            subject?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            topic?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            difficulty?: components["schemas"]["PatchField_Literal__easy____medium____hard___"];
+            prompt_text?: components["schemas"]["PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_10_____"];
+            rubric?: components["schemas"]["PatchField_EssayRubric_"];
         };
         /**
          * QuestionCreate
@@ -1349,14 +1300,10 @@ export interface components {
          * @description Partial `PATCH` payload for updating quiz metadata.
          */
         QuizUpdate: {
-            /** Subject */
-            subject?: string | null;
-            /** Topic */
-            topic?: string | null;
-            /** Difficulty */
-            difficulty?: ("easy" | "medium" | "hard") | null;
-            /** Title */
-            title?: string | null;
+            subject?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            topic?: components["schemas"]["PatchField_Annotated_str__StringConstraints__"];
+            difficulty?: components["schemas"]["PatchField_Literal__easy____medium____hard___"];
+            title?: components["schemas"]["PatchField_Annotated_str__FieldInfo_annotation_NoneType__required_True__metadata__MinLen_min_length_2___MaxLen_max_length_255_____"];
         };
         /**
          * QuizWithQuestionsResponse
@@ -1451,7 +1398,7 @@ export interface components {
             email: string;
             /**
              * Password
-             * @description User password (max 72 UTF-8 bytes)
+             * @description User password
              */
             password: string;
             /** Full Name */
@@ -1520,7 +1467,7 @@ export interface components {
         };
         /**
          * StoredChatMessageSchema
-         * @description Persisted message turn returned from `GET /chat/sessions/{id}` (no truncation cap).
+         * @description Persisted message turn returned from `GET /chat/sessions/{id}`.
          */
         StoredChatMessageSchema: {
             /** Role */
@@ -1851,15 +1798,13 @@ export interface operations {
             };
         };
     };
-    list_users_api_v1_auth_users_get: {
+    get_user_api_v1_auth_users__user_id__get: {
         parameters: {
-            query?: {
-                role?: string | null;
-                limit?: number;
-                offset?: number;
-            };
+            query?: never;
             header?: never;
-            path?: never;
+            path: {
+                user_id: number;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1870,7 +1815,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UserResponse"][];
+                    "application/json": components["schemas"]["UserResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2711,39 +2656,6 @@ export interface operations {
             };
         };
     };
-    chat_api_v1_chat_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChatRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ChatResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     stream_chat_api_v1_chat_stream_post: {
         parameters: {
             query?: never;
@@ -2763,7 +2675,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": unknown;
+                    "text/event-stream": components["schemas"]["ChatResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2781,7 +2693,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
-                offset?: number;
+                before_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -2795,7 +2707,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SessionResponse"][];
+                    "application/json": components["schemas"]["KeysetPage_SessionResponse_"];
                 };
             };
             /** @description Validation Error */

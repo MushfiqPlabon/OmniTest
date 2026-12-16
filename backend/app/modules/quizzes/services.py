@@ -6,7 +6,6 @@ from app.core.constants import DEFAULT_HISTORY_LIMIT
 from app.core.schemas import KeysetPage
 from app.integrations.ai import generate_structured
 from app.modules.auth.models import User
-from app.modules.chat.schemas import GenerateQuizArgs
 from app.modules.quizzes.grading import grade_quiz_attempt, normalize_mcq_answer
 from app.modules.quizzes.models import Question, Quiz, QuizAttempt
 from app.modules.quizzes.repositories import QuizRepository
@@ -15,6 +14,7 @@ from app.modules.quizzes.schemas import (
     AttemptResponse,
     AttemptSummaryResponse,
     GeneratedQuizDraft,
+    GenerateQuizArgs,
     QuestionCreate,
     QuizCreate,
     QuizFilter,
@@ -90,10 +90,7 @@ class QuizService:
         before_id: int | None = None,
     ) -> KeysetPage[UserAttemptSummaryResponse]:
         """Return slim keyset-paginated quiz attempt history."""
-        items, next_cursor = await self.repo.get_user_attempts(
-            user_id=user_id, subject=subject, limit=limit, before_id=before_id
-        )
-        return KeysetPage(items=items, next_before_id=next_cursor)
+        return await self.repo.get_user_attempts(user_id=user_id, subject=subject, limit=limit, before_id=before_id)
 
     async def get_attempts_for_quiz(
         self,
@@ -104,12 +101,10 @@ class QuizService:
     ) -> KeysetPage[AttemptSummaryResponse]:
         """Return attempts for an existing quiz (admins see all; students see only theirs)."""
         target_user_id = None if current_user.is_admin else current_user.id
-        items, next_cursor = await self.repo.get_quiz_attempts(
-            quiz_id, user_id=target_user_id, limit=limit, before_id=before_id
-        )
-        if not items and before_id is None:
+        page = await self.repo.get_quiz_attempts(quiz_id, user_id=target_user_id, limit=limit, before_id=before_id)
+        if not page.items and before_id is None:
             await self.repo.ensure_exists(quiz_id, "Quiz")
-        return KeysetPage(items=items, next_before_id=next_cursor)
+        return page
 
     async def generate_ai_practice_quiz(self, user_id: int, args: GenerateQuizArgs) -> QuizWithQuestionsResponse:
         """Generate practice questions via AI from validated `GenerateQuizArgs` and persist."""

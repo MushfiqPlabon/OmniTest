@@ -1,12 +1,13 @@
 """Pydantic schemas and filter definition for essay prompts, rubrics, and grading."""
 
 from datetime import datetime
+from typing import Annotated
 
 from fastapi_filter.contrib.sqlalchemy import Filter
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import MISSING, BaseModel, ConfigDict, Field
 
 from app.core.filters import SearchFilterFields
-from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase
+from app.core.schemas import CurriculumCreateBase, CurriculumResponseBase, CurriculumUpdateBase, PatchField
 from app.modules.essays.models import EssayPrompt
 
 
@@ -15,7 +16,7 @@ class EssayPromptFilter(SearchFilterFields):
 
     class Constants(Filter.Constants):
         model = EssayPrompt
-        search_model_fields = ["topic", "prompt_text"]
+        search_model_fields = ["topic", "prompt_text"]  # noqa: RUF012 (fastapi-filter Constants contract requires class list)
 
 
 class RubricCriterion(BaseModel):
@@ -55,8 +56,8 @@ class PromptCreate(CurriculumCreateBase):
 class PromptUpdate(CurriculumUpdateBase):
     """Partial `PATCH` payload for editing an existing essay prompt."""
 
-    prompt_text: str | None = Field(default=None, min_length=10)
-    rubric: EssayRubric | None = None
+    prompt_text: PatchField[Annotated[str, Field(min_length=10)]] = MISSING
+    rubric: PatchField[EssayRubric] = MISSING
 
 
 class PromptResponse(CurriculumResponseBase):

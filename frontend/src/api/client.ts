@@ -1,3 +1,4 @@
+import ky, { HTTPError } from "ky";
 import createClient from "openapi-fetch";
 import { isRecord } from "@/lib/format";
 import { trackFlightStart } from "@/state/network";
@@ -5,7 +6,16 @@ import type { components, paths } from "./schema";
 
 const rawEnvUrl = typeof import.meta.env.VITE_API_BASE_URL === "string" ? import.meta.env.VITE_API_BASE_URL.trim() : "";
 const API_ORIGIN = rawEnvUrl.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "");
-const RETRY_STATUSES = new Set([502, 503, 504]);
+
+const httpClient = ky.create({
+  retry: {
+    limit: 2,
+    methods: ["get"],
+    statusCodes: [502, 503, 504],
+    delay: (attemptCount) => 2000 * 2 ** (attemptCount - 1),
+  },
+  timeout: false,
+});
 
 export class ApiError extends Error {
   status: number;
@@ -24,41 +34,13 @@ export function configureApiAuth(getToken: () => string | null, onUnauthorized: 
   unauthorizedHandler = onUnauthorized;
 }
 
-function sleep(ms: number, signal?: AbortSignal | null): Promise<void> {
-  if (signal?.aborted) return Promise.reject(new DOMException("Aborted", "AbortError"));
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException("Aborted", "AbortError"));
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 async function resilientFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-  const method = (input instanceof Request ? input.method : (init?.method ?? "GET")).toUpperCase();
-  const signal = input instanceof Request ? input.signal : init?.signal;
-  const maxRetries = method === "GET" ? 2 : 0;
   const end = trackFlightStart();
   try {
-    for (let attempt = 0; ; attempt += 1) {
-      const req = input instanceof Request && maxRetries > 0 ? input.clone() : input;
-      try {
-        const res = await fetch(req, init);
-        if (RETRY_STATUSES.has(res.status) && attempt < maxRetries) {
-          await sleep(2000 * 2 ** attempt, signal);
-          continue;
-        }
-        return res;
-      } catch (err) {
-        if (attempt >= maxRetries || signal?.aborted) throw err;
-        await sleep(2000 * 2 ** attempt, signal);
-      }
-    }
+    return await httpClient(input, init);
+  } catch (err) {
+    if (err instanceof HTTPError) return err.response;
+    throw err;
   } finally {
     end();
   }
@@ -76,17 +58,23 @@ api.use({
   },
 });
 
-function formatApiFailure(status: number, rawError: unknown, fallbackPrefix: string): ApiError {
+function firstValidationError(errObj: Record<string, unknown>): string | null {
+  const details = isRecord(errObj.details) ? errObj.details : null;
+  const errors = Array.isArray(details?.errors) ? details.errors : [];
+  const first = isRecord(errors[0]) ? errors[0] : null;
+  if (!first || typeof first.msg !== "string" || !first.msg) return null;
+  const field = Array.isArray(first.loc) ? first.loc.filter((s) => s !== "body").join(".") : "";
+  return field ? `${field}: ${first.msg}` : first.msg;
+}
+
+function formatApiFailure(status: number, rawError: unknown): ApiError {
   const errObj = isRecord(rawError) ? rawError : null;
-  const rawMsg = typeof errObj?.message === "string" ? errObj.message : typeof errObj?.detail === "string" ? errObj.detail : "";
-  let message = rawMsg || `${fallbackPrefix} (${status})`;
-  const fieldErrors = isRecord(errObj?.details) && Array.isArray(errObj.details.errors) ? errObj.details.errors : [];
-  if (status === 422 && fieldErrors.length > 0 && isRecord(fieldErrors[0])) {
-    const first = fieldErrors[0];
-    const field = Array.isArray(first.loc) ? first.loc.filter((s) => s !== "body").join(".") : "";
-    if (typeof first.msg === "string" && first.msg) message = field ? `${field}: ${first.msg}` : first.msg;
+  if (status === 422 && errObj) {
+    const fieldMsg = firstValidationError(errObj);
+    if (fieldMsg) return new ApiError(status, fieldMsg);
   }
-  return new ApiError(status, message);
+  const msg = typeof errObj?.message === "string" ? errObj.message : errObj?.detail;
+  return new ApiError(status, typeof msg === "string" && msg ? msg : `Request failed (${status})`);
 }
 
 export async function unwrap<T>(
@@ -96,7 +84,7 @@ export async function unwrap<T>(
   const { data, error, response } = await promise;
   if (response.ok) return data as T;
   if (response.status === 401 && !skipAutoSignout) unauthorizedHandler();
-  throw formatApiFailure(response.status, error, "Request failed");
+  throw formatApiFailure(response.status, error);
 }
 
 export type Schemas = components["schemas"];

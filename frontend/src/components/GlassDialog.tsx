@@ -18,26 +18,6 @@ export function GlassDialog(props: { open: boolean; title: string; onClose: () =
     },
   );
 
-  // Safari fallback for browsers without declarative <dialog closedby="any">
-  createEffect(
-    () => dialogEl(),
-    (el) => {
-      if (!el || "closedBy" in HTMLDialogElement.prototype) return;
-      const handleClick = (event: MouseEvent) => {
-        if (event.target !== el) return;
-        const rect = el.getBoundingClientRect();
-        const inside =
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width;
-        if (!inside) el.close();
-      };
-      el.addEventListener("click", handleClick);
-      return () => el.removeEventListener("click", handleClick);
-    },
-  );
-
   return (
     <dialog
       ref={setDialogEl}

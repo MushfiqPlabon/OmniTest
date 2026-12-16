@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from "@lucide/solid";
 import { For } from "solid-js";
 import type { Schemas } from "@/api/client";
-import { INPUT_CLS } from "@/lib/format";
+import { INPUT_CLS } from "@/lib/uiConstants";
 
 export function EssayRubricFields(props: {
   maxScore: number;

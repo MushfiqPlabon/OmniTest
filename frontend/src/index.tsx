@@ -83,7 +83,6 @@ function SignedOutView() {
       <main class="flex-1">
         <AuthPage />
       </main>
-      <WakeupBanner />
     </div>
   );
 }
@@ -94,7 +93,7 @@ function Workspace() {
     <Errored
       fallback={(err, reset) => (
         <div class="mx-auto max-w-2xl p-6">
-          <ErrorBanner error={err} onRetry={reset} />
+          <ErrorBanner error={err()} onRetry={reset} />
         </div>
       )}
     >
@@ -126,6 +125,7 @@ function App() {
     <ToastProvider>
       <AuthProvider>
         <Workspace />
+        <WakeupBanner />
         <ToastHost />
       </AuthProvider>
     </ToastProvider>

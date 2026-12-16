@@ -4,7 +4,7 @@ import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { EssayRubricFields } from "@/components/essays/EssayRubricFields";
 import { GlassDialog } from "@/components/GlassDialog";
-import { type Difficulty, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/uiConstants";
 import { useToast } from "@/state/toast";
 import { useAsyncAction } from "@/state/useAsyncAction";
 

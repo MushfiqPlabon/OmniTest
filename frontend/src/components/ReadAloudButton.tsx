@@ -5,8 +5,7 @@ const STRIP_MD_RE = /[$#*`_>]/g;
 const WS_RE = /\s+/g;
 
 export function ReadAloudButton(props: { text: string; label?: string }) {
-  const supported =
-    typeof window !== "undefined" && "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
+  const supported = "speechSynthesis" in window && typeof SpeechSynthesisUtterance !== "undefined";
   const [speaking, setSpeaking] = createSignal(false);
 
   const stop = () => {

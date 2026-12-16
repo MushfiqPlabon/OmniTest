@@ -33,8 +33,7 @@ export function TabList<T extends string>(props: {
     <div class={wrapCls()} role="tablist" aria-label={props.ariaLabel}>
       <For each={props.options} keyed={(o) => o.value}>
         {(opt) => {
-          const o = opt();
-          const selected = () => props.value === o.value;
+          const selected = () => props.value === opt().value;
           const btnCls = () => {
             if (props.variant === "underline") {
               return "border-b-2 border-transparent pb-2 font-medium text-muted aria-selected:border-accent aria-selected:text-ink";
@@ -44,7 +43,7 @@ export function TabList<T extends string>(props: {
               "inline-flex items-center justify-center gap-1.5 transition-colors",
               pad,
               selected() ? activeCls() : "text-muted hover:text-ink",
-            ].join(" ");
+            ];
           };
           return (
             <button
@@ -52,10 +51,10 @@ export function TabList<T extends string>(props: {
               role="tab"
               aria-selected={selected() ? "true" : "false"}
               class={btnCls()}
-              onClick={() => props.onChange(o.value)}
+              onClick={() => props.onChange(opt().value)}
             >
-              {o.icon}
-              {o.label}
+              {opt().icon}
+              {opt().label}
             </button>
           );
         }}

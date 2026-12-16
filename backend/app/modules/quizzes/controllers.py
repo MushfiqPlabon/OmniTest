@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db_session
 from app.core.dependencies import KeysetPaging, PageParams
 from app.core.schemas import KeysetPage
+from app.core.security import log_security_event
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_current_user, require_admin
 from app.modules.quizzes.repositories import QuizRepository
 from app.modules.quizzes.schemas import (
@@ -116,11 +117,11 @@ async def update_quiz(quiz_id: int, payload: QuizUpdate, service: QuizServiceDep
 @router.delete(
     "/{quiz_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_admin)],
 )
-async def delete_quiz(quiz_id: int, service: QuizServiceDep) -> None:
+async def delete_quiz(quiz_id: int, current_user: AdminUser, service: QuizServiceDep) -> None:
     """Delete a quiz plus its questions and recorded attempts (admin only)."""
     await service.delete_quiz(quiz_id)
+    log_security_event("quiz_deleted", quiz_id=quiz_id, admin_id=current_user.id)
 
 
 @router.post("/{quiz_id}/attempt", response_model=AttemptResponse, status_code=status.HTTP_201_CREATED)

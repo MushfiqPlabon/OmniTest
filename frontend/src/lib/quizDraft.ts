@@ -1,5 +1,5 @@
 import { api, type Schemas, unwrap } from "@/api/client";
-import { INPUT_TAGS } from "@/lib/format";
+import { INPUT_TAGS } from "@/lib/uiConstants";
 import { recordMissedQuestions } from "@/lib/srsDeck";
 import { readStorage, scopedStorageKey, writeStorage } from "@/lib/storage";
 
@@ -66,6 +66,28 @@ export async function submitQuizAttempt(
   return { res, added };
 }
 
+function handleQuizShortcut(
+  e: KeyboardEvent,
+  opts: {
+    questions: () => Schemas["QuestionResponse"][];
+    currentIdx: () => number;
+    onStep: (delta: number, max: number) => void;
+    onFlag: (qid: number) => void;
+    onAnswer: (qid: number, val: string) => void;
+  },
+): void {
+  const all = opts.questions();
+  const q = all[Math.min(opts.currentIdx(), Math.max(all.length - 1, 0))];
+  if (!q) return;
+  if (e.key === "ArrowLeft") return opts.onStep(-1, all.length);
+  if (e.key === "ArrowRight") return opts.onStep(1, all.length);
+  if (e.key.toLowerCase() === "f") return opts.onFlag(q.id);
+  if (q.type === "mcq" && ["1", "2", "3", "4"].includes(e.key)) {
+    const opt = q.options?.[Number(e.key) - 1];
+    if (opt) opts.onAnswer(q.id, opt);
+  }
+}
+
 export function bindQuizShortcuts(opts: {
   enabled: () => boolean;
   questions: () => Schemas["QuestionResponse"][];
@@ -77,16 +99,7 @@ export function bindQuizShortcuts(opts: {
   const onKey = (e: KeyboardEvent) => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (!opts.enabled() || (tag && INPUT_TAGS.has(tag))) return;
-    const all = opts.questions();
-    const q = all[Math.min(opts.currentIdx(), Math.max(all.length - 1, 0))];
-    if (!q) return;
-    if (e.key === "ArrowLeft") opts.onStep(-1, all.length);
-    else if (e.key === "ArrowRight") opts.onStep(1, all.length);
-    else if (e.key.toLowerCase() === "f") opts.onFlag(q.id);
-    else if (e.key.length === 1 && e.key >= "1" && e.key <= "4" && q.type === "mcq") {
-      const opt = q.options?.[Number(e.key) - 1];
-      if (opt) opts.onAnswer(q.id, opt);
-    }
+    handleQuizShortcut(e, opts);
   };
   window.addEventListener("keydown", onKey);
   return () => window.removeEventListener("keydown", onKey);

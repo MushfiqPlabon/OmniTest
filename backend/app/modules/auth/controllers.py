@@ -9,7 +9,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.dependencies import HistoryPaging
 from app.modules.auth.dependencies import AdminUser, CurrentUser, get_auth_service, require_admin
 from app.modules.auth.models import User
 from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse, UserStatusUpdate
@@ -38,18 +37,14 @@ async def get_me(current_user: CurrentUser) -> User:
 
 
 @router.get(
-    "/users",
-    response_model=list[UserResponse],
+    "/users/{user_id}",
+    response_model=UserResponse,
     status_code=status.HTTP_200_OK,
     dependencies=[Depends(require_admin)],
 )
-async def list_users(
-    service: AuthServiceDep,
-    paging: HistoryPaging,
-    role: str | None = None,
-) -> list[UserResponse]:
-    """List registered user accounts with optional role filter (admin only)."""
-    return await service.list_users(role=role, limit=paging.limit, offset=paging.offset)
+async def get_user(user_id: int, service: AuthServiceDep) -> UserResponse:
+    """Fetch a single user account profile by ID in O(1) (admin only)."""
+    return await service.get_user_by_id(user_id)
 
 
 @router.patch("/users/{user_id}", response_model=UserResponse, status_code=status.HTTP_200_OK)

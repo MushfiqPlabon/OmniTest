@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import Depends, Query
-from fastapi_pagination import LimitOffsetParams, Params
+from fastapi_pagination import Params
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_LIMIT
 
@@ -17,6 +17,5 @@ class KeysetParams:
     before_id: Annotated[int | None, Query(ge=1)] = None
 
 
-HistoryPaging = Annotated[LimitOffsetParams, Depends()]
 KeysetPaging = Annotated[KeysetParams, Depends()]
 PageParams = Annotated[Params, Depends()]

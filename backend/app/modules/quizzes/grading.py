@@ -5,12 +5,15 @@ from app.modules.quizzes.models import Question, Quiz
 from app.modules.quizzes.schemas import AttemptDetailItem
 
 _MCQ_NUMBERS = {"1": "A", "2": "B", "3": "C", "4": "D"}
+_MCQ_PREFIX_MIN_LEN = 2
+_SCORE_LOW_PCT = 50
+_SCORE_GOOD_PCT = 85
 
 
 def normalize_mcq_answer(answer: str) -> str:
     """Normalize MCQ inputs (`'1'` -> `'A'`, `'b'` -> `'B'`, `'A. 2'` -> `'A'`)."""
     cleaned = answer.strip().upper()
-    if len(cleaned) >= 2 and cleaned[0] in "ABCD" and cleaned[1] in ".): ":
+    if len(cleaned) >= _MCQ_PREFIX_MIN_LEN and cleaned[0] in "ABCD" and cleaned[1] in ".): ":
         return cleaned[0]
     return _MCQ_NUMBERS.get(cleaned, cleaned)
 
@@ -43,9 +46,9 @@ def _grade_question(question: Question, answer_by_qid: dict[int, str]) -> Attemp
 
 def _build_feedback(percentage: float) -> str:
     """Return concise motivational feedback tailored to quiz score tier."""
-    if percentage < 50:
+    if percentage < _SCORE_LOW_PCT:
         return "Needs review. Check explanations below."
-    if percentage < 85:
+    if percentage < _SCORE_GOOD_PCT:
         return "Good effort. Review missed topics and try again."
     return "Excellent work! Keep practicing to stay sharp."
 

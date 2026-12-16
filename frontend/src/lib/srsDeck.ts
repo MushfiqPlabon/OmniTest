@@ -34,19 +34,6 @@ export function resetDueCount(): void {
 
 export const isDue = (c: SrsCardEntry, nowMs = Date.now()) => c.card.due.getTime() <= nowMs;
 
-const normalizeCard = (c: Card): Card => ({
-  ...c,
-  due: c.due instanceof Date ? c.due : new Date(c.due),
-  last_review: c.last_review ? (c.last_review instanceof Date ? c.last_review : new Date(c.last_review)) : undefined,
-});
-
-function normalizeRaw(raw: DeckMap | SrsCardEntry[] | undefined): DeckMap {
-  if (!raw) return {};
-  const out: DeckMap = {};
-  for (const e of Array.isArray(raw) ? raw : Object.values(raw)) out[e.id] = { ...e, card: normalizeCard(e.card) };
-  return out;
-}
-
 function summarizeMap(map: DeckMap): SrsCardEntry[] {
   const list = Object.values(map);
   const nowMs = Date.now();
@@ -60,7 +47,7 @@ async function readDeckMap(): Promise<DeckMap> {
   const key = deckKey();
   if (cachedKey === key && cachedMap) return cachedMap;
   try {
-    const map = normalizeRaw(await get<DeckMap | SrsCardEntry[]>(key));
+    const map = (await get<DeckMap>(key)) ?? {};
     cachedKey = key;
     cachedMap = map;
     return map;
@@ -77,8 +64,8 @@ async function mutateDeck(fn: (map: DeckMap) => void): Promise<SrsCardEntry[]> {
   const key = deckKey();
   let nextMap: DeckMap = cachedKey === key && cachedMap ? { ...cachedMap } : {};
   try {
-    await update<DeckMap | SrsCardEntry[] | undefined>(key, (raw) => {
-      const map = normalizeRaw(raw);
+    await update<DeckMap | undefined>(key, (raw) => {
+      const map = raw ?? {};
       fn(map);
       nextMap = map;
       return map;

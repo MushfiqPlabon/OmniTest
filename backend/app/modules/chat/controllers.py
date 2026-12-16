@@ -1,6 +1,6 @@
 """HTTP endpoints for AI Tutor Chat (`/api/v1/chat`).
 
-When it runs: On chat turns (`POST /chat`) and session history list/get/delete calls.
+When it runs: On chat stream turns (`POST /chat/stream`) and session history list/get/delete calls.
 How & why: Validates chat messages with Pydantic, verifies authentication with
 `get_current_user`, and passes `current_user.id` directly so callers cannot spoof owners.
 """
@@ -13,7 +13,8 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
-from app.core.dependencies import HistoryPaging
+from app.core.dependencies import KeysetPaging
+from app.core.schemas import KeysetPage
 from app.modules.auth.dependencies import CurrentUser
 from app.modules.chat.repositories import ChatRepository
 from app.modules.chat.schemas import ChatRequest, ChatResponse, SessionDetailResponse, SessionResponse
@@ -35,20 +36,19 @@ def get_chat_service(
 ChatServiceDep = Annotated[ChatService, Depends(get_chat_service)]
 
 
-@router.post("", response_model=ChatResponse, status_code=status.HTTP_200_OK)
-async def chat(payload: ChatRequest, current_user: CurrentUser, service: ChatServiceDep) -> ChatResponse:
-    """Multi-turn AI tutor chat with hybrid RAG retrieval and database tool calling."""
-    return await service.chat(current_user.id, payload)
-
-
 async def _prepare_stream(
     payload: ChatRequest, current_user: CurrentUser, service: ChatServiceDep
 ) -> tuple[int, PreparedTurn]:
     user_id = current_user.id
-    return user_id, await service.prepare_stream(user_id, payload)
+    return user_id, await service.prepare_turn(user_id, payload)
 
 
-@router.post("/stream", response_class=EventSourceResponse, status_code=status.HTTP_200_OK)
+@router.post(
+    "/stream",
+    response_class=EventSourceResponse,
+    responses={200: {"model": ChatResponse}},
+    status_code=status.HTTP_200_OK,
+)
 async def stream_chat(
     service: ChatServiceDep,
     prepared_turn: Annotated[tuple[int, PreparedTurn], Depends(_prepare_stream)],
@@ -59,14 +59,14 @@ async def stream_chat(
         yield event
 
 
-@router.get("/sessions", response_model=list[SessionResponse], status_code=status.HTTP_200_OK)
+@router.get("/sessions", response_model=KeysetPage[SessionResponse], status_code=status.HTTP_200_OK)
 async def list_chat_sessions(
     current_user: CurrentUser,
     service: ChatServiceDep,
-    paging: HistoryPaging,
-) -> list[SessionResponse]:
-    """List saved chat sessions belonging strictly to the logged-in user."""
-    return await service.list_sessions(current_user.id, limit=paging.limit, offset=paging.offset)
+    paging: KeysetPaging,
+) -> KeysetPage[SessionResponse]:
+    """List saved chat sessions belonging strictly to the logged-in user via keyset cursor."""
+    return await service.list_sessions(current_user.id, limit=paging.limit, before_id=paging.before_id)
 
 
 @router.get("/sessions/{session_id}", response_model=SessionDetailResponse, status_code=status.HTTP_200_OK)

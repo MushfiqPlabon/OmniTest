@@ -15,11 +15,12 @@ from app.core.utils import calculate_percentage, chunk_text, normalize_vector
 from app.integrations import embedding as embedding_mod
 from app.integrations.ai import extract_tool_calls, to_model_messages
 from app.modules.chat import tools as chat_tools
-from app.modules.chat.schemas import ChatMessageSchema, ChatRequest, GenerateQuizArgs, SearchMaterialsArgs
+from app.modules.chat.schemas import ChatRequest, SearchMaterialsArgs
 from app.modules.chat.services import ChatService, format_tutor_prompt
 from app.modules.chat.tools import get_tutor_agent
 from app.modules.essays.schemas import CriterionScore, EssayEvaluationResult, EssayRubric, RubricCriterion
 from app.modules.essays.services import _clamp_criteria_scores
+from app.modules.quizzes.schemas import GenerateQuizArgs
 
 
 def test_agent_tool_schemas_never_expose_user_id():
@@ -84,7 +85,7 @@ async def test_embedding_service_batches_and_normalizes(monkeypatch):
             return SimpleNamespace(embeddings=[[3.0, 4.0] + [0.0] * 382 for _ in docs])
 
         async def embed_query(self, q):
-            calls.append(("query", list(q)))
+            calls.append(("query", q))
             return SimpleNamespace(embeddings=[[3.0, 4.0] + [0.0] * 382])
 
     monkeypatch.setattr(embedding_mod, "get_embedder", lambda: _FakeEmbedder())
@@ -94,7 +95,7 @@ async def test_embedding_service_batches_and_normalizes(monkeypatch):
     assert calls[0] == ("docs", ["chunk one", "chunk two"])
 
     qvec = await embedding_mod.embed_query("search question")
-    assert len(qvec) == 384 and calls[1] == ("query", ["search question"])
+    assert len(qvec) == 384 and calls[1] == ("query", "search question")
 
 
 def test_chunk_text_overlap_large_input_and_vector_dimension_validation():
@@ -160,8 +161,8 @@ async def test_chat_service_uses_minimal_db_queries():
         def __init__(self):
             self.calls: list[tuple[Any, ...]] = []
 
-        async def get_owned_session(self, session_id: int, user_id: int, *, include_messages: bool = False):
-            self.calls.append(("get_owned_session", session_id, user_id, include_messages))
+        async def get_owned_session_with_messages(self, session_id: int, user_id: int):
+            self.calls.append(("get_owned_session", session_id, user_id))
             return SimpleNamespace(
                 id=session_id,
                 user_id=user_id,
@@ -187,16 +188,11 @@ async def test_chat_service_uses_minimal_db_queries():
         await svc.delete_session(999, 7)
 
     await svc.get_session(2, 7)
-    assert repo.calls[-1] == ("get_owned_session", 2, 7, True)
+    assert repo.calls[-1] == ("get_owned_session", 2, 7)
 
-    sid_exp, hist_exp = await svc._resolve_session_and_history(
-        7, ChatRequest(message="Hi", session_id=2, history=[ChatMessageSchema(role="user", content="client_turn")])
-    )
-    assert (sid_exp, hist_exp) == (2, [{"role": "user", "content": "client_turn"}])
-    assert repo.calls[-1] == ("get_owned_session", 2, 7, False)
-
-    sid_db, hist_db = await svc._resolve_session_and_history(7, ChatRequest(message="Hi", session_id=2, history=[]))
-    assert (sid_db, hist_db) == (2, [{"role": "user", "content": "db_turn"}])
+    assert await svc._resolve_history(7, None) == []
+    hist_db = await svc._resolve_history(7, 2)
+    assert hist_db == [{"role": "user", "content": "db_turn"}]
     assert repo.calls[-1] == ("get_owned_session_with_recent", 2, 7, 20)
 
 
@@ -210,12 +206,12 @@ def test_essay_criteria_clamping_ignores_unknown_and_defaults_missing():
         max_score=12,
         criteria=[RubricCriterion(name="Thesis", max=4), RubricCriterion(name="Evidence", max=4)],
     )
-    assert _clamp_criteria_scores(ev, rubric, 12) == {"Thesis": 4.0, "Evidence": 0.0}
+    assert _clamp_criteria_scores(ev, rubric) == {"Thesis": 4.0, "Evidence": 0.0}
 
 
 @pytest.mark.asyncio
 async def test_ai_exception_handler_maps_status_codes_safely():
-    req = Request({"type": "http", "method": "POST", "path": "/api/v1/chat", "headers": []})
+    req = Request({"type": "http", "method": "POST", "path": "/api/v1/chat/stream", "headers": []})
     cases = [
         (429, 429, "ai_rate_limited"),
         (503, 503, "ai_unavailable"),

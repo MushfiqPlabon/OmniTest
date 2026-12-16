@@ -1,6 +1,6 @@
 import { useSearchParams } from "@solidjs/router";
-import { action, createMemo, createOptimistic, createSignal, isPending, onSettled, refresh } from "solid-js";
-import { api, type Schemas, unwrap } from "@/api/client";
+import { action, createMemo, createOptimistic, createSignal, onSettled, refresh } from "solid-js";
+import { api, unwrap } from "@/api/client";
 import { AdminStudentsHeader } from "@/components/admin/AdminStudentsHeader";
 import { AdminStudentsTable, type SortDir, type StudentSortKey } from "@/components/admin/AdminStudentsTable";
 import { StudentDetailDialog } from "@/components/admin/StudentDetailDialog";
@@ -46,31 +46,17 @@ export function AdminStudentsPage() {
     return base.map((s) => (opt[s.id] !== undefined ? { ...s, is_active: opt[s.id]! } : s));
   });
   const visibleRows = createMemo(() => sortStudents(effectiveSearched(), mode(), sortKey(), sortDir()));
-  const studentById = createMemo(() => {
-    const opt = optimisticActive();
-    const map = new Map<number, Schemas["StudentRosterItem"]>();
-    for (const s of roster()) {
-      const next = opt[s.id];
-      map.set(s.id, next !== undefined ? { ...s, is_active: next } : s);
-    }
-    return map;
-  });
-
   const selectedStudent = createMemo(() => {
     const id = selectedId();
-    return id === null ? null : (studentById().get(id) ?? null);
+    if (id === null) return null;
+    const found = roster().find((s) => s.id === id) ?? null;
+    if (!found) return null;
+    const opt = optimisticActive()[id];
+    return opt !== undefined ? { ...found, is_active: opt } : found;
   });
 
-  const handleSort = (key: StudentSortKey, nextDir: SortDir) => {
-    setSortDir(nextDir);
-    setSortKey(key);
-  };
-
-  const handleQueryChange = (q: string) => {
-    setQuery(q);
-    if (!q && searchParams.search) setSearchParams({ search: undefined });
-  };
-
+  const handleSort = (key: StudentSortKey, nextDir: SortDir) => { setSortDir(nextDir); setSortKey(key); };
+  const handleQueryChange = (q: string) => { setQuery(q); if (!q && searchParams.search) setSearchParams({ search: undefined }); };
   const exportCsv = () => {
     const csvRows = buildStudentCsvRows(visibleRows());
     downloadCsv("omnitest-students.csv", csvRows);
@@ -78,46 +64,18 @@ export function AdminStudentsPage() {
   };
 
   onSettled(() => {
-    registerPaletteAction({
-      id: "act-export-students",
-      group: "Actions",
-      label: "Export Students CSV",
-      hint: "Download student readiness & z-scores spreadsheet",
-      adminOnly: true,
-      run: exportCsv,
-    });
+    registerPaletteAction({ id: "act-export-students", group: "Actions", label: "Export Students CSV", hint: "Download student readiness & z-scores spreadsheet", adminOnly: true, run: exportCsv });
     return () => unregisterPaletteAction("act-export-students");
   });
 
   return (
     <div class="space-y-6">
-      <AdminStudentsHeader
-        query={query()}
-        mode={mode()}
-        onQueryChange={handleQueryChange}
-        onModeChange={setMode}
-        onExportCsv={exportCsv}
-      />
-
+      <AdminStudentsHeader query={query()} mode={mode()} onQueryChange={handleQueryChange} onModeChange={setMode} onExportCsv={exportCsv} />
       <AsyncBoundary label="Loading student directory..." rows={4} onRetry={() => void refresh(roster)}>
-        <div class={isPending(() => roster()) ? "opacity-60 transition-opacity" : "transition-opacity"}>
-          <AdminStudentsTable
-            items={visibleRows()}
-            sortKey={sortKey()}
-            sortDir={sortDir()}
-            onSort={handleSort}
-            toggling={busy()}
-            onToggleActive={(uid, next) => void toggleStatus(uid, next)}
-            onInspect={(uid) => setSelectedId(uid)}
-          />
+        <div class="transition-opacity">
+          <AdminStudentsTable items={visibleRows()} sortKey={sortKey()} sortDir={sortDir()} onSort={handleSort} toggling={busy()} onToggleActive={(uid, next) => void toggleStatus(uid, next)} onInspect={(uid) => setSelectedId(uid)} />
         </div>
-        <StudentDetailDialog
-          userId={selectedId()}
-          student={selectedStudent()}
-          toggling={busy()}
-          onClose={() => setSelectedId(null)}
-          onToggleActive={(uid, next) => void toggleStatus(uid, next)}
-        />
+        <StudentDetailDialog userId={selectedId()} student={selectedStudent()} toggling={busy()} onClose={() => setSelectedId(null)} onToggleActive={(uid, next) => void toggleStatus(uid, next)} />
       </AsyncBoundary>
     </div>
   );

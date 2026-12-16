@@ -5,7 +5,7 @@ import { AsyncBoundary } from "@/components/States";
 import { createSelectionMap } from "@/lib/format";
 
 interface SidebarProps {
-  sessions: Accessor<Schemas["SessionResponse"][]>;
+  sessions: Accessor<Schemas["KeysetPage_SessionResponse_"]>;
   activeId: number | null;
   onNew: () => void;
   onSelect: (id: number) => void;
@@ -32,7 +32,7 @@ export function ChatSessionSidebar(props: SidebarProps) {
 
       <AsyncBoundary fallback={<p class="text-xs text-muted">Loading threads...</p>} onRetry={props.onRetry}>
         <div class="flex flex-col gap-1 overflow-y-auto">
-          <For each={props.sessions()} fallback={<p class="text-xs text-muted">No saved sessions yet.</p>}>
+          <For each={props.sessions().items} fallback={<p class="text-xs text-muted">No saved sessions yet.</p>}>
             {(s) => (
               <div class="flex items-center gap-1">
                 <button

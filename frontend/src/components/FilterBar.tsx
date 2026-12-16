@@ -1,7 +1,7 @@
 import { X } from "@lucide/solid";
 import { createSignal, onCleanup, Show } from "solid-js";
 import { SearchInput } from "@/components/SearchInput";
-import { DIFFICULTIES, SUBJECT_SUGGESTIONS } from "@/lib/format";
+import { DIFFICULTIES, SUBJECT_SUGGESTIONS } from "@/lib/uiConstants";
 
 export interface FilterState {
   search: string;

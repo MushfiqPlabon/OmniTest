@@ -30,10 +30,7 @@ export function EmptyState(props: { title: string; message: string }) {
 }
 
 export function ErrorBanner(props: { error: unknown; onRetry?: () => void }) {
-  const message = () => {
-    const raw = typeof props.error === "function" ? (props.error as () => unknown)() : props.error;
-    return errorMessage(raw, "Something went wrong. Please try again.");
-  };
+  const message = () => errorMessage(props.error, "Something went wrong. Please try again.");
 
   return (
     <div
@@ -69,7 +66,7 @@ export function AsyncBoundary(props: {
     <Errored
       fallback={(err, reset) => (
         <ErrorBanner
-          error={err}
+          error={err()}
           onRetry={() => {
             props.onRetry?.();
             reset();

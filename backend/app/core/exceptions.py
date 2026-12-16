@@ -4,8 +4,9 @@ Services raise simple domain errors (`NotFoundError`, `ConflictError`, etc.);
 these global handlers turn every failure into consistent `ErrorResponse` JSON.
 """
 
-from collections.abc import Mapping
 import logging
+from collections.abc import Mapping
+from typing import ClassVar
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -17,20 +18,20 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core.schemas import ErrorResponse, JsonDict, format_validation_errors
 
 logger = logging.getLogger("omnitest.errors")
+_HTTP_TOO_MANY = 429
+_HTTP_SERVER_ERROR = 500
 
 
 class AppException(Exception):
     """Base domain error mapped automatically to structured JSON HTTP responses."""
 
-    status_code: int = 500
-    error_type: str = "internal_error"
-    default_headers: dict[str, str] | None = None
+    status_code: ClassVar[int] = _HTTP_SERVER_ERROR
+    error_type: ClassVar[str] = "internal_server_error"
+    default_headers: ClassVar[dict[str, str] | None] = None
 
-    def __init__(self, message: str, details: JsonDict | None = None, headers: Mapping[str, str] | None = None):
+    def __init__(self, message: str):
         super().__init__(message)
         self.message = message
-        self.details = details or {}
-        self.headers = headers if headers is not None else self.default_headers
 
 
 class NotFoundError(AppException):
@@ -52,7 +53,7 @@ class UnauthorizedError(AppException):
 
     status_code = 401
     error_type = "unauthorized"
-    default_headers = {"WWW-Authenticate": "Bearer"}
+    default_headers: ClassVar[dict[str, str] | None] = {"WWW-Authenticate": "Bearer"}
 
 
 class ForbiddenError(AppException):
@@ -84,14 +85,14 @@ def _error_response(
     return Response(content=content, status_code=status_code, media_type="application/json", headers=headers)
 
 
-async def app_exception_handler(request: Request, exc: Exception) -> Response:
+async def app_exception_handler(_request: Request, exc: Exception) -> Response:
     """Convert any `AppException` subclass into a uniform `ErrorResponse` JSON response."""
     if not isinstance(exc, AppException):
         raise exc
-    return _error_response(exc.status_code, exc.error_type, exc.message, exc.details, exc.headers)
+    return _error_response(exc.status_code, exc.error_type, exc.message, headers=exc.default_headers)
 
 
-async def validation_exception_handler(request: Request, exc: Exception) -> Response:
+async def validation_exception_handler(_request: Request, exc: Exception) -> Response:
     """Convert request or Pydantic schema validation errors into a uniform 422 `ErrorResponse`."""
     if not isinstance(exc, (RequestValidationError, PydanticValidationError)):
         raise exc
@@ -100,7 +101,7 @@ async def validation_exception_handler(request: Request, exc: Exception) -> Resp
     )
 
 
-async def http_exception_handler(request: Request, exc: Exception) -> Response:
+async def http_exception_handler(_request: Request, exc: Exception) -> Response:
     """Convert Starlette/FastAPI HTTP exceptions while preserving status and response headers."""
     if not isinstance(exc, StarletteHTTPException):
         raise exc
@@ -110,9 +111,9 @@ async def http_exception_handler(request: Request, exc: Exception) -> Response:
 
 def map_ai_status(upstream_code: int) -> tuple[int, str, str]:
     """Map an upstream AI HTTP status code into a safe status, error slug, and message."""
-    if upstream_code == 429:
-        return 429, "ai_rate_limited", "AI service rate limit exceeded. Please try again shortly."
-    if upstream_code >= 500:
+    if upstream_code == _HTTP_TOO_MANY:
+        return _HTTP_TOO_MANY, "ai_rate_limited", "AI service rate limit exceeded. Please try again shortly."
+    if upstream_code >= _HTTP_SERVER_ERROR:
         return 503, "ai_unavailable", "AI service is temporarily unavailable. Please try again shortly."
     return 502, "ai_upstream_error", "AI service request failed. Check AI provider configuration."
 

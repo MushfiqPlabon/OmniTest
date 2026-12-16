@@ -1,11 +1,3 @@
-export type Difficulty = "easy" | "medium" | "hard";
-export const DIFFICULTIES: readonly Difficulty[] = ["easy", "medium", "hard"];
-export const SUBJECT_SUGGESTIONS = ["math", "science", "reading", "writing", "social_studies"] as const;
-export const INPUT_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
-
-export const INPUT_CLS =
-  "w-full rounded-xl border border-edge bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none";
-
 import { createProjection } from "solid-js";
 
 export const DAY_MS = 86_400_000;
@@ -52,15 +44,6 @@ export function estimateExamBands(avgPct: number | null) {
   return { ged, sat, tier };
 }
 
-export function nextSortDir<K extends string>(
-  curKey: K,
-  curDir: "ascending" | "descending",
-  nextKey: K,
-): "ascending" | "descending" {
-  if (curKey === nextKey) return curDir === "ascending" ? "descending" : "ascending";
-  return nextKey === "name" ? "ascending" : "descending";
-}
-
 export const chatPromptUrl = (prompt: string) => `/chat?prompt=${encodeURIComponent(prompt)}`;
 export const pctLabel = (v: number | null | undefined): string => (v === null || v === undefined ? "—" : `${v}%`);
 
@@ -95,4 +78,14 @@ export function createSelectionMap<K extends string | number>(selected: () => K 
     if (next !== null && next !== undefined) draft[String(next)] = true;
     prev = next;
   }, {});
+}
+
+export function createDebounced(fn: () => void, delayMs: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancel = () => { clearTimeout(timer); timer = undefined; };
+  return {
+    cancel,
+    flush() { cancel(); fn(); },
+    schedule() { cancel(); timer = setTimeout(() => { timer = undefined; fn(); }, delayMs); },
+  };
 }

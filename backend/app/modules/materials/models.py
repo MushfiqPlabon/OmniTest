@@ -1,7 +1,7 @@
 """SQLAlchemy ORM tables for study guides (`study_materials`) and RAG chunks (`knowledge_chunks`)."""
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import ForeignKey, Index, Integer, String, Text, text
+from sqlalchemy import ForeignKey, Index, Integer, String, Text, desc, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin
@@ -13,8 +13,8 @@ class StudyMaterial(IdBase, CurriculumMixin, TimestampMixin):
 
     __tablename__ = "study_materials"
     __table_args__ = (
-        Index("ix_study_materials_subj_diff_id", "subject", "difficulty", "id"),
-        Index("ix_study_materials_diff_id", "difficulty", "id"),
+        Index("ix_study_materials_subj_diff_id", "subject", "difficulty", desc("id")),
+        Index("ix_study_materials_diff_id", "difficulty", desc("id")),
         Index("ix_study_materials_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
         Index(
             "ix_study_materials_content_trgm",

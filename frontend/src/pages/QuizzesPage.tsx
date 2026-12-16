@@ -1,9 +1,10 @@
 import { Plus } from "@lucide/solid";
 import { useSearchParams } from "@solidjs/router";
-import { createMemo, createSignal, isPending, refresh, Show } from "solid-js";
+import { createMemo, createSignal, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { FilterBar } from "@/components/FilterBar";
+import { PageHeader } from "@/components/PageHeader";
 import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
 import { QuizListPanel } from "@/components/quizzes/QuizListPanel";
 import { QuizRunner } from "@/components/quizzes/QuizRunner";
@@ -13,6 +14,16 @@ import { syncQuizPalette, usePaletteSync } from "@/state/commandRegistry";
 import { parsePositiveIntParam, usePagedFilters } from "@/state/filters";
 import { useToast } from "@/state/toast";
 import { useConfirmDelete } from "@/state/useConfirmDelete";
+
+function NewQuizBtn(props: { show: boolean; onOpen: () => void }) {
+  return (
+    <Show when={props.show}>
+      <button type="button" class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink" onClick={() => props.onOpen()}>
+        <Plus class="h-4 w-4" /> New Quiz
+      </button>
+    </Show>
+  );
+}
 
 export function QuizzesPage() {
   const auth = useAuth();
@@ -53,23 +64,11 @@ export function QuizzesPage() {
 
   return (
     <div class="space-y-5">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 id="page-heading" tabindex="-1" class="text-2xl font-bold text-ink">
-            Practice Quizzes
-          </h1>
-          <p class="text-sm text-muted">Instant server-graded drills with step-by-step explanations.</p>
-        </div>
-        <Show when={auth.isAdmin()}>
-          <button
-            type="button"
-            class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink"
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus class="h-4 w-4" /> New Quiz
-          </button>
-        </Show>
-      </div>
+      <PageHeader
+        title="Practice Quizzes"
+        subtitle="Instant server-graded drills with step-by-step explanations."
+        actions={<NewQuizBtn show={auth.isAdmin()} onOpen={() => setCreateOpen(true)} />}
+      />
       <FilterBar value={filters()} onChange={updateFilters} onClear={clearFilters} />
       <AsyncBoundary label="Loading quizzes…" onRetry={reloadQuizzes}>
         <Show
@@ -78,12 +77,7 @@ export function QuizzesPage() {
             <EmptyState title="No quizzes match" message="Try clearing filters or ask AI Tutor to generate one." />
           }
         >
-          <div
-            class={[
-              "grid gap-5 lg:grid-cols-[20rem_1fr]",
-              isPending(() => listPage()) ? "opacity-65 transition-opacity" : "",
-            ]}
-          >
+          <div class="grid gap-5 lg:grid-cols-[20rem_1fr]">
             <Show
               when={listPage().items.length > 0}
               fallback={

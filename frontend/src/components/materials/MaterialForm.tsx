@@ -7,7 +7,7 @@ import { MaterialContentFields } from "@/components/materials/MaterialContentFie
 import { saveMaterialSubmission } from "@/components/materials/materialSave";
 import { AsyncBoundary } from "@/components/States";
 import { TabList } from "@/components/TabList";
-import { type Difficulty, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/uiConstants";
 import { fetchMaterialById } from "@/lib/offlineGuides";
 import { useAsyncAction } from "@/state/useAsyncAction";
 import { useToast } from "@/state/toast";

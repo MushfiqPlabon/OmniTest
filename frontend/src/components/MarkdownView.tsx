@@ -1,7 +1,9 @@
+import DOMPurify from "dompurify";
 import { Marked } from "marked";
 import markedKatex from "marked-katex-extension";
-import { createEffect, createSignal, lazyModule } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
 import { slugify } from "@/lib/format";
+import { countWords } from "@/lib/readability";
 
 interface TocHeading {
   id: string;
@@ -16,32 +18,11 @@ export interface RenderedOutline {
 
 const renderer = new Marked();
 renderer.use(markedKatex({ throwOnError: false, nonStandard: true, output: "mathml" }));
-const loadDOMPurify = lazyModule(() => import("dompurify"));
 
-function countWords(text: string): number {
-  let words = 0;
-  let inWord = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text.charCodeAt(i);
-    const ws = ch === 32 || ch === 10 || ch === 13 || ch === 9;
-    if (ws) inWord = false;
-    else if (!inWord) {
-      inWord = true;
-      words += 1;
-    }
-  }
-  return words;
-}
-
-async function renderSafeHtml(el: HTMLElement, rawHtml: string): Promise<void> {
-  if ("setHTML" in Element.prototype && typeof el.setHTML === "function") {
-    el.setHTML(rawHtml);
-    return;
-  }
-  const mod = await loadDOMPurify();
-  const DOMPurify = mod.default ?? mod;
+function renderSafeHtml(el: HTMLElement, rawHtml: string): void {
   el.innerHTML = DOMPurify.sanitize(rawHtml, {
     USE_PROFILES: { html: true, mathMl: true },
+    ADD_TAGS: ["semantics"],
     ALLOW_ARIA_ATTR: false,
     ALLOW_DATA_ATTR: false,
     KEEP_CONTENT: false,
@@ -75,19 +56,9 @@ export function MarkdownView(props: {
     () => ({ el: host(), text: props.content }),
     ({ el, text }) => {
       if (!el) return;
-      let cancelled = false;
-      const html = String(renderer.parse(text ?? ""));
-      renderSafeHtml(el, html)
-        .then(() => {
-          if (cancelled || !props.onRendered) return;
-          props.onRendered({ headings: attachHeadingIds(el), wordCount: countWords(text ?? "") });
-        })
-        .catch(() => {
-          if (!cancelled) el.textContent = text;
-        });
-      return () => {
-        cancelled = true;
-      };
+      const html = renderer.parse(text ?? "", { async: false });
+      renderSafeHtml(el, html);
+      props.onRendered?.({ headings: attachHeadingIds(el), wordCount: countWords(text ?? "") });
     },
   );
 

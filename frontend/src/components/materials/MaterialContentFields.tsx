@@ -1,7 +1,7 @@
 import { Upload } from "@lucide/solid";
 import { createSignal, Show } from "solid-js";
 import { MarkdownView } from "@/components/MarkdownView";
-import { INPUT_CLS } from "@/lib/format";
+import { INPUT_CLS } from "@/lib/uiConstants";
 
 export function MaterialContentFields(props: {
   isFileMode: boolean;

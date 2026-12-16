@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 const [slowWakeupSeconds, setSlowWakeupSeconds] = createSignal(0);
-const [isOnline, setIsOnline] = createSignal(typeof navigator !== "undefined" ? navigator.onLine : true);
+const [isOnline, setIsOnline] = createSignal(navigator.onLine);
 
 export { isOnline, slowWakeupSeconds };
 
@@ -21,7 +21,7 @@ function clearTimers() {
 
 export function trackFlightStart(): () => void {
   inFlight += 1;
-  if (inFlight === 1 && typeof window !== "undefined") {
+  if (inFlight === 1) {
     startedAt = Date.now();
     const updateElapsed = () => setSlowWakeupSeconds(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
     delayTimer = setTimeout(() => {
@@ -40,7 +40,6 @@ export function trackFlightStart(): () => void {
 }
 
 export function bindNetworkStatusListeners(): () => void {
-  if (typeof window === "undefined") return () => {};
   const sync = () => setIsOnline(navigator.onLine);
   window.addEventListener("online", sync);
   window.addEventListener("offline", sync);

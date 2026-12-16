@@ -2,12 +2,11 @@
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, desc
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin, utc_now
-from app.modules.auth.models import User
+from app.core.base import CurriculumMixin, IdBase, TimestampMixin, utc_now
 
 
 class Quiz(IdBase, CurriculumMixin, TimestampMixin):
@@ -15,15 +14,15 @@ class Quiz(IdBase, CurriculumMixin, TimestampMixin):
 
     __tablename__ = "quizzes"
     __table_args__ = (
-        Index("ix_quizzes_subj_diff_id", "subject", "difficulty", "id"),
-        Index("ix_quizzes_diff_id", "difficulty", "id"),
+        Index("ix_quizzes_subj_diff_id", "subject", "difficulty", desc("id")),
+        Index("ix_quizzes_diff_id", "difficulty", desc("id")),
         Index("ix_quizzes_title_trgm", "title", postgresql_using="gin", postgresql_ops={"title": "gin_trgm_ops"}),
         Index("ix_quizzes_topic_trgm", "topic", postgresql_using="gin", postgresql_ops={"topic": "gin_trgm_ops"}),
     )
 
     title: Mapped[str] = mapped_column(String(255), nullable=False)
 
-    questions: Mapped[list["Question"]] = relationship(
+    questions: Mapped[list[Question]] = relationship(
         "Question",
         cascade="all, delete-orphan",
         passive_deletes=True,
@@ -51,14 +50,14 @@ class QuizAttempt(IdBase):
 
     __tablename__ = "quiz_attempts"
     __table_args__ = (
-        Index("ix_quiz_attempts_user_id_desc", "user_id", "id"),
-        Index("ix_quiz_attempts_quiz_id_desc", "quiz_id", "id"),
-        Index("ix_quiz_attempts_completed_desc", "completed_at"),
-        Index("ix_quiz_attempts_user_completed", "user_id", "completed_at"),
+        Index("ix_quiz_attempts_user_id_desc", "user_id", desc("id")),
+        Index("ix_quiz_attempts_quiz_id_desc", "quiz_id", desc("id")),
+        Index("ix_quiz_attempts_completed_desc", desc("completed_at")),
+        Index("ix_quiz_attempts_user_completed", "user_id", desc("completed_at")),
     )
 
     quiz_id: Mapped[int] = mapped_column(Integer, ForeignKey("quizzes.id", ondelete="CASCADE"), nullable=False)
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     max_score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     answers: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False, default=dict)

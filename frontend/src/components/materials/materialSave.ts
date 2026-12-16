@@ -1,7 +1,8 @@
 import { createSignal } from "solid-js";
 import { api, type Schemas, unwrap } from "@/api/client";
-import { type Difficulty, errorMessage } from "@/lib/format";
+import type { Difficulty } from "@/lib/uiConstants";
 import { useToast } from "@/state/toast";
+import { useAsyncAction } from "@/state/useAsyncAction";
 
 export async function saveMaterialSubmission(opts: {
   editingId: number | null;
@@ -53,14 +54,15 @@ export async function deleteMaterialById(id: number) {
 export function useMaterialReingest() {
   const toast = useToast();
   const [ingestingId, setIngestingId] = createSignal<number | null>(null);
+  const { run } = useAsyncAction("Re-ingest failed");
 
   const reingest = async (id: number) => {
     setIngestingId(id);
     try {
-      const res = await unwrap(api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }));
-      toast.push(`Re-ingested (${res.chunks_created} chunks indexed)`, "success");
-    } catch (err) {
-      toast.push(errorMessage(err, "Re-ingest failed"), "error");
+      await run(async () => {
+        const res = await unwrap(api.POST("/api/v1/materials/{material_id}/ingest", { params: { path: { material_id: id } } }));
+        toast.push(`Re-ingested (${res.chunks_created} chunks indexed)`, "success");
+      });
     } finally {
       setIngestingId(null);
     }

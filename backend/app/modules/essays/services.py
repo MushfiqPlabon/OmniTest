@@ -34,15 +34,11 @@ def _build_grading_prompt(prompt_text: str, rubric_json: str, response_text: str
     )
 
 
-def _clamp_criteria_scores(
-    evaluation: EssayEvaluationResult,
-    rubric: EssayRubric,
-    max_possible: int,
-) -> dict[str, float]:
+def _clamp_criteria_scores(evaluation: EssayEvaluationResult, rubric: EssayRubric) -> dict[str, float]:
     """Clamp scores strictly against defined rubric criteria, ignoring unknown keys."""
     returned = {c.name: float(c.score) for c in evaluation.criteria_scores}
     return {
-        item.name: round(max(0.0, min(returned.get(item.name, 0.0), float(item.max or max_possible))), 2)
+        item.name: round(max(0.0, min(returned.get(item.name, 0.0), float(item.max))), 2)
         for item in rubric.criteria
     }
 
@@ -84,11 +80,11 @@ class EssayService:
         prompt_text, prompt_rubric = prompt.prompt_text, EssayRubric.model_validate(prompt.rubric)
         await self.repo.release_transaction()
 
-        max_possible = max(prompt_rubric.max_score, 1)
+        max_possible = prompt_rubric.max_score
         llm_prompt = _build_grading_prompt(prompt_text, prompt_rubric.model_dump_json(), data.response_text, max_possible)
         evaluation = await generate_structured(llm_prompt, EssayEvaluationResult)
 
-        criteria = _clamp_criteria_scores(evaluation, prompt_rubric, max_possible)
+        criteria = _clamp_criteria_scores(evaluation, prompt_rubric)
         raw_total = round(sum(criteria.values())) if criteria else int(evaluation.score)
         essay = await self.repo.save(
             Essay(
@@ -101,7 +97,18 @@ class EssayService:
                 feedback=evaluation.feedback,
             )
         )
-        return EssayResponse.model_validate(essay).model_copy(update={"subject": prompt_subject})
+        return EssayResponse(
+            id=essay.id,
+            user_id=essay.user_id,
+            prompt_id=essay.prompt_id,
+            subject=prompt_subject,
+            response_text=essay.response_text,
+            score=essay.score,
+            max_score=essay.max_score,
+            feedback=essay.feedback,
+            criteria_scores=essay.criteria_scores,
+            created_at=essay.created_at,
+        )
 
     async def get_student_essays(
         self,
@@ -111,7 +118,4 @@ class EssayService:
         before_id: int | None = None,
     ) -> KeysetPage[EssayResponse]:
         """Return keyset-paginated essay evaluations filtered by student and/or subject."""
-        items, next_cursor = await self.repo.get_essays(
-            user_id=user_id, subject=subject, limit=limit, before_id=before_id
-        )
-        return KeysetPage(items=items, next_before_id=next_cursor)
+        return await self.repo.get_essays(user_id=user_id, subject=subject, limit=limit, before_id=before_id)

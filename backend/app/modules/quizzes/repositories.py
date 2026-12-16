@@ -1,12 +1,11 @@
 """Async database queries for quizzes, questions, and slim keyset-paginated attempts."""
 
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT
-from app.core.repository import BaseRepository, slice_keyset
-from app.core.schemas import normalize_optional_slug
-from app.core.utils import calculate_percentage
+from app.core.repository import BaseRepository
+from app.core.schemas import KeysetPage, normalize_optional_slug
 from app.modules.auth.models import User
 from app.modules.quizzes.models import Quiz, QuizAttempt
 from app.modules.quizzes.schemas import AttemptSummaryResponse, UserAttemptSummaryResponse
@@ -28,44 +27,31 @@ class QuizRepository(BaseRepository[Quiz]):
         subject: str | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         before_id: int | None = None,
-    ) -> tuple[list[UserAttemptSummaryResponse], int | None]:
+    ) -> KeysetPage[UserAttemptSummaryResponse]:
         """Fetch slim attempt summaries via single `JOIN quizzes` + O(log N) keyset cursor."""
+        pct = case(
+            (QuizAttempt.max_score > 0, func.round((QuizAttempt.score * 1000.0) / QuizAttempt.max_score) / 10.0),
+            else_=0.0,
+        ).label("percentage")
         stmt = select(
             QuizAttempt.id,
             QuizAttempt.user_id,
             QuizAttempt.quiz_id,
+            Quiz.title.label("quiz_title"),
+            Quiz.subject.label("quiz_subject"),
             QuizAttempt.score,
             QuizAttempt.max_score,
+            pct,
             QuizAttempt.completed_at,
-            Quiz.title,
-            Quiz.subject,
         ).join(QuizAttempt.quiz)
 
-        clean_subject = normalize_optional_slug(subject)
-        if clean_subject is not None:
+        if (clean_subject := normalize_optional_slug(subject)) is not None:
             stmt = stmt.where(Quiz.subject == clean_subject)
         if user_id is not None:
             stmt = stmt.where(QuizAttempt.user_id == user_id)
-        if before_id is not None:
-            stmt = stmt.where(QuizAttempt.id < before_id)
-
-        stmt = stmt.order_by(QuizAttempt.id.desc()).limit(limit + 1)
-        rows, next_before = slice_keyset((await self.session.execute(stmt)).all(), limit, lambda r: r[0])
-        items = [
-            UserAttemptSummaryResponse(
-                id=aid,
-                user_id=uid,
-                quiz_id=qid,
-                quiz_title=qtitle,
-                quiz_subject=qsubj,
-                score=score,
-                max_score=max_score,
-                percentage=calculate_percentage(score, max_score),
-                completed_at=completed_at,
-            )
-            for aid, uid, qid, score, max_score, completed_at, qtitle, qsubj in rows
-        ]
-        return items, next_before
+        return await self.keyset_page(
+            stmt, QuizAttempt.id, limit=limit, before_id=before_id, schema=UserAttemptSummaryResponse
+        )
 
     async def get_quiz_attempts(
         self,
@@ -74,14 +60,14 @@ class QuizRepository(BaseRepository[Quiz]):
         user_id: int | None = None,
         limit: int = DEFAULT_HISTORY_LIMIT,
         before_id: int | None = None,
-    ) -> tuple[list[AttemptSummaryResponse], int | None]:
+    ) -> KeysetPage[AttemptSummaryResponse]:
         """Fetch attempts for one quiz with student identity in a single `JOIN users`."""
         stmt = (
             select(
                 QuizAttempt.id,
                 QuizAttempt.user_id,
-                User.full_name,
-                User.email,
+                User.full_name.label("student_name"),
+                User.email.label("student_email"),
                 QuizAttempt.score,
                 QuizAttempt.max_score,
                 QuizAttempt.completed_at,
@@ -91,21 +77,6 @@ class QuizRepository(BaseRepository[Quiz]):
         )
         if user_id is not None:
             stmt = stmt.where(QuizAttempt.user_id == user_id)
-        if before_id is not None:
-            stmt = stmt.where(QuizAttempt.id < before_id)
-
-        stmt = stmt.order_by(QuizAttempt.id.desc()).limit(limit + 1)
-        rows, next_before = slice_keyset((await self.session.execute(stmt)).all(), limit, lambda r: r[0])
-        items = [
-            AttemptSummaryResponse(
-                id=aid,
-                user_id=uid,
-                student_name=sname,
-                student_email=semail,
-                score=score,
-                max_score=max_score,
-                completed_at=completed_at,
-            )
-            for aid, uid, sname, semail, score, max_score, completed_at in rows
-        ]
-        return items, next_before
+        return await self.keyset_page(
+            stmt, QuizAttempt.id, limit=limit, before_id=before_id, schema=AttemptSummaryResponse
+        )

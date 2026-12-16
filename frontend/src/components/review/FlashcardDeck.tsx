@@ -1,17 +1,57 @@
 import { Eye, MessageSquare, Trash2 } from "@lucide/solid";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 import { type Grade, Grades } from "ts-fsrs";
-import { chatPromptUrl, INPUT_TAGS } from "@/lib/format";
+import { chatPromptUrl } from "@/lib/format";
+import { INPUT_TAGS } from "@/lib/uiConstants";
 import { previewIntervals, type SrsCardEntry } from "@/lib/srsDeck";
 
-export function FlashcardDeck(props: {
-  cards: SrsCardEntry[];
-  onRate: (id: string, grade: Grade) => void;
-  onRemove: (id: string) => void;
-}) {
+function handleDeckKey(
+  e: KeyboardEvent,
+  opts: { hasCard: boolean; flipped: () => boolean; onFlip: () => void; onRate: (grade: Grade) => void },
+) {
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  if (!opts.hasCard || (tag && INPUT_TAGS.has(tag))) return;
+  if (e.code === "Space") {
+    e.preventDefault();
+    opts.onFlip();
+    return;
+  }
+  if (!opts.flipped() || !["1", "2", "3", "4"].includes(e.key)) return;
+  const pick = Grades[Number(e.key) - 1];
+  if (pick) opts.onRate(pick);
+}
+
+function FlashcardAnswerArea(props: { card: SrsCardEntry; flipped: boolean; onReveal: () => void; onRate: (g: Grade) => void }) {
+  const intervals = createMemo(() => (props.flipped ? previewIntervals(props.card.card) : []));
+  return (
+    <Show
+      when={props.flipped}
+      fallback={
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-muted">Press Space or click to reveal answer</span>
+          <button type="button" onClick={() => props.onReveal()} class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink">
+            <Eye class="h-4 w-4" /> Show Answer
+          </button>
+        </div>
+      }
+    >
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <For each={intervals()}>
+          {(opt, i) => (
+            <button type="button" onClick={() => props.onRate(opt.grade)} class="glass-btn rounded-xl border border-edge bg-surface px-3 py-2 text-left text-xs hover:border-brand">
+              <span class="block font-semibold text-ink">{i() + 1}. {opt.label}</span>
+              <span class="font-mono text-[11px] text-muted">{opt.hint}</span>
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
+  );
+}
+
+export function FlashcardDeck(props: { cards: SrsCardEntry[]; onRate: (id: string, grade: Grade) => void; onRemove: (id: string) => void }) {
   const [flipped, setFlipped] = createSignal(false);
   const current = () => props.cards[0];
-
   const handleRate = (grade: Grade) => {
     const c = current();
     if (!c) return;
@@ -20,101 +60,41 @@ export function FlashcardDeck(props: {
   };
 
   onSettled(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (!current() || (tag && INPUT_TAGS.has(tag))) return;
-      if (e.code === "Space") {
-        e.preventDefault();
-        setFlipped((v) => !v);
-      } else if (flipped() && e.key.length === 1 && e.key >= "1" && e.key <= "4") {
-        const pick = Grades[Number(e.key) - 1];
-        if (pick) handleRate(pick);
-      }
-    };
+    const onKey = (e: KeyboardEvent) => handleDeckKey(e, { hasCard: Boolean(current()), flipped, onFlip: () => setFlipped((v) => !v), onRate: handleRate });
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
   return (
     <Show when={current()} keyed>
-      {(card) => {
-        const intervals = createMemo(() => (flipped() ? previewIntervals(card.card) : []));
-        return (
-          <div class="reading-surface mx-auto max-w-2xl space-y-5 rounded-2xl p-6">
-            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-              <div class="flex items-center gap-2">
-                <span class="rounded-full bg-brand/15 px-2.5 py-0.5 font-medium text-brand">{card.subject}</span>
-                <span>{card.quizTitle}</span>
-              </div>
-              <button
-                type="button"
-                aria-label="Remove card from deck"
-                onClick={() => {
-                  setFlipped(false);
-                  props.onRemove(card.id);
-                }}
-                class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-muted hover:text-danger"
-              >
-                <Trash2 class="h-3.5 w-3.5" /> Remove
-              </button>
+      {(card) => (
+        <div class="reading-surface mx-auto max-w-2xl space-y-5 rounded-2xl p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            <div class="flex items-center gap-2">
+              <span class="rounded-full bg-brand/15 px-2.5 py-0.5 font-medium text-brand">{card.subject}</span>
+              <span>{card.quizTitle}</span>
             </div>
-
-            <div class="space-y-3 rounded-xl border border-edge bg-canvas p-5">
-              <p class="text-base font-semibold leading-relaxed text-ink">{card.prompt}</p>
-              <Show when={flipped()}>
-                <div class="space-y-2 border-t border-edge pt-3 text-sm">
-                  <p class="text-xs text-muted">
-                    Your answer: <span class="font-mono text-danger">{card.studentAnswer || "—"}</span> · Correct:{" "}
-                    <span class="font-mono font-semibold text-ok">{card.correctAnswer}</span>
-                  </p>
-                  <Show when={card.explanation}>
-                    <p class="text-xs leading-relaxed text-muted">{card.explanation}</p>
-                  </Show>
-                  <a
-                    href={chatPromptUrl(`Explain this missed question: ${card.prompt}`)}
-                    class="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-xs font-medium text-brand hover:underline"
-                  >
-                    <MessageSquare class="h-3 w-3" /> Ask Tutor
-                  </a>
-                </div>
-              </Show>
-            </div>
-
-            <Show
-              when={flipped()}
-              fallback={
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs text-muted">Press Space or click to reveal answer</span>
-                  <button
-                    type="button"
-                    onClick={() => setFlipped(true)}
-                    class="glass-btn inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-brand-ink"
-                  >
-                    <Eye class="h-4 w-4" /> Show Answer
-                  </button>
-                </div>
-              }
-            >
-              <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                <For each={intervals()}>
-                  {(opt, i) => (
-                    <button
-                      type="button"
-                      onClick={() => handleRate(opt.grade)}
-                      class="glass-btn rounded-xl border border-edge bg-surface px-3 py-2 text-left text-xs hover:border-brand"
-                    >
-                      <span class="block font-semibold text-ink">
-                        {i() + 1}. {opt.label}
-                      </span>
-                      <span class="font-mono text-[11px] text-muted">{opt.hint}</span>
-                    </button>
-                  )}
-                </For>
+            <button type="button" aria-label="Remove card from deck" onClick={() => { setFlipped(false); props.onRemove(card.id); }} class="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-muted hover:text-danger">
+              <Trash2 class="h-3.5 w-3.5" /> Remove
+            </button>
+          </div>
+          <div class="space-y-3 rounded-xl border border-edge bg-canvas p-5">
+            <p class="text-base font-semibold leading-relaxed text-ink">{card.prompt}</p>
+            <Show when={flipped()}>
+              <div class="space-y-2 border-t border-edge pt-3 text-sm">
+                <p class="text-xs text-muted">
+                  Your answer: <span class="font-mono text-danger">{card.studentAnswer || "—"}</span> · Correct: <span class="font-mono font-semibold text-ok">{card.correctAnswer}</span>
+                </p>
+                <Show when={card.explanation}><p class="text-xs leading-relaxed text-muted">{card.explanation}</p></Show>
+                <a href={chatPromptUrl(`Explain this missed question: ${card.prompt}`)} class="inline-flex items-center gap-1 rounded-lg bg-brand/15 px-2.5 py-1 text-xs font-medium text-brand hover:underline">
+                  <MessageSquare class="h-3 w-3" /> Ask Tutor
+                </a>
               </div>
             </Show>
           </div>
-        );
-      }}
+          <FlashcardAnswerArea card={card} flipped={flipped()} onReveal={() => setFlipped(true)} onRate={handleRate} />
+        </div>
+      )}
     </Show>
   );
 }

@@ -1,5 +1,5 @@
 import { Award, CheckCircle2, PenTool, TrendingUp } from "@lucide/solid";
-import { createMemo, isPending, refresh, Show } from "solid-js";
+import { createMemo, refresh, Show } from "solid-js";
 import { api, unwrap } from "@/api/client";
 import { ActivityHeatmap } from "@/components/analytics/ActivityHeatmap";
 import { buildSubjectConfig, buildSubjectRadarConfig, buildTrendConfig } from "@/components/analytics/chartConfigs";
@@ -7,6 +7,7 @@ import { ReadinessInsights } from "@/components/analytics/ReadinessInsights";
 import { RecentActivity } from "@/components/analytics/RecentActivity";
 import { WhatIfSimulator } from "@/components/analytics/WhatIfSimulator";
 import { KpiCard } from "@/components/KpiCard";
+import { PageHeader } from "@/components/PageHeader";
 import { ScoreChart } from "@/components/ScoreChart";
 import { AsyncBoundary, EmptyState } from "@/components/States";
 import { pctLabel } from "@/lib/format";
@@ -16,14 +17,10 @@ export function AnalyticsPage() {
 
   return (
     <div class="space-y-6">
-      <div>
-        <h1 id="page-heading" tabindex="-1" class="text-2xl font-bold tracking-tight text-ink focus:outline-none">
-          Readiness Analytics
-        </h1>
-        <p class="text-sm text-muted">
-          Track quiz accuracy, essay rubric progress, and simulate your score trajectory.
-        </p>
-      </div>
+      <PageHeader
+        title="Readiness Analytics"
+        subtitle="Track quiz accuracy, essay rubric progress, and simulate your score trajectory."
+      />
 
       <AsyncBoundary label="Loading performance analytics…" rows={4} onRetry={() => void refresh(analytics)}>
         <Show
@@ -35,7 +32,7 @@ export function AnalyticsPage() {
             />
           }
         >
-          <div class={["space-y-6", isPending(() => analytics()) ? "opacity-70 transition-opacity" : ""]}>
+          <div class="space-y-6">
             <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <KpiCard
                 label="Quizzes Taken"

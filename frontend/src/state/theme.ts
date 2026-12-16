@@ -18,8 +18,7 @@ function writeMetaScheme(pref: ColorSchemePref): void {
   if (meta) meta.content = pref;
 }
 
-const initialSystemDark =
-  typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)").matches : false;
+const initialSystemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 
 const [schemePref, setSchemePref] = createSignal<ColorSchemePref>(parseScheme(readStorage(STORAGE_KEY)));
 const [systemIsDark, setSystemIsDark] = createSignal<boolean>(initialSystemDark);

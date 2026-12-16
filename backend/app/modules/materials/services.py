@@ -83,9 +83,10 @@ class MaterialService:
     async def ingest_material_chunks(self, material_id: int, content: str) -> int:
         """Split material text into overlapping chunks, embed them, and replace stored vectors."""
         raw_chunks = chunk_text(content)
-        if not raw_chunks:
-            return 0
         await self.repo.release_transaction()
+        if not raw_chunks:
+            await self.repo.replace_chunks(material_id, [])
+            return 0
         vectors = await embedding.embed_texts(raw_chunks)
         if len(vectors) != len(raw_chunks):
             raise ValueError("Embedding count did not match chunk count")

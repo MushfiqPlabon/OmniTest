@@ -9,17 +9,16 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, AliasChoices, BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
-from app.core.security import validate_password_byte_length
+from app.core.constants import DEFAULT_PASSWORD_MAX_LEN
 
 NormalizedEmail = Annotated[EmailStr, AfterValidator(str.lower)]
-ValidatedPassword = Annotated[str, AfterValidator(validate_password_byte_length)]
 
 
 class RegisterRequest(BaseModel):
     """Payload validated when registering a new student account."""
 
     email: NormalizedEmail
-    password: Annotated[ValidatedPassword, Field(min_length=6, description="User password (max 72 UTF-8 bytes)")]
+    password: str = Field(min_length=6, max_length=DEFAULT_PASSWORD_MAX_LEN, description="User password")
     full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)]
 
 
@@ -27,14 +26,14 @@ class LoginRequest(BaseModel):
     """Credentials sent to `/api/v1/auth/login`."""
 
     email: NormalizedEmail
-    password: Annotated[ValidatedPassword, Field(min_length=1)]
+    password: str = Field(min_length=1, max_length=DEFAULT_PASSWORD_MAX_LEN)
 
 
 class TokenResponse(BaseModel):
     """JWT Bearer token bundle returned on successful registration or login."""
 
     access_token: str
-    token_type: Literal["bearer"] = "bearer"
+    token_type: Literal["bearer"] = Field(default="bearer")
     role: str
     email: EmailStr
 

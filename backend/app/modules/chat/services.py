@@ -18,6 +18,7 @@ from pydantic_ai.messages import (
 
 from app.core.constants import DEFAULT_HISTORY_LIMIT, MAX_HISTORY_TURNS, MIN_RAG_SIMILARITY
 from app.core.exceptions import NotFoundError, map_ai_status
+from app.core.schemas import KeysetPage
 from app.integrations.ai import ToolCallRecord, extract_tool_calls, to_model_messages
 from app.modules.chat.repositories import ChatRepository, MessageItem
 from app.modules.chat.schemas import ChatRequest, ChatResponse, SessionDetailResponse, SessionResponse
@@ -34,26 +35,35 @@ def format_tutor_prompt(message: str, rag_context: str | None) -> str:
     return f"{ctx}\n\nQuestion: {message}"
 
 
+def _event_to_sse(ev: object) -> ServerSentEvent | None:
+    """Map one `pydantic-ai` stream event to a wire `ServerSentEvent`, or `None`."""
+    match ev:
+        case PartStartEvent(part=TextPart(content=str() as content)) if content:
+            return ServerSentEvent(data={"type": "delta", "delta": content})
+        case PartDeltaEvent(delta=TextPartDelta(content_delta=str() as delta)) if delta:
+            return ServerSentEvent(data={"type": "delta", "delta": delta})
+        case FunctionToolCallEvent(part=part):
+            return ServerSentEvent(data={"type": "tool_start", "tool": part.tool_name})
+        case FunctionToolResultEvent(part=part):
+            return ServerSentEvent(data={"type": "tool_end", "tool": part.tool_name})
+        case _:
+            return None
+
+
 class ChatService:
-    """Orchestrates chat sessions, hybrid RAG context, `pydantic-ai` execution/streaming, and persistence."""
+    """Orchestrates chat sessions, hybrid RAG context, `pydantic-ai` streaming, and persistence."""
 
     def __init__(self, chat_repo: ChatRepository, material_service: MaterialService):
         self.chat_repo = chat_repo
         self.material_service = material_service
 
-    async def _resolve_session_and_history(self, user_id: int, req: ChatRequest) -> tuple[int | None, list[dict[str, str]]]:
-        explicit_history = [{"role": h.role, "content": h.content} for h in req.history[-MAX_HISTORY_TURNS:]]
-        if req.session_id is None:
-            return None, explicit_history
-        if explicit_history:
-            session = await self.chat_repo.get_owned_session(req.session_id, user_id, include_messages=False)
-            if not session:
-                raise NotFoundError(f"Chat session with id {req.session_id} not found")
-            return session.id, explicit_history
-        recent = await self.chat_repo.get_owned_session_with_recent(req.session_id, user_id, limit=MAX_HISTORY_TURNS)
+    async def _resolve_history(self, user_id: int, session_id: int | None) -> list[dict[str, str]]:
+        if session_id is None:
+            return []
+        recent = await self.chat_repo.get_owned_session_with_recent(session_id, user_id, limit=MAX_HISTORY_TURNS)
         if recent is None:
-            raise NotFoundError(f"Chat session with id {req.session_id} not found")
-        return req.session_id, recent
+            raise NotFoundError(f"Chat session with id {session_id} not found")
+        return recent
 
     async def _build_rag_context(self, query: str) -> tuple[str | None, list[str]]:
         relevant = await self.material_service.search_chunks(query, limit=3, min_similarity=MIN_RAG_SIMILARITY)
@@ -63,11 +73,12 @@ class ChatService:
         titles = list(dict.fromkeys(c.material_title for c in relevant if c.material_title))
         return "\n---\n".join(blocks), titles
 
-    async def _prepare_turn(self, user_id: int, req: ChatRequest) -> PreparedTurn:
-        session_id, history = await self._resolve_session_and_history(user_id, req)
+    async def prepare_turn(self, user_id: int, req: ChatRequest) -> PreparedTurn:
+        """Validate session ownership + RAG context before HTTP headers commit to `text/event-stream`."""
+        history = await self._resolve_history(user_id, req.session_id)
         rag_context, sources = await self._build_rag_context(req.message)
         await self.chat_repo.release_transaction()
-        return session_id, req.message, format_tutor_prompt(req.message, rag_context), sources, to_model_messages(history)
+        return req.session_id, req.message, format_tutor_prompt(req.message, rag_context), sources, to_model_messages(history)
 
     async def _persist_turn(
         self, user_id: int, session_id: int | None, prompt_text: str, reply: str, tool_calls: Sequence[ToolCallRecord]
@@ -78,19 +89,6 @@ class ChatService:
         await self.chat_repo.add_messages(session_id, turns)
         return session_id
 
-    async def chat(self, user_id: int, req: ChatRequest) -> ChatResponse:
-        """Handle a complete tutor chat turn and persist transcript."""
-        session_id, raw_msg, user_prompt, sources, history_msgs = await self._prepare_turn(user_id, req)
-        result = await get_tutor_agent().run(user_prompt, deps=user_id, message_history=history_msgs)
-        reply = result.output.strip() or "I am here to help you study."
-        tool_calls = extract_tool_calls(result.new_messages())
-        saved_id = await self._persist_turn(user_id, session_id, raw_msg, reply, tool_calls)
-        return ChatResponse(message=reply, session_id=saved_id, tool_calls=tool_calls, sources=sources)
-
-    async def prepare_stream(self, user_id: int, req: ChatRequest) -> PreparedTurn:
-        """Validate session + RAG context before HTTP headers commit to `text/event-stream`."""
-        return await self._prepare_turn(user_id, req)
-
     async def iter_stream(self, user_id: int, prepared: PreparedTurn) -> AsyncGenerator[ServerSentEvent]:
         """Yield `ServerSentEvent` objects for FastAPI `EventSourceResponse`."""
         session_id, raw_message, user_prompt, sources, history_msgs = prepared
@@ -100,14 +98,8 @@ class ChatService:
         try:
             async with get_tutor_agent().run_stream_events(user_prompt, deps=user_id, message_history=history_msgs) as events:
                 async for ev in events:
-                    if isinstance(ev, PartStartEvent) and isinstance(ev.part, TextPart) and ev.part.content:
-                        yield ServerSentEvent(data={"type": "delta", "delta": ev.part.content})
-                    elif isinstance(ev, PartDeltaEvent) and isinstance(ev.delta, TextPartDelta) and ev.delta.content_delta:
-                        yield ServerSentEvent(data={"type": "delta", "delta": ev.delta.content_delta})
-                    elif isinstance(ev, FunctionToolCallEvent):
-                        yield ServerSentEvent(data={"type": "tool_start", "tool": ev.part.tool_name})
-                    elif isinstance(ev, FunctionToolResultEvent):
-                        yield ServerSentEvent(data={"type": "tool_end", "tool": ev.part.tool_name})
+                    if (sse := _event_to_sse(ev)) is not None:
+                        yield sse
                     elif isinstance(ev, AgentRunResultEvent):
                         final_reply = str(ev.result.output).strip() or "I am here to help you study."
                         tool_calls = extract_tool_calls(ev.result.new_messages())
@@ -124,13 +116,15 @@ class ChatService:
         payload = ChatResponse(message=final_reply, session_id=saved_id, tool_calls=tool_calls, sources=sources).model_dump()
         yield ServerSentEvent(data={"type": "done", **payload})
 
-    async def list_sessions(self, user_id: int, limit: int = DEFAULT_HISTORY_LIMIT, offset: int = 0) -> list[SessionResponse]:
+    async def list_sessions(
+        self, user_id: int, limit: int = DEFAULT_HISTORY_LIMIT, before_id: int | None = None
+    ) -> KeysetPage[SessionResponse]:
         """List saved chat conversations belonging to the logged-in user."""
-        return [SessionResponse.model_validate(s) for s in await self.chat_repo.list_user_sessions(user_id, limit=limit, offset=offset)]
+        return await self.chat_repo.list_user_sessions(user_id, limit=limit, before_id=before_id)
 
     async def get_session(self, session_id: int, user_id: int) -> SessionDetailResponse:
         """Load one chat thread with messages, or raise HTTP 404 if missing/unowned."""
-        session = await self.chat_repo.get_owned_session(session_id, user_id, include_messages=True)
+        session = await self.chat_repo.get_owned_session_with_messages(session_id, user_id)
         if not session:
             raise NotFoundError(f"Chat session with id {session_id} not found")
         return SessionDetailResponse.model_validate(session)

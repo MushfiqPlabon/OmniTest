@@ -14,10 +14,6 @@ declare global {
     SpeechRecognition?: new () => SpeechRecLike;
     webkitSpeechRecognition?: new () => SpeechRecLike;
   }
-
-  interface Element {
-    setHTML?(html: string): void;
-  }
 }
 
 declare module "@solidjs/web/types/jsx.js" {

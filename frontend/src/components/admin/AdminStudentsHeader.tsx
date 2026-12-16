@@ -2,12 +2,13 @@ import { Download, Users } from "@lucide/solid";
 import { AdminPageBanner } from "@/components/admin/AdminBanner";
 import type { FilterMode } from "@/components/admin/studentRoster";
 import { SearchInput } from "@/components/SearchInput";
+import { TabList } from "@/components/TabList";
 
-const MODES: readonly [FilterMode, string][] = [
-  ["all", "All"],
-  ["active", "Active"],
-  ["disabled", "Disabled"],
-  ["at_risk", "At-Risk"],
+const MODE_OPTIONS: { value: FilterMode; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "disabled", label: "Disabled" },
+  { value: "at_risk", label: "At-Risk" },
 ];
 
 export function AdminStudentsHeader(props: {
@@ -43,22 +44,13 @@ export function AdminStudentsHeader(props: {
           placeholder="Fuzzy search name or email..."
           class="min-w-[16rem] flex-1 sm:max-w-xs"
         />
-        <div class="flex flex-wrap gap-1.5 text-xs">
-          {MODES.map(([key, label]) => (
-            <button
-              type="button"
-              class={[
-                "rounded-xl border px-3 py-1.5 font-medium transition-colors",
-                props.mode === key
-                  ? "border-accent bg-accent text-brand-ink"
-                  : "border-edge bg-surface text-muted hover:text-ink",
-              ]}
-              onClick={() => props.onModeChange(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <TabList
+          options={MODE_OPTIONS}
+          value={props.mode}
+          onChange={props.onModeChange}
+          activeTone="accent"
+          ariaLabel="Filter students"
+        />
       </div>
     </>
   );

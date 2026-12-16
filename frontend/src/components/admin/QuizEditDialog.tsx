@@ -3,7 +3,7 @@ import { api, type Schemas, unwrap } from "@/api/client";
 import { CurriculumMetaFields } from "@/components/CurriculumMetaFields";
 import { DialogFormFooter } from "@/components/DialogFormFooter";
 import { GlassDialog } from "@/components/GlassDialog";
-import { type Difficulty, INPUT_CLS } from "@/lib/format";
+import { type Difficulty, INPUT_CLS } from "@/lib/uiConstants";
 import { useAsyncAction } from "@/state/useAsyncAction";
 import { useToast } from "@/state/toast";
 

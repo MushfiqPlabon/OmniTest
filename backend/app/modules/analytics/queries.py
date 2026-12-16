@@ -1,71 +1,36 @@
-"""PostgreSQL 19 analytical SQL queries (CTEs, window functions, single-pass aggregates)."""
+"""Single-RTT PostgreSQL 19 cohort analytics and student roster queries."""
 
-from sqlalchemy import text
+from sqlalchemy import TextClause, text
 
-_STUDENT_PCT_CTE = """
-WITH stu AS MATERIALIZED (
-    SELECT u.id, u.email, u.full_name, u.is_active, u.created_at
-    FROM users u JOIN roles r ON r.id = u.role_id WHERE r.name = 'student'
-),
-q AS (
-    SELECT qa.user_id, COUNT(*)::int AS q_cnt,
-           SUM(CASE WHEN qa.max_score > 0 THEN ROUND(qa.score * 100.0 / qa.max_score) ELSE 0 END)::numeric AS q_sum,
-           MAX(qa.completed_at) AS q_last
-    FROM quiz_attempts qa JOIN stu s ON s.id = qa.user_id GROUP BY qa.user_id
-),
-e AS (
-    SELECT es.user_id, COUNT(*)::int AS e_cnt,
-           SUM(CASE WHEN es.max_score > 0 THEN ROUND(es.score * 100.0 / es.max_score) ELSE 0 END)::numeric AS e_sum,
-           MAX(es.created_at) AS e_last
-    FROM essays es JOIN stu s ON s.id = es.user_id GROUP BY es.user_id
-),
-joined AS (
-    SELECT s.id, s.email, s.full_name, s.is_active, s.created_at,
-           COALESCE(q.q_cnt, 0) AS quiz_count, ROUND(q.q_sum / q.q_cnt)::int AS quiz_avg,
-           COALESCE(e.e_cnt, 0) AS essay_count, ROUND(e.e_sum / e.e_cnt)::int AS essay_avg,
-           CASE WHEN COALESCE(q.q_cnt, 0) + COALESCE(e.e_cnt, 0) > 0
-                THEN ROUND((COALESCE(q.q_sum, 0) + COALESCE(e.e_sum, 0)) / (COALESCE(q.q_cnt, 0) + COALESCE(e.e_cnt, 0)))::int
-           END AS overall_avg,
-           NULLIF(GREATEST(COALESCE(q.q_last, '-infinity'::timestamptz), COALESCE(e.e_last, '-infinity'::timestamptz)), '-infinity'::timestamptz) AS last_activity
-    FROM stu s LEFT JOIN q ON q.user_id = s.id LEFT JOIN e ON e.user_id = s.id
-),
-win AS (
-    SELECT *,
-           CASE WHEN COUNT(overall_avg) OVER () >= 3 AND STDDEV_POP(overall_avg) OVER () > 0 AND overall_avg IS NOT NULL
-                THEN ROUND(((overall_avg - AVG(overall_avg) OVER ()) / STDDEV_POP(overall_avg) OVER ())::numeric, 2)::float8
-                ELSE 0.0
-           END AS z_score
-    FROM joined
-)
-"""
+from app.modules.analytics.queries_shared import roster_win_cte, series_ctes, sql_pct
 
-STUDENT_ROSTER_SQL = text(_STUDENT_PCT_CTE + """
+STUDENT_ROSTER_SQL = text(f"""
+WITH {roster_win_cte()}
 SELECT id, email, full_name, is_active, created_at, quiz_count, quiz_avg, essay_count, essay_avg,
-       overall_avg, z_score, (overall_avg IS NOT NULL AND (overall_avg < 60 OR z_score <= -1.0)) AS at_risk, last_activity
+       overall_avg, z_score, at_risk, last_activity
 FROM win ORDER BY overall_avg DESC NULLS LAST, id DESC
 """)
 
-ADMIN_ROSTER_ROLLUP_SQL = text(_STUDENT_PCT_CTE + """
-SELECT COUNT(*)::int AS total_students,
-       COUNT(*) FILTER (WHERE is_active)::int AS active_students,
-       COUNT(*) FILTER (WHERE overall_avg IS NOT NULL AND (overall_avg < 60 OR z_score <= -1.0))::int AS at_risk_count,
-       COUNT(*) FILTER (WHERE overall_avg < 60)::int AS needs_focus,
-       COUNT(*) FILTER (WHERE overall_avg >= 60 AND overall_avg < 75)::int AS developing,
-       COUNT(*) FILTER (WHERE overall_avg >= 75 AND overall_avg < 90)::int AS ready,
-       COUNT(*) FILTER (WHERE overall_avg >= 90)::int AS honors,
-       ROUND(CORR(quiz_avg, essay_avg)::numeric, 2)::float8 AS quiz_essay_correlation,
-       COALESCE(JSON_AGG(JSON_BUILD_OBJECT('x', quiz_avg, 'y', essay_avg)) FILTER (WHERE quiz_avg IS NOT NULL AND essay_avg IS NOT NULL), '[]'::json) AS scatter
-FROM win
-""")
 
-ADMIN_SUMMARY_SQL = text("""
-WITH all_scores AS (
-    SELECT CASE WHEN qa.max_score > 0 THEN ROUND(qa.score * 100.0 / qa.max_score)::int ELSE 0 END AS pct, 'quiz'::text AS kind
-    FROM quiz_attempts qa JOIN users u ON u.id = qa.user_id JOIN roles r ON r.id = u.role_id AND r.name = 'student'
-    UNION ALL
-    SELECT CASE WHEN es.max_score > 0 THEN ROUND(es.score * 100.0 / es.max_score)::int ELSE 0 END AS pct, 'essay'::text AS kind
-    FROM essays es JOIN users u ON u.id = es.user_id JOIN roles r ON r.id = u.role_id AND r.name = 'student'
+def _build_admin_analytics_sql() -> TextClause:
+    return text(f"""
+WITH {roster_win_cte()},
+qa AS MATERIALIZED (
+    SELECT qa.id, qa.user_id, qa.quiz_id, qa.completed_at, (qa.completed_at AT TIME ZONE 'UTC')::date AS d,
+           {sql_pct("qa.score", "qa.max_score")} AS pct,
+           LOWER(COALESCE(NULLIF(TRIM(q.subject), ''), 'general')) AS subject,
+           COALESCE(q.title, 'Quiz #' || qa.quiz_id) AS title,
+           COALESCE(q.subject, 'general') AS raw_subject, q.difficulty, s.full_name AS student_name
+    FROM quiz_attempts qa JOIN stu s ON s.id = qa.user_id LEFT JOIN quizzes q ON q.id = qa.quiz_id
 ),
+es AS MATERIALIZED (
+    SELECT es.id, es.user_id, es.prompt_id, es.created_at, (es.created_at AT TIME ZONE 'UTC')::date AS d,
+           {sql_pct("es.score", "es.max_score")} AS pct,
+           LOWER(COALESCE(NULLIF(TRIM(ep.subject), ''), 'writing')) AS subject,
+           COALESCE(ep.subject, 'writing') AS raw_subject, s.full_name AS student_name
+    FROM essays es JOIN stu s ON s.id = es.user_id LEFT JOIN essay_prompts ep ON ep.id = es.prompt_id
+),
+all_scores AS (SELECT pct, 'quiz'::text AS kind FROM qa UNION ALL SELECT pct, 'essay'::text AS kind FROM es),
 agg AS (
     SELECT COUNT(*) FILTER (WHERE kind = 'quiz')::int AS total_attempts,
            ROUND(AVG(pct) FILTER (WHERE kind = 'quiz'))::int AS avg_quiz_pct,
@@ -75,54 +40,67 @@ agg AS (
            PERCENTILE_CONT(ARRAY[0.25, 0.5, 0.75]) WITHIN GROUP (ORDER BY pct) AS qtiles,
            ROUND(STDDEV_POP(pct)::numeric, 1)::float8 AS std_dev_pct,
            ARRAY[
-               COUNT(*) FILTER (WHERE pct < 50)::int,
-               COUNT(*) FILTER (WHERE pct >= 50 AND pct < 60)::int,
-               COUNT(*) FILTER (WHERE pct >= 60 AND pct < 70)::int,
-               COUNT(*) FILTER (WHERE pct >= 70 AND pct < 80)::int,
-               COUNT(*) FILTER (WHERE pct >= 80 AND pct < 90)::int,
-               COUNT(*) FILTER (WHERE pct >= 90)::int
+               COUNT(*) FILTER (WHERE pct < 50)::int, COUNT(*) FILTER (WHERE pct >= 50 AND pct < 60)::int,
+               COUNT(*) FILTER (WHERE pct >= 60 AND pct < 70)::int, COUNT(*) FILTER (WHERE pct >= 70 AND pct < 80)::int,
+               COUNT(*) FILTER (WHERE pct >= 80 AND pct < 90)::int, COUNT(*) FILTER (WHERE pct >= 90)::int
            ] AS histogram
     FROM all_scores
-)
-SELECT (SELECT COUNT(*)::int FROM study_materials) AS mat_total,
-       (SELECT COUNT(*)::int FROM quizzes) AS quiz_total,
-       (SELECT COUNT(*)::int FROM essay_prompts) AS prompt_total,
-       a.total_attempts, a.avg_quiz_pct, a.total_essays, a.avg_essay_pct, a.pass_rate_pct,
-       ROUND(a.qtiles[2])::int AS median_pct,
-       (ROUND(a.qtiles[3]) - ROUND(a.qtiles[1]))::int AS iqr_pct,
-       a.std_dev_pct, a.histogram
-FROM agg a
+),
+rollup AS (
+    SELECT COUNT(*)::int AS total_students, COUNT(*) FILTER (WHERE is_active)::int AS active_students,
+           COUNT(*) FILTER (WHERE at_risk)::int AS at_risk_count,
+           COUNT(*) FILTER (WHERE overall_avg < 60)::int AS needs_focus,
+           COUNT(*) FILTER (WHERE overall_avg >= 60 AND overall_avg < 75)::int AS developing,
+           COUNT(*) FILTER (WHERE overall_avg >= 75 AND overall_avg < 90)::int AS ready,
+           COUNT(*) FILTER (WHERE overall_avg >= 90)::int AS honors,
+           ROUND(CORR(quiz_avg, essay_avg)::numeric, 2)::float8 AS quiz_essay_correlation,
+           COALESCE(JSON_AGG(JSON_BUILD_OBJECT('x', quiz_avg, 'y', essay_avg))
+                    FILTER (WHERE quiz_avg IS NOT NULL AND essay_avg IS NOT NULL), '[]'::json) AS scatter
+    FROM win
+),
+diff_rows AS (
+    SELECT raw_subject AS subject,
+           ROUND(AVG(pct) FILTER (WHERE difficulty = 'easy'))::int AS easy_avg, COUNT(*) FILTER (WHERE difficulty = 'easy')::int AS easy_count,
+           ROUND(AVG(pct) FILTER (WHERE difficulty = 'medium'))::int AS medium_avg, COUNT(*) FILTER (WHERE difficulty = 'medium')::int AS medium_count,
+           ROUND(AVG(pct) FILTER (WHERE difficulty = 'hard'))::int AS hard_avg, COUNT(*) FILTER (WHERE difficulty = 'hard')::int AS hard_count
+    FROM qa GROUP BY raw_subject ORDER BY raw_subject ASC
+),
+feed_rows AS (
+    (SELECT 'q-' || id AS id, user_id, student_name, 'quiz'::text AS kind, title, raw_subject AS subject, pct, completed_at AS date
+     FROM qa ORDER BY completed_at DESC LIMIT 10)
+    UNION ALL
+    (SELECT 'e-' || id AS id, user_id, student_name, 'essay'::text AS kind, 'Essay Prompt #' || prompt_id AS title, raw_subject AS subject, pct, created_at AS date
+     FROM es ORDER BY created_at DESC LIMIT 10)
+    ORDER BY date DESC LIMIT 10
+),
+{series_ctes()}
+SELECT JSON_BUILD_OBJECT(
+    'catalog', JSON_BUILD_OBJECT(
+        'materials', (SELECT COUNT(*)::int FROM study_materials),
+        'quizzes', (SELECT COUNT(*)::int FROM quizzes),
+        'prompts', (SELECT COUNT(*)::int FROM essay_prompts)
+    ),
+    'kpis', JSON_BUILD_OBJECT(
+        'total_students', r.total_students, 'active_students', r.active_students,
+        'total_attempts', a.total_attempts, 'avg_quiz_pct', a.avg_quiz_pct,
+        'total_essays', a.total_essays, 'avg_essay_pct', a.avg_essay_pct,
+        'pass_rate_pct', a.pass_rate_pct, 'at_risk_count', r.at_risk_count,
+        'median_pct', ROUND(a.qtiles[2])::int, 'iqr_pct', (ROUND(a.qtiles[3]) - ROUND(a.qtiles[1]))::int,
+        'std_dev_pct', a.std_dev_pct, 'quiz_essay_correlation', r.quiz_essay_correlation,
+        'tier_counts', JSON_BUILD_OBJECT(
+            'needs_focus', r.needs_focus, 'developing', r.developing, 'ready', r.ready, 'honors', r.honors
+        )
+    ),
+    'histogram', a.histogram, 'scatter', r.scatter,
+    'subjects', COALESCE((SELECT JSON_AGG(ROW_TO_JSON(sub_rows)) FROM sub_rows), '[]'::json),
+    'trend_quiz_scores', qt.quiz_scores, 'trend_essay_scores', et.essay_scores,
+    'slope', qt.slope, 'intercept', qt.intercept,
+    'heatmap', COALESCE((SELECT JSON_AGG(ROW_TO_JSON(heat_rows)) FROM heat_rows), '[]'::json),
+    'difficulty_matrix', COALESCE((SELECT JSON_AGG(ROW_TO_JSON(diff_rows)) FROM diff_rows), '[]'::json),
+    'recent_feed', COALESCE((SELECT JSON_AGG(ROW_TO_JSON(feed_rows)) FROM feed_rows), '[]'::json)
+) AS payload
+FROM agg a CROSS JOIN rollup r CROSS JOIN q_trend qt CROSS JOIN e_trend et
 """)
 
-ADMIN_DIFFICULTY_SQL = text("""
-SELECT q.subject,
-       ROUND(AVG(CASE WHEN qa.max_score > 0 THEN qa.score * 100.0 / qa.max_score ELSE 0 END) FILTER (WHERE q.difficulty='easy'))::int AS easy_avg,
-       COUNT(*) FILTER (WHERE q.difficulty='easy')::int AS easy_count,
-       ROUND(AVG(CASE WHEN qa.max_score > 0 THEN qa.score * 100.0 / qa.max_score ELSE 0 END) FILTER (WHERE q.difficulty='medium'))::int AS medium_avg,
-       COUNT(*) FILTER (WHERE q.difficulty='medium')::int AS medium_count,
-       ROUND(AVG(CASE WHEN qa.max_score > 0 THEN qa.score * 100.0 / qa.max_score ELSE 0 END) FILTER (WHERE q.difficulty='hard'))::int AS hard_avg,
-       COUNT(*) FILTER (WHERE q.difficulty='hard')::int AS hard_count
-FROM quiz_attempts qa
-JOIN quizzes q ON q.id = qa.quiz_id
-JOIN users u ON u.id = qa.user_id JOIN roles r ON r.id = u.role_id AND r.name = 'student'
-GROUP BY q.subject ORDER BY q.subject ASC
-""")
 
-ADMIN_RECENT_FEED_SQL = text("""
-(SELECT 'q-' || qa.id AS id, qa.user_id, u.full_name AS student_name, 'quiz'::text AS kind,
-        COALESCE(q.title, 'Quiz #' || qa.quiz_id) AS title, COALESCE(q.subject, 'general') AS subject,
-        CASE WHEN qa.max_score > 0 THEN ROUND(qa.score * 100.0 / qa.max_score)::int ELSE 0 END AS pct,
-        qa.completed_at AS date
- FROM quiz_attempts qa JOIN quizzes q ON q.id = qa.quiz_id
- JOIN users u ON u.id = qa.user_id JOIN roles r ON r.id = u.role_id AND r.name = 'student'
- ORDER BY qa.completed_at DESC LIMIT 10)
-UNION ALL
-(SELECT 'e-' || es.id AS id, es.user_id, u.full_name AS student_name, 'essay'::text AS kind,
-        'Essay Prompt #' || es.prompt_id AS title, COALESCE(ep.subject, 'writing') AS subject,
-        CASE WHEN es.max_score > 0 THEN ROUND(es.score * 100.0 / es.max_score)::int ELSE 0 END AS pct,
-        es.created_at AS date
- FROM essays es JOIN essay_prompts ep ON ep.id = es.prompt_id
- JOIN users u ON u.id = es.user_id JOIN roles r ON r.id = u.role_id AND r.name = 'student'
- ORDER BY es.created_at DESC LIMIT 10)
-ORDER BY date DESC LIMIT 10
-""")
+ADMIN_ANALYTICS_SQL = _build_admin_analytics_sql()

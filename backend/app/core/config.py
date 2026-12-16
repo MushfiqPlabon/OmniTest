@@ -62,13 +62,14 @@ class Settings(BaseSettings):
     # App server
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
-    HOST: str = "0.0.0.0"
+    HOST: str = "127.0.0.1"
     PORT: int = 8000
 
     @model_validator(mode="after")
     def _validate_runtime_settings(self) -> Self:
         """Enforce 32+ char SECRET_KEY in production."""
-        if self.ENVIRONMENT.lower() == "production" and len(self.SECRET_KEY) < 32:
+        _min_prod_secret_len = 32
+        if self.ENVIRONMENT.lower() == "production" and len(self.SECRET_KEY) < _min_prod_secret_len:
             raise ValueError("SECRET_KEY must be at least 32 characters in production")
         return self
 

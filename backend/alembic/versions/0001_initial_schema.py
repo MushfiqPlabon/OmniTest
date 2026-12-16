@@ -43,7 +43,6 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.execute("CREATE INDEX ix_users_role_id_id_desc ON users (role_id, id DESC);")
-    op.execute("CREATE INDEX ix_users_created_at_desc ON users (created_at DESC);")
 
     op.create_table(
         "study_materials",
@@ -159,7 +158,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     op.execute("CREATE INDEX ix_essays_user_id_desc ON essays (user_id, id DESC);")
-    op.execute("CREATE INDEX ix_essays_prompt_id_desc ON essays (prompt_id, id DESC);")
+    op.create_index("ix_essays_prompt_id", "essays", ["prompt_id"])
     op.execute("CREATE INDEX ix_essays_created_desc ON essays (created_at DESC);")
     op.execute("CREATE INDEX ix_essays_user_created ON essays (user_id, created_at DESC);")
 
@@ -193,7 +192,6 @@ def downgrade() -> None:
     op.drop_table("quiz_attempts")
     op.drop_table("questions")
     op.drop_table("quizzes")
-    op.execute("DROP INDEX IF EXISTS ix_knowledge_chunks_embedding_hnsw;")
     op.drop_table("knowledge_chunks")
     op.drop_table("study_materials")
     op.drop_table("users")

@@ -2,12 +2,11 @@
 
 from typing import TypedDict
 
-from sqlalchemy import ForeignKey, Index, Integer, Text
+from sqlalchemy import ForeignKey, Index, Integer, Text, desc
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.base import CreatedAtMixin, CurriculumMixin, IdBase, TimestampMixin
-from app.modules.auth.models import User
 
 
 class RubricCriterionDict(TypedDict):
@@ -30,8 +29,8 @@ class EssayPrompt(IdBase, CurriculumMixin, TimestampMixin):
 
     __tablename__ = "essay_prompts"
     __table_args__ = (
-        Index("ix_essay_prompts_subj_diff_id", "subject", "difficulty", "id"),
-        Index("ix_essay_prompts_diff_id", "difficulty", "id"),
+        Index("ix_essay_prompts_subj_diff_id", "subject", "difficulty", desc("id")),
+        Index("ix_essay_prompts_diff_id", "difficulty", desc("id")),
         Index("ix_essay_prompts_topic_trgm", "topic", postgresql_using="gin", postgresql_ops={"topic": "gin_trgm_ops"}),
         Index(
             "ix_essay_prompts_prompt_trgm",
@@ -50,13 +49,13 @@ class Essay(IdBase, CreatedAtMixin):
 
     __tablename__ = "essays"
     __table_args__ = (
-        Index("ix_essays_user_id_desc", "user_id", "id"),
-        Index("ix_essays_prompt_id_desc", "prompt_id", "id"),
-        Index("ix_essays_created_desc", "created_at"),
-        Index("ix_essays_user_created", "user_id", "created_at"),
+        Index("ix_essays_user_id_desc", "user_id", desc("id")),
+        Index("ix_essays_prompt_id", "prompt_id"),
+        Index("ix_essays_created_desc", desc("created_at")),
+        Index("ix_essays_user_created", "user_id", desc("created_at")),
     )
 
-    user_id: Mapped[int] = mapped_column(Integer, ForeignKey(User.id, ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     prompt_id: Mapped[int] = mapped_column(Integer, ForeignKey("essay_prompts.id", ondelete="CASCADE"), nullable=False)
     response_text: Mapped[str] = mapped_column(Text, nullable=False)
     score: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

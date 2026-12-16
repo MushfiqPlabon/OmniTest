@@ -46,21 +46,25 @@ async def _ensure_roles_and_users(session: AsyncSession) -> int | None:
     return existing_ids.get("admin@omnitest.com")
 
 
-async def _sync_curriculum_and_collect_pending(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str, bool]]:
-    """Insert missing seed quizzes/prompts/materials and return `(id, content, has_chunks)` to embed."""
+async def _seed_quizzes_and_prompts(session: AsyncSession, admin_id: int | None) -> None:
+    """Insert missing seed quizzes and essay prompts."""
     quizzes = build_seed_quizzes(admin_id)
     q_existing = set((await session.execute(select(Quiz.title).where(Quiz.title.in_([q.title for q in quizzes])))).scalars())
     session.add_all([q for q in quizzes if q.title not in q_existing])
 
     prompts = build_seed_prompts(admin_id)
-    p_existing = set((await session.execute(select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_([p.prompt_text for p in prompts])))).scalars())
+    p_existing = set(
+        (await session.execute(select(EssayPrompt.prompt_text).where(EssayPrompt.prompt_text.in_([p.prompt_text for p in prompts])))).scalars()
+    )
     session.add_all([p for p in prompts if p.prompt_text not in p_existing])
 
+
+async def _sync_materials(session: AsyncSession, admin_id: int | None) -> list[tuple[int, str, bool]]:
+    """Sync seed/markdown guides and return `(id, content, has_chunks)` requiring embeddings."""
     md_docs = load_markdown_materials()
     md_by_title = {d["title"]: d["content"] for d in md_docs}
     all_docs = [*MATERIALS_DATA, *md_docs]
 
-    # Only read `StudyMaterial.content` when unchunked or tracked as a local `.md` guide.
     chunk_cnt = func.count(KnowledgeChunk.id)
     cond_content = case(
         ((chunk_cnt == 0) | StudyMaterial.title.in_(list(md_by_title.keys()) or ["__none__"]), StudyMaterial.content),
@@ -80,38 +84,33 @@ async def _sync_curriculum_and_collect_pending(session: AsyncSession, admin_id: 
     added: list[StudyMaterial] = []
     updates: list[dict[str, object]] = []
     seen_titles: set[str] = set()
-    for item in all_docs:
-        title = item["title"]
-        if title in seen_titles:
+    for doc in all_docs:
+        if (item := doc["title"]) in seen_titles:
             continue
-        seen_titles.add(title)
-        existing = by_title.get(title)
-        if existing is None:
-            mat = StudyMaterial(**item, created_by=admin_id)
+        seen_titles.add(item)
+        if (existing := by_title.get(item)) is None:
+            mat = StudyMaterial(**doc, created_by=admin_id)
             session.add(mat)
             added.append(mat)
             continue
         mid, cnt, old_content = existing
-        md_content = md_by_title.get(title)
-        if md_content is not None and old_content != md_content:
+        if (md_content := md_by_title.get(item)) is not None and old_content != md_content:
             updates.append({"id": mid, "content": md_content})
             pending.append((mid, md_content, cnt > 0))
         elif cnt == 0:
-            pending.append((mid, (md_content if md_content is not None else old_content) or "", False))
+            pending.append((mid, (old_content or md_content) or "", False))
 
     if updates:
         await session.execute(update(StudyMaterial), updates)
     if added:
         await session.flush()
         pending.extend((mat.id, mat.content, False) for mat in added)
-    await session.commit()
     return pending
 
 
 async def _batch_embed(session: AsyncSession, pending: list[tuple[int, str, bool]]) -> None:
     """Chunk all pending materials, embed in one batch, and replace chunks in one commit."""
-    items: list[tuple[int, int, str]] = []
-    stale_ids: list[int] = []
+    items, stale_ids = [], []
     for mid, content, has_chunks in pending:
         if chunks := chunk_text(content):
             if has_chunks:
@@ -120,7 +119,7 @@ async def _batch_embed(session: AsyncSession, pending: list[tuple[int, str, bool
     if not items:
         return
     try:
-        vectors = await embedding.embed_texts([text for _, _, text in items])
+        vectors = await embedding.embed_texts([t for _, _, t in items])
         if stale_ids:
             await session.execute(delete(KnowledgeChunk).where(KnowledgeChunk.material_id.in_(stale_ids)))
         rows = [{"material_id": m, "chunk_index": i, "content": t, "embedding": v} for (m, i, t), v in zip(items, vectors, strict=True)]
@@ -138,7 +137,9 @@ async def bootstrap() -> None:
     try:
         async with AsyncSessionLocal() as session:
             admin_id = await _ensure_roles_and_users(session)
-            pending = await _sync_curriculum_and_collect_pending(session, admin_id)
+            await _seed_quizzes_and_prompts(session, admin_id)
+            pending = await _sync_materials(session, admin_id)
+            await session.commit()
             await _batch_embed(session, pending)
     finally:
         await engine.dispose()

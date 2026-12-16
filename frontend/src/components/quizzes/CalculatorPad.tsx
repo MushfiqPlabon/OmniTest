@@ -3,7 +3,7 @@ import { createSignal, For, lazyModule } from "solid-js";
 import { CopyButton } from "@/components/CopyButton";
 
 const KEYS = ["7", "8", "9", "/", "4", "5", "6", "*", "1", "2", "3", "-", "0", ".", "(", ")", "+", "^", "sqrt(", "pi"];
-const loadExprEval = lazyModule(() => import("expr-eval"));
+const loadExprEval = lazyModule(() => import("expr-eval-fork"));
 
 export function CalculatorPad() {
   const [expr, setExpr] = createSignal("");
@@ -18,7 +18,7 @@ export function CalculatorPad() {
     setError("");
     try {
       const { Parser } = await loadExprEval();
-      const val = String(Parser.evaluate(raw));
+      const val = String(new Parser({ allowMemberAccess: false }).evaluate(raw));
       setOutput(val);
       setHistory((prev) => [{ expr: raw, val }, ...prev].slice(0, 5));
     } catch {

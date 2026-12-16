@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db_session
 from app.core.dependencies import PageParams
+from app.core.security import log_security_event
 from app.modules.auth.dependencies import AdminUser, get_current_user, require_admin
 from app.modules.materials.repositories import MaterialRepository
 from app.modules.materials.schemas import (
@@ -100,11 +101,11 @@ async def update_material(
 @router.delete(
     "/{material_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_admin)],
 )
-async def delete_material(material_id: int, service: MaterialServiceDep) -> None:
+async def delete_material(material_id: int, current_user: AdminUser, service: MaterialServiceDep) -> None:
     """Delete a study material and cascade-delete all of its vector chunks (admin only)."""
     await service.delete_material(material_id)
+    log_security_event("material_deleted", material_id=material_id, admin_id=current_user.id)
 
 
 @router.post(
