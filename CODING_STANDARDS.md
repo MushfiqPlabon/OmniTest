@@ -1,6 +1,6 @@
 # OmniTest Engineering & Defense-Grade Coding Standards
 
-Adapted specifically for **Python 3.15** (FastAPI, SQLAlchemy, Pydantic v2, pydantic-ai) and **TypeScript + SolidJS 2.0** from aerospace, automotive, industrial safety, and DoD application security standards. All rules enforce **DRY, KISS, YAGNI, minimal code volume via vetted libraries, and optimal algorithmic/SQL complexity**.
+Adapted specifically for **Python 3.15** (FastAPI, SQLAlchemy, Pydantic v2, pydantic-ai) and **TypeScript + SolidJS 2.0** from aerospace, automotive, industrial safety, and DoD application security standards. All rules enforce **SOLID, DRY, KISS, YAGNI**, minimal code volume via vetted libraries, and optimal algorithmic/SQL complexity.
 
 ---
 
@@ -11,8 +11,8 @@ Adapted specifically for **Python 3.15** (FastAPI, SQLAlchemy, Pydantic v2, pyda
 | **OMNI-01** | Cyclomatic complexity cap | `<= 10` per function (`ruff C901`, `oxlint complexity`) | JSF AV Rule 3 (20 -> 10 for high-level langs), ISO/IEC 5055 |
 | **OMNI-02** | Compact single-purpose functions | `<= 50` logical lines (`<= 90` for `.tsx` views), max `<= 35` statements (`ruff PLR0915`), max `<= 5` params (`PLR0913`) | NASA JPL Power of 10 Rule 4, JSF AV Rule 1, IEC TR 61508-3-3 |
 | **OMNI-03** | Shallow control flow & early returns | Nesting depth `<= 3` (`oxlint max-depth`), `max-branches <= 10` (`ruff PLR0912`), guard clauses preferred | MISRA C:2025 (relaxed single-return), JPL Rule 1 |
-| **OMNI-04** | File modularity & readability | Every handcrafted source file `<= 150` lines (excl. `__init__.py`, generated `schema.d.ts`) | SRP / ISO/IEC 25010 Maintainability |
-| **OMNI-05** | Static typing & zero warnings | **0** `Any`/`any`, **0** ignore/cast escape hatches; `ruff check`, `ty check`, `oxlint --type-aware`, `tsc --noEmit` exit `0` | JPL Rule 10, MISRA C:2025 / C++:2023 TC1:2026 |
+| **OMNI-04** | File modularity & readability | Every handcrafted source file `<= 150` lines (`oxlint eslint/max-lines`, CI standards gate; excl. `__init__.py`, generated `schema.d.ts`) | SRP / ISO/IEC 25010 Maintainability |
+| **OMNI-05** | Static typing & zero warnings | **0** `Any`/`any`, **0** undocumented ignore/cast escape hatches (`ruff ANN401`, `ty check`, `oxlint typescript/ban-ts-comment`, `tsc --noEmit`, CI standards gate) | JPL Rule 10, MISRA C:2025 / C++:2023 TC1:2026 |
 | **OMNI-06** | Checked returns & no silent drops | `no-floating-promises`, `no-misused-promises`, `await-thenable`; no silent `except: pass` (`ruff S110`, `B`) | JPL Rule 7, MISRA C:2025 Rule 17.7 |
 | **OMNI-07** | Exhaustive discriminated branching | Python `match` + `assert_never` / explicit union handling in TS (`noFallthroughCasesInSwitch`) | MISRA C:2025 / AUTOSAR switch rules |
 | **OMNI-08** | Zero dead or deactivated code | Unused imports, vars, params, branches, dead indexes rejected (`ruff F401/F841/ARG`, TS `noUnusedLocals/Parameters`, Alembic=ORM parity) | DO-178C Section 6.4.4.3, YAGNI |
@@ -23,7 +23,20 @@ Adapted specifically for **Python 3.15** (FastAPI, SQLAlchemy, Pydantic v2, pyda
 
 ---
 
-## 2. Explicit Adaptations & Deliberate Omissions (KISS/YAGNI)
+## 2. SOLID, DRY, KISS & YAGNI Architecture Mapping
+
+| Principle | How OmniTest Enforces It | Automated / Structural Check |
+| :--- | :--- | :--- |
+| **S — Single Responsibility** | Backend splits `models`, `schemas`, `repositories`, `services`, and `controllers`; frontend splits `api/`, `lib/`, `state/` hooks, and view components (`PageHeader`, `AdminStudentRow`, `StudentSubmissionTabs`). | `OMNI-02` (`<= 35` Py stmts, `<= 50` `.ts` / `<= 90` `.tsx` fn lines), `OMNI-04` (`<= 150` lines/file) |
+| **O — Open/Closed** | Shared `BaseRepository[ModelT]`, `CurriculumCreate/Update/ResponseBase`, `SearchFilterFields`, dispatch maps (`FRAME_HANDLERS`, `COMPARATORS`), and composable UI (`<TabList>`, `<PageHeader>`, `<GlassDialog>`). | Lookup/table-driven handlers keep `C901` / `complexity <= 10` |
+| **L — Liskov Substitution** | Module repositories inherit uniform `BaseRepository` contracts; `AppException` subclasses share one RFC-style error handler; `build_openai_provider` swaps OpenAI, compatible endpoints, and `TestModel`. | `ty check`, `tsc --noEmit`, unit/eval fake substitution tests |
+| **I — Interface Segregation** | Minimal schemas/props per consumer (`QuestionResponse` hides answers vs. `AttemptResponse`; `MaterialSummaryResponse` omits body markdown; `StudentSummary` `Pick` on `UserResponse`; narrow hooks like `useAsyncAction`). | Zero `Any`/`any` (`ANN401`, `no-explicit-any`), OpenAPI zero-drift diff |
+| **D — Dependency Inversion** | FastAPI `Depends(...)` injects services/repositories into controllers; `configureApiAuth` decouples HTTP client from Auth state; unit tests swap in lightweight fakes. *KISS/YAGNI trade-off:* services type-hint concrete repos directly instead of duplicating mirror `typing.Protocol` files for every repository. | Unit & AI eval tests run completely offline without Postgres/LLM APIs |
+| **DRY / KISS / YAGNI** | No dead endpoints or legacy fallbacks (`POST /chat`, `ChatRequest.history`, pre-Baseline JS polyfills removed); stdlib & vetted libs (`ky`, `eventsource-parser`, `expr-eval-fork`, `fastapi-filter`, `pydantic-ai`, `ts-fsrs`) replace custom parsers; 1-RTT SQL analytics. | `ruff F401/F841/ARG`, `noUnusedLocals/Parameters`, `pip-audit`, `bun audit` |
+
+---
+
+## 3. Explicit Adaptations & Deliberate Omissions (KISS/YAGNI)
 
 - **No static-only memory rule (JPL Rule 3 / JSF):** Replaced in GC runtimes by transaction release before slow AI/Argon2 work, bounded chunking/pagination, and LRU caps on IndexedDB offline caches.
 - **No 2 runtime `assert`s per function (JPL Rule 5):** Python strips `assert` under `-O`. Enforced instead at trust boundaries via strict Pydantic v2 (`MISSING`, `Annotated` constraints) and static type checkers (`ty`, `tsc`, `oxlint-tsgolint`).
@@ -32,7 +45,7 @@ Adapted specifically for **Python 3.15** (FastAPI, SQLAlchemy, Pydantic v2, pyda
 
 ---
 
-## 3. Deviation Register
+## 4. Deviation Register
 
 Every `# noqa` or `oxlint-disable` annotation is prohibited unless documented below with scope, reason, and mitigation:
 

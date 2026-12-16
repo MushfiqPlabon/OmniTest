@@ -1,13 +1,16 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["typescript"],
+  "ignorePatterns": ["src/api/schema.d.ts"],
   "rules": {
     "eslint/complexity": ["error", 10],
     "eslint/max-depth": ["error", 3],
+    "eslint/max-lines": ["error", { "max": 150, "skipBlankLines": false, "skipComments": false }],
     "eslint/max-params": ["error", 5],
     "eslint/max-lines-per-function": ["error", { "max": 90, "skipBlankLines": true, "skipComments": true }],
     "eslint/no-eval": "error",
     "eslint/no-empty": "error",
+    "typescript/ban-ts-comment": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-floating-promises": ["error", { "ignoreVoid": true }],
     "typescript/await-thenable": "error",

@@ -121,15 +121,12 @@ dialog.glass-dialog::backdrop {
   *,
   *::before,
   *::after {
-    /* biome-ignore lint/complexity/noImportantStyles: enforce prefers-reduced-motion override */
     animation-duration: 0.01ms !important;
-    /* biome-ignore lint/complexity/noImportantStyles: enforce prefers-reduced-motion override */
     transition-duration: 0.01ms !important;
   }
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
-    /* biome-ignore lint/complexity/noImportantStyles: enforce prefers-reduced-motion override */
     animation: none !important;
   }
 }

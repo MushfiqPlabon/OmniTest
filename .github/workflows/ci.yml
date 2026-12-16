@@ -45,6 +45,30 @@ jobs:
         working-directory: frontend
       - run: bun audit --audit-level=high
         working-directory: frontend
+      - name: Enforce file size & zero-suppression standards (OMNI-04/05)
+        run: |
+          python3 -c '
+          import pathlib, re, sys
+          errs = []
+          for root, exts in [("backend/app", {".py"}), ("backend/scripts", {".py"}), ("frontend/src", {".ts", ".tsx", ".css"})]:
+              for p in pathlib.Path(root).rglob("*"):
+                  if p.suffix not in exts or p.name in {"schema.d.ts", "__init__.py"}:
+                      continue
+                  lines = p.read_text().splitlines()
+                  if len(lines) > 150:
+                      errs.append(f"OVER150 ({len(lines)}): {p}")
+                  for i, l in enumerate(lines, 1):
+                      if p.suffix == ".py":
+                          if re.search(r"type:\s*ignore|\bAny\b", l):
+                              errs.append(f"PY_FORBIDDEN: {p}:{i}: {l.strip()}")
+                          elif "# noqa" in l and not (p.name == "schemas.py" and "# noqa: RUF012" in l):
+                              errs.append(f"UNDOC_NOQA: {p}:{i}: {l.strip()}")
+                      elif re.search(r"(oxlint-disable|eslint-disable|biome-ignore|@ts-ignore|@ts-expect-error|@ts-nocheck)", l):
+                          errs.append(f"TS_SUPPRESSION: {p}:{i}: {l.strip()}")
+          if errs:
+              print("\n".join(errs))
+              sys.exit(1)
+          '
       - name: Generate CycloneDX SBOM
         uses: anchore/sbom-action@v0
         with:
