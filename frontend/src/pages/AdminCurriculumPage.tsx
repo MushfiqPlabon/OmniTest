@@ -1,0 +1,77 @@
+import { createMemo, createSignal, refresh, Show } from "solid-js";
+import { api, unwrap } from "@/api/client";
+import { AdminHeader, AdminKpiStrip } from "@/components/admin/AdminBanner";
+import { AdminTabs } from "@/components/admin/AdminTabs";
+import { CurriculumCoverageCard } from "@/components/admin/CurriculumCoverageCard";
+import { EssayAdminDialog } from "@/components/essays/EssayAdminDialog";
+import { MaterialAdminDialog } from "@/components/materials/MaterialForm";
+import { QuizAdminDialog } from "@/components/quizzes/QuizAdminDialog";
+import { AsyncBoundary } from "@/components/States";
+
+export function AdminCurriculumPage() {
+  const [matOpen, setMatOpen] = createSignal(false);
+  const [quizOpen, setQuizOpen] = createSignal(false);
+  const [promptOpen, setPromptOpen] = createSignal(false);
+
+  const catalog = createMemo(async () => {
+    const [health, materials, quizzes, prompts] = await Promise.all([
+      unwrap(api.GET("/api/v1/health")),
+      unwrap(api.GET("/api/v1/materials", { params: { query: { page: 1, size: 100 } } })),
+      unwrap(api.GET("/api/v1/quizzes", { params: { query: { page: 1, size: 100 } } })),
+      unwrap(api.GET("/api/v1/essays/prompts", { params: { query: { page: 1, size: 100 } } })),
+    ]);
+    return { health, materials, quizzes, prompts };
+  });
+
+  const reloadCatalog = () => void refresh(catalog);
+
+  return (
+    <div class="space-y-6">
+      <AdminHeader
+        onNewMaterial={() => setMatOpen(true)}
+        onNewQuiz={() => setQuizOpen(true)}
+        onNewPrompt={() => setPromptOpen(true)}
+      />
+
+      <AsyncBoundary label="Loading curriculum catalog..." rows={4} onRetry={reloadCatalog}>
+        <div class="space-y-6 transition-opacity">
+          <AdminKpiStrip
+            materials={catalog().materials.total}
+            quizzes={catalog().quizzes.total}
+            prompts={catalog().prompts.total}
+            healthText={`${catalog().health.status} · v${catalog().health.version}`}
+          />
+          <Show
+            when={
+              catalog().materials.items.length < catalog().materials.total ||
+              catalog().quizzes.items.length < catalog().quizzes.total ||
+              catalog().prompts.items.length < catalog().prompts.total
+            }
+          >
+            <p class="text-xs text-muted">Showing up to 100 items per section in this overview.</p>
+          </Show>
+          <CurriculumCoverageCard
+            materials={catalog().materials.items}
+            quizzes={catalog().quizzes.items}
+            prompts={catalog().prompts.items}
+          />
+          <AdminTabs
+            materials={catalog().materials.items}
+            quizzes={catalog().quizzes.items}
+            prompts={catalog().prompts.items}
+            onRefresh={reloadCatalog}
+          />
+        </div>
+      </AsyncBoundary>
+
+      <MaterialAdminDialog
+        open={matOpen()}
+        editingId={null}
+        onClose={() => setMatOpen(false)}
+        onSaved={reloadCatalog}
+      />
+      <QuizAdminDialog open={quizOpen()} onClose={() => setQuizOpen(false)} onCreated={reloadCatalog} />
+      <EssayAdminDialog open={promptOpen()} onClose={() => setPromptOpen(false)} onCreated={reloadCatalog} />
+    </div>
+  );
+}

@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main, experiment]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: uv run ruff check app scripts
+        working-directory: backend
+      - run: uv run ty check
+        working-directory: backend
+      - run: uv run python -m compileall -q app scripts
+        working-directory: backend
+      - run: uv run pytest --cov=app --cov-branch --cov-fail-under=75 -v
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-dummy-secret-key-at-least-32-chars-long
+          LLM_API_KEY: ci-dummy-llm-key
+      - run: uv run pip-audit --local --skip-editable
+        working-directory: backend
+
+  frontend-and-openapi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: uv sync --frozen
+        working-directory: backend
+      - run: |
+          uv run python -c "import json; from app.main import app; open('/tmp/openapi.json', 'w').write(json.dumps(app.openapi(), indent=2))"
+        working-directory: backend
+        env:
+          SECRET_KEY: ci-dummy-secret-key-at-least-32-chars-long
+          LLM_API_KEY: ci-dummy-llm-key
+      - run: bun install --frozen-lockfile && bun run lint && bun run build
+        working-directory: frontend
+      - run: bun audit --audit-level=high
+        working-directory: frontend
+      - name: Enforce file size & zero-suppression standards (OMNI-04/05)
+        run: |
+          python3 -c '
+          import pathlib, re, sys
+          errs = []
+          for root, exts in [("backend/app", {".py"}), ("backend/scripts", {".py"}), ("frontend/src", {".ts", ".tsx", ".css"})]:
+              for p in pathlib.Path(root).rglob("*"):
+                  if p.suffix not in exts or p.name in {"schema.d.ts", "__init__.py"}:
+                      continue
+                  lines = p.read_text().splitlines()
+                  if len(lines) > 150:
+                      errs.append(f"OVER150 ({len(lines)}): {p}")
+                  for i, l in enumerate(lines, 1):
+                      if p.suffix == ".py":
+                          if re.search(r"type:\s*ignore|\bAny\b", l):
+                              errs.append(f"PY_FORBIDDEN: {p}:{i}: {l.strip()}")
+                          elif "# noqa" in l and not (p.name == "schemas.py" and "# noqa: RUF012" in l):
+                              errs.append(f"UNDOC_NOQA: {p}:{i}: {l.strip()}")
+                      elif re.search(r"(oxlint-disable|eslint-disable|biome-ignore|@ts-ignore|@ts-expect-error|@ts-nocheck)", l):
+                          errs.append(f"TS_SUPPRESSION: {p}:{i}: {l.strip()}")
+          if errs:
+              print("\n".join(errs))
+              sys.exit(1)
+          '
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: cyclonedx-json
+          output-file: omnitest-sbom.cdx.json
+      - name: Check OpenAPI schema.d.ts drift
+        run: |
+          mkdir -p /tmp/oat && cd /tmp/oat
+          bun add --silent openapi-typescript@7.13.0 typescript@5.9.3
+          ./node_modules/.bin/openapi-typescript /tmp/openapi.json -o /tmp/generated-schema.d.ts
+          diff -u "${GITHUB_WORKSPACE}/frontend/src/api/schema.d.ts" /tmp/generated-schema.d.ts

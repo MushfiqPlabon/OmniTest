@@ -1,0 +1,50 @@
+import { createSignal } from "solid-js";
+
+const [slowWakeupSeconds, setSlowWakeupSeconds] = createSignal(0);
+const [isOnline, setIsOnline] = createSignal(navigator.onLine);
+
+export { isOnline, slowWakeupSeconds };
+
+let inFlight = 0;
+let delayTimer: ReturnType<typeof setTimeout> | undefined;
+let tickTimer: ReturnType<typeof setInterval> | undefined;
+let startedAt = 0;
+
+function clearTimers() {
+  clearTimeout(delayTimer);
+  clearInterval(tickTimer);
+  delayTimer = undefined;
+  tickTimer = undefined;
+  startedAt = 0;
+  setSlowWakeupSeconds(0);
+}
+
+export function trackFlightStart(): () => void {
+  inFlight += 1;
+  if (inFlight === 1) {
+    startedAt = Date.now();
+    const updateElapsed = () => setSlowWakeupSeconds(Math.max(1, Math.floor((Date.now() - startedAt) / 1000)));
+    delayTimer = setTimeout(() => {
+      if (inFlight <= 0) return;
+      updateElapsed();
+      tickTimer = setInterval(updateElapsed, 1000);
+    }, 4000);
+  }
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    inFlight = Math.max(0, inFlight - 1);
+    if (inFlight === 0) clearTimers();
+  };
+}
+
+export function bindNetworkStatusListeners(): () => void {
+  const sync = () => setIsOnline(navigator.onLine);
+  window.addEventListener("online", sync);
+  window.addEventListener("offline", sync);
+  return () => {
+    window.removeEventListener("online", sync);
+    window.removeEventListener("offline", sync);
+  };
+}
