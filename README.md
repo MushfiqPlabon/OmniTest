@@ -2,6 +2,23 @@
 
 Full-stack GED & Digital SAT AI preparation platform powered by **FastAPI**, **PostgreSQL 19** (`pgvector` HNSW + `pg_trgm` GIN + full-text RRF), **Pydantic AI** (provider-agnostic OpenAI-compatible chat, SSE streaming, structured outputs, fallback models, and embeddings), **FastMCP**, and a **SolidJS 2.0 + Tailwind v4 PWA** frontend.
 
+## Live Deployment
+
+- **Frontend (Netlify):** https://omnitest-ai.netlify.app/
+- **Backend API (Vercel):** https://omnitest-api.vercel.app/
+- **API Docs (Swagger):** https://omnitest-api.vercel.app/docs
+- **Health Check:** https://omnitest-api.vercel.app/api/v1/health
+- **MCP Endpoint:** https://omnitest-api.vercel.app/mcp
+
+### Demo Accounts
+
+Seeded when `ENABLE_DEMO_ACCOUNTS=true` (see [bootstrap.py](backend/scripts/bootstrap.py)):
+
+| Role | Plan | Email | Password |
+| :--- | :--- | :--- | :--- |
+| `admin` | `unlimited` | `admin@omnitest.com` | `AdminPass123!` |
+| `student` | `free` | `student@omnitest.com` | `StudentPass123!` |
+
 ## Architecture Highlights
 
 - **Provider-Agnostic AI Gateway ([ai.py](backend/app/integrations/ai.py), [embedding.py](backend/app/integrations/embedding.py)):** Uses `pydantic-ai` (`OpenAIChatModel`, `OpenAIEmbeddingModel`, `FallbackModel`) so any OpenAI-compatible provider (OpenAI, Gemini OpenAI compat, OpenRouter, Ollama, vLLM) works via env vars without code changes.
